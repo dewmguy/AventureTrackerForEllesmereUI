@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.27 - 2026-11-28
+
+- Indexed zone quest recommendations by the actual NPC, world-object or
+  item-drop starter location instead of the quest's activity/destination zone.
+  City breadcrumb quests such as The Brassbolts Brothers now appear under the
+  city where they can be accepted rather than only under their destination.
+- Kept the original activity-zone index for instance quest matching and
+  time-sliced the expanded starter-location index through the shared frame
+  budget.
+
 ## 0.9.26 - 2026-11-28
 
 - Removed the overflowing, informational-only Presentation Rules block from

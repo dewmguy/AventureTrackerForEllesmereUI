@@ -6,6 +6,8 @@ local _, ns = ...
 local QUEST_ICON = "Interface\\Icons\\INV_Misc_Note_01"
 local candidateCache = {}
 local candidateIndexOwner
+local starterCandidateCache = {}
+local starterIndexOwner
 local zoneResultCache = {}
 local questStateRevision = 0
 local reverseMap, reverseOverride, questXP
@@ -633,6 +635,122 @@ local function CandidateIDs(questDB, areaID)
 end
 ns.GetQuestCandidateIDs = CandidateIDs
 
+local function AddStarterCandidate(buildingCache, seenAreas, areaID, questID)
+    areaID = tonumber(areaID)
+    if not areaID or areaID <= 0 or seenAreas[areaID] then return end
+    seenAreas[areaID] = true
+    local key = tostring(areaID)
+    local bucket = buildingCache[key]
+    if not bucket then
+        bucket = {}
+        buildingCache[key] = bucket
+    end
+    bucket[#bucket + 1] = questID
+end
+
+local function EntityStarterAreas(entityDB, entityID, cache)
+    entityID = tonumber(entityID)
+    if not entityID then return {} end
+    local cached = cache[entityID]
+    if cached then return cached end
+
+    local areas, seen = {}, {}
+    local spawns = ns.QuestData.Value(entityDB, "spawns", entityID)
+    if type(spawns) == "table" then
+        for areaID in pairs(spawns) do
+            areaID = tonumber(areaID)
+            if areaID and areaID > 0 and not seen[areaID] then
+                seen[areaID] = true
+                areas[#areas + 1] = areaID
+            end
+            if ns.YieldForBudget then ns.YieldForBudget() end
+        end
+    end
+    if #areas == 0 then
+        local areaID = tonumber(ns.QuestData.Value(entityDB, "zoneID", entityID))
+        if areaID and areaID > 0 then areas[1] = areaID end
+    end
+    cache[entityID] = areas
+    return areas
+end
+
+local function AddEntityStarterCandidates(buildingCache, seenAreas, entityDB, entityID, areaCache, questID)
+    local areas = EntityStarterAreas(entityDB, entityID, areaCache)
+    for index = 1, #areas do
+        AddStarterCandidate(buildingCache, seenAreas, areas[index], questID)
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+end
+
+-- QuestieDB's quest zone describes where the quest is categorized or completed,
+-- which can differ from where the player actually picks it up. Build a separate
+-- starter-location index for Quest Progress while retaining CandidateIDs above
+-- for instance activity-zone lookups.
+local function StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, areaID)
+    local key = tostring(areaID)
+    if starterCandidateCache.__complete then return starterCandidateCache[key] or {} end
+    while starterIndexOwner and not starterCandidateCache.__complete do
+        if coroutine.status(starterIndexOwner) == "dead" then
+            starterIndexOwner = nil
+            break
+        end
+        ns.YieldForBudget(true)
+    end
+    if starterCandidateCache.__complete then return starterCandidateCache[key] or {} end
+
+    starterIndexOwner = coroutine.running()
+    local buildingCache = {}
+    local npcAreaCache, objectAreaCache = {}, {}
+    local ids = type(questDB.GetAllIds) == "function" and questDB.GetAllIds() or {}
+    for index = 1, #ids do
+        local questID = ids[index]
+        local seenAreas = {}
+        local startedBy = ns.QuestData.Value(questDB, "startedBy", questID)
+        if type(startedBy) == "table" then
+            if type(startedBy[1]) == "table" then
+                for _, npcID in pairs(startedBy[1]) do
+                    AddEntityStarterCandidates(buildingCache, seenAreas, npcDB, npcID,
+                        npcAreaCache, questID)
+                end
+            end
+            if type(startedBy[2]) == "table" then
+                for _, objectID in pairs(startedBy[2]) do
+                    AddEntityStarterCandidates(buildingCache, seenAreas, objectDB, objectID,
+                        objectAreaCache, questID)
+                end
+            end
+            if type(startedBy[3]) == "table" then
+                for _, itemID in pairs(startedBy[3]) do
+                    local npcDrops = ns.QuestData.Value(itemDB, "npcDrops", tonumber(itemID))
+                    if type(npcDrops) == "table" then
+                        for _, npcID in pairs(npcDrops) do
+                            AddEntityStarterCandidates(buildingCache, seenAreas, npcDB, npcID,
+                                npcAreaCache, questID)
+                        end
+                    end
+                    local objectDrops = ns.QuestData.Value(itemDB, "objectDrops", tonumber(itemID))
+                    if type(objectDrops) == "table" then
+                        for _, objectID in pairs(objectDrops) do
+                            AddEntityStarterCandidates(buildingCache, seenAreas, objectDB, objectID,
+                                objectAreaCache, questID)
+                        end
+                    end
+                    if ns.YieldForBudget then ns.YieldForBudget() end
+                end
+            end
+        end
+        if not next(seenAreas) then
+            AddStarterCandidate(buildingCache, seenAreas,
+                ns.QuestData.Value(questDB, "zoneOrSort", questID), questID)
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    buildingCache.__complete = true
+    starterCandidateCache = buildingCache
+    starterIndexOwner = nil
+    return starterCandidateCache[key] or {}
+end
+
 local function AuraApplications(spellID)
     if ns.IsCombatRestricted and ns.IsCombatRestricted() then return nil end
     if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
@@ -759,7 +877,7 @@ end
 
 local function CandidatesForZone(data, questDB, npcDB, itemDB, objectDB, zone, xpMultiplier)
     local candidates = {}
-    local ids = CandidateIDs(questDB, zone.areaID)
+    local ids = StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, zone.areaID)
     for index = 1, #ids do
         local questID = ids[index]
         local specialFlags = tonumber(data.Value(questDB, "specialFlags", questID)) or 0
@@ -1095,8 +1213,8 @@ events:SetScript("OnEvent", function(_, event, ...)
         merchantOpen, merchantInitialized = false, false
         buybackSnapshot = {}
     elseif event == "ADDON_LOADED" and (...) == "QuestieDB" then
-        candidateCache, reverseMap, reverseOverride, questXP = {}, nil, nil, nil
-        candidateIndexOwner = nil
+        candidateCache, starterCandidateCache, reverseMap, reverseOverride, questXP = {}, {}, nil, nil, nil
+        candidateIndexOwner, starterIndexOwner = nil, nil
         zoneResultCache = {}
         questStateRevision = questStateRevision + 1
     elseif event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD"
