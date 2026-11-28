@@ -744,50 +744,57 @@ end
 
 local function FishingOpportunityRow(profession, zoneName, summary)
     if not ns.GetFishingSkillRecommendation then return nil end
-    local target, source, minimum, minimumSource = ns.GetFishingSkillRecommendation(zoneName)
-    local effective = (tonumber(profession.rank) or 0) + (tonumber(profession.rankBonus) or 0)
+    local target, source, minimum, minimumSource, recommendedWater = ns.GetFishingSkillRecommendation(zoneName)
+    local current = (tonumber(profession.rank) or 0) + (tonumber(profession.rankBonus) or 0)
     if not target then
         return {
             key = "local-356",
-            label = summary and "Fish found; suitability unknown" or "Fishing suitability unknown",
-            detail = string.format("Effective Fishing %d • no reliable local threshold is known.%s", effective,
+            label = recommendedWater and ("Try fishing at " .. recommendedWater)
+                or (summary and "Fish found; suitability unknown" or "Fishing suitability unknown"),
+            detail = string.format("Current Fishing: %d • the local skill requirement is not yet verified.%s", current,
                 summary and (" • " .. summary) or ""),
-            tooltip = "These waters do not have a reliable Fishing threshold yet. Adventure Tracker will not borrow a value from an unrelated zone.",
+            tooltip = (recommendedWater and ("Recommended water: " .. recommendedWater .. ". ") or "")
+                .. "These waters do not have a reliable Fishing requirement yet, so Adventure Tracker will not borrow one from an unrelated zone.",
             state = "unknown",
             icon = profession.icon,
         }
     end
-    local gap = math.max(0, target - effective)
-    local sourceLabel = source == "forever" and "Forever player measurements"
-        or source == "spot" and "this sub-zone's Classic baseline"
-        or "Classic baseline; Forever may differ"
+    local gap = math.max(0, target - current)
+    local sourceLabel = source == "forever" and "observed in Forever"
+        or source == "spot" and "Classic reference for this sub-zone"
+        or "Classic reference; Forever may differ"
     local label, status, state
-    if minimum and effective < minimum then
-        label = "Fishing is too low here"
-        status = string.format("Effective %d • at least %d needed to catch fish; %d avoids getaways.",
-            effective, minimum, target)
+    if minimum and current < minimum then
+        label = recommendedWater and ("Build skill before fishing at " .. recommendedWater)
+            or "Fishing is too low here"
+        status = string.format("Current Fishing: %d • reach %d to begin catching fish here.",
+            current, minimum)
         state = "missing"
     elseif gap > 0 then
-        label = "Fishing is possible, but inefficient"
+        label = recommendedWater and ("Try fishing at " .. recommendedWater)
+            or "Fishing is possible here"
         status = minimum
-            and string.format("Effective %d • fish may get away until %d (%d short).", effective, target, gap)
-            or string.format("Effective %d • below the %d no-getaway target; catch minimum is unknown.", effective, target)
+            and string.format("Current Fishing: %d • catches may escape until %d (%d skill short).",
+                current, target, gap)
+            or string.format("Current Fishing: %d • catches may escape; %d is recommended.", current, target)
         state = "warning"
     else
-        label = "Fishing is effective here"
-        status = string.format("Effective %d • meets the %d no-getaway target.", effective, target)
+        label = recommendedWater and ("Fish at " .. recommendedWater) or "Fishing is ready here"
+        status = string.format("Current Fishing: %d • suitable for these waters.", current)
         state = "ready"
     end
     local minimumLabel = minimum and (minimumSource == "forever"
-        and string.format("The observed Forever catch floor is %d.", minimum)
-        or string.format("The Ellesmere world-map Classic catch floor is %d and may differ on Forever.", minimum))
-        or "The minimum catch skill has not been measured for these waters."
+        and string.format("Forever observations show catches beginning around Fishing %d.", minimum)
+        or string.format("Classic reference data suggests catches begin around Fishing %d; Forever may differ.", minimum))
+        or "The minimum Fishing requirement has not been measured for these waters."
+    local recommendation = recommendedWater and (" Recommended water: " .. recommendedWater .. ".") or ""
     return {
         key = "local-356",
         label = label,
         detail = status .. (summary and (" • " .. summary) or ""),
-        tooltip = string.format("%s No-getaway target: %d (%s). Effective skill includes pole, lure, racial and equipment bonuses.%s",
-            minimumLabel, target, sourceLabel, summary and ("\nLocal fish catalogue: " .. summary) or ""),
+        tooltip = string.format("%s%s At Fishing %d, normal catches should stop escaping (%s). Current Fishing includes your trained skill plus pole, lure, racial and equipment bonuses.%s",
+            minimumLabel, recommendation, target, sourceLabel,
+            summary and ("\nLocal fish catalogue: " .. summary) or ""),
         state = state,
         icon = profession.icon,
     }

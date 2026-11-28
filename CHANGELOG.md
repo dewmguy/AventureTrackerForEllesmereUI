@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.28 - 2026-11-28
+
+- Replaced player-facing Fishing implementation terms such as "effective" and
+  "no-getaway target" with direct readiness language.
+- Added coordinate-free named-water recommendations for commonly visited zones;
+  Stormwind now recommends fishing in the canals when the character is ready.
+- Kept skill thresholds and their source explanations in the tooltip using
+  plain descriptions of when fish can be caught and when catches stop escaping.
+
 ## 0.9.27 - 2026-11-28
 
 - Indexed zone quest recommendations by the actual NPC, world-object or

@@ -197,10 +197,9 @@ Version 0.9.2 includes:
   over the currently equipped item, plus attainable unlearned crafted upgrades;
 - coordinate-free gathering and Fishing summaries without repeating the zone
   name in each row;
-- one current-zone Fishing opportunity row combining the Ellesmere world-map
-  catch floor, OneCast's documented no-getaway target, the character's live
-  effective skill and the local fish catalogue; it explicitly distinguishes
-  waters that are too difficult, possible but inefficient, or effective;
+- one current-zone Fishing opportunity row recommending a named lake, river,
+  shoreline or city fishing area when a reliable suggestion is known, together
+  with the character's current Fishing total and the local fish catalogue;
 - local account-wide fishing and skinning observations ranked by item count,
   with explicit per-zone catch/window sample sizes, no uploads and a dedicated
   clear-history control;

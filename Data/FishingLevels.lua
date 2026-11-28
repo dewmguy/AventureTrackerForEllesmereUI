@@ -66,12 +66,57 @@ local INSTANCE_SKILL = {
 }
 
 local SPOTS = {
-    { "Jaguero Isle", 297, 300 }, { "Jademir Lake", 1112, 425 },
-    { "Bay of Storms", 1227, 425 }, { "Hetaera's Clutch", 1222, 425 },
-    { "Scalebeard's Cave", 3140, 425 },
+    { "Jaguero Isle", 297, 300, "the Jaguero Isle coast" },
+    { "Jademir Lake", 1112, 425, "Jademir Lake" },
+    { "Bay of Storms", 1227, 425, "the Bay of Storms" },
+    { "Hetaera's Clutch", 1222, 425, "Hetaera's Clutch" },
+    { "Scalebeard's Cave", 3140, 425, "Scalebeard's Cave" },
 }
 
-local byName, measuredByName, minimumByName, minimumSourceByName, spotByName = {}, {}, {}, {}, {}
+-- Curated, coordinate-free suggestions for recognizable water close to normal
+-- travel routes. Omitted zones deliberately retain generic local-water wording.
+local RECOMMENDED_WATERS = {
+    ["Dun Morogh"] = "Iceflow Lake",
+    ["Durotar"] = "the Southfury River",
+    ["Elwynn Forest"] = "Crystal Lake",
+    ["Mulgore"] = "Stonebull Lake",
+    ["Teldrassil"] = "the Pools of Arlithrien",
+    ["Tirisfal Glades"] = "Brightwater Lake",
+    ["Zephras Isle"] = "the island shoreline",
+    ["Darkshore"] = "the Auberdine shoreline",
+    ["Loch Modan"] = "the Loch",
+    ["Silverpine Forest"] = "Lordamere Lake",
+    ["Westfall"] = "the Longshore coast",
+    ["Stormwind City"] = "the Stormwind canals",
+    ["Orgrimmar"] = "the Valley of Honor water",
+    ["Undercity"] = "the Undercity canals",
+    ["Darnassus"] = "the Temple Gardens",
+    ["The Barrens"] = "Lushwater Oasis",
+    ["Ashenvale"] = "Mystral Lake",
+    ["Duskwood"] = "the southern riverbank",
+    ["Hillsbrad Foothills"] = "the Southshore coast",
+    ["Redridge Mountains"] = "Lake Everstill",
+    ["Stonetalon Mountains"] = "Mirkfallon Lake",
+    ["Wetlands"] = "Menethil Harbor",
+    ["Alterac Mountains"] = "Lordamere Lake",
+    ["Arathi Highlands"] = "Faldir's Cove",
+    ["Desolace"] = "Sar'theris Strand",
+    ["Dustwallow Marsh"] = "the Dustwallow coast",
+    ["Stranglethorn Vale"] = "the Booty Bay docks",
+    ["Swamp of Sorrows"] = "Misty Reed Strand",
+    ["Felwood"] = "Bloodvenom Falls",
+    ["Feralas"] = "the Verdantis River",
+    ["Moonglade"] = "Lake Elune'ara",
+    ["Tanaris"] = "Steamwheedle Port",
+    ["The Hinterlands"] = "the eastern coast",
+    ["Un'Goro Crater"] = "the Golakka Hot Springs",
+    ["Western Plaguelands"] = "Darrowmere Lake",
+    ["Eastern Plaguelands"] = "Lake Mereldar",
+    ["Winterspring"] = "Lake Kel'Theril",
+}
+
+local byName, measuredByName, minimumByName, minimumSourceByName = {}, {}, {}, {}
+local recommendedByName, spotByName, spotLabelByName = {}, {}, {}
 local MINIMUM_UNKNOWN = {
     ["Riverglades"] = true,
     ["City of Dalaran"] = true,
@@ -98,6 +143,11 @@ for _, group in ipairs(GROUPS) do
         local localized = LocalName(english, areaID)
         byName[english] = group.skill
         byName[localized] = group.skill
+        local recommended = RECOMMENDED_WATERS[english]
+        if recommended then
+            recommendedByName[english] = recommended
+            recommendedByName[localized] = recommended
+        end
         if FOREVER_MEASURED[english] then
             measuredByName[english] = true
             measuredByName[localized] = true
@@ -113,24 +163,31 @@ end
 for _, spot in ipairs(SPOTS) do
     spotByName[spot[1]] = spot[3]
     spotByName[LocalName(spot[1], spot[2])] = spot[3]
+    spotLabelByName[spot[1]] = spot[4]
+    spotLabelByName[LocalName(spot[1], spot[2])] = spot[4]
 end
 
 function ns.GetFishingSkillRecommendation(zoneName)
     local subZone = GetSubZoneText and GetSubZoneText()
     local spotSkill = subZone and spotByName[subZone]
-    if spotSkill then return spotSkill, "spot", math.max(1, spotSkill - 95), "classic" end
+    if spotSkill then
+        return spotSkill, "spot", math.max(1, spotSkill - 95), "classic", spotLabelByName[subZone]
+    end
 
     if IsInInstance and IsInInstance() and GetInstanceInfo then
         local ok, _, _, _, _, _, _, _, instanceMapID = pcall(GetInstanceInfo)
         local instanceSkill = ok and INSTANCE_SKILL[tonumber(instanceMapID)]
-        if instanceSkill then return instanceSkill, "classic", math.max(1, instanceSkill - 95), "classic" end
+        if instanceSkill then
+            return instanceSkill, "classic", math.max(1, instanceSkill - 95), "classic",
+                recommendedByName[zoneName]
+        end
     end
 
     if zoneName == "Dalaran" or zoneName == DALARAN_ALIAS then zoneName = DALARAN_ZONE end
     local skill = zoneName and byName[zoneName]
-    if not skill then return nil end
+    if not skill then return nil, nil, nil, nil, zoneName and recommendedByName[zoneName] end
     return skill, measuredByName[zoneName] and "forever" or "classic",
-        minimumByName[zoneName], minimumSourceByName[zoneName]
+        minimumByName[zoneName], minimumSourceByName[zoneName], recommendedByName[zoneName]
 end
 
 ns.FishingLevelSource = {
