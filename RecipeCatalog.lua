@@ -307,12 +307,12 @@ end
 local function BestSourceForItem(itemID, areaID, ignoreInventory)
     local questDB, npcDB, itemDB, objectDB = ns.QuestData.GetEntities()
     if not itemDB then return nil end
-    local recipeName = ns.QuestData.Value(itemDB, "name", itemID) or ItemName(itemID)
     if not ignoreInventory and ItemCount(itemID) > 0 then
         return {
             score = 140, localSource = true, itemID = itemID,
-            detail = recipeName .. " is already in your bags",
+            detail = "Already in your bags",
             tooltip = "You already have this recipe in your bags.",
+            kind = "owned",
         }
     end
 
@@ -323,7 +323,7 @@ local function BestSourceForItem(itemID, areaID, ignoreInventory)
             if zoneName then detail = detail .. " in " .. zoneName end
             best = {
                 score = score, localSource = localSource, itemID = itemID,
-                detail = recipeName .. " • " .. detail,
+                detail = detail,
                 tooltip = detail .. "." .. (note and (" " .. note) or ""),
                 kind = kind, zoneName = zoneName, names = names,
             }
@@ -503,13 +503,15 @@ local function CandidateRow(candidate, indent)
     local productName = ItemName(entry.productID)
     local label = candidate.delta and candidate.delta > 0
         and ("Unlearned crafted upgrade: " .. productName)
-        or ((candidate.merchantFavor and "Merchant's Favor recipe: " or "Recipe opportunity: ") .. productName)
+        or ("Recipe: " .. productName)
     local skill = candidate.skill or math.max(1, (entry.yellowAt or 0) - 25)
-    local favorDetail = candidate.merchantFavor and " • Merchant's Favor required." or ""
-    local detail = source.detail .. favorDetail
-        .. string.format(" • Around %d %s skill.", skill, candidate.profession.name)
+    local detail = source.detail
+    if source.kind == "vendor" and source.names then
+        detail = source.names
+        if source.zoneName then detail = detail .. " • " .. source.zoneName end
+    end
     if candidate.delta and candidate.delta > 0 then
-        detail = detail .. string.format(" +%d item levels for %s.", candidate.delta, candidate.slot or "gear")
+        detail = detail .. string.format(" • +%d item levels for %s", candidate.delta, candidate.slot or "gear")
     end
     return {
         key = string.format("catalog-recipe-%s-%d", tostring(candidate.profession.skillLineID), entry.spellID),
@@ -528,7 +530,7 @@ local function CandidateRow(candidate, indent)
     }
 end
 
-local function CatalogCandidates(profession, mapID, learned)
+local function CatalogCandidates(profession, mapID, learned, excludedSpells)
     learned = learned or LearnedSpells(profession)
     if not learned then return nil end
     local areaID = ns.ResolveQuestieAreaID and ns.ResolveQuestieAreaID(mapID)
@@ -539,7 +541,8 @@ local function CatalogCandidates(profession, mapID, learned)
     for _, entry in ipairs(ns.GetRecipeCatalogForProfession(profession.skillLineID)) do
         local approximateSkill = math.max(1, (entry.yellowAt or 0) - 25)
         local requiredLevel = ItemRequiredLevel(entry.productID)
-        if not learned[entry.spellID] and not hidden[entry.productID]
+        if not learned[entry.spellID] and not (excludedSpells and excludedSpells[entry.spellID])
+            and not hidden[entry.productID]
             and approximateSkill <= rank + 15
             and (not requiredLevel or requiredLevel <= playerLevel + 5) then
             local source = RecipeSource(entry, areaID)
@@ -571,6 +574,32 @@ local function CatalogCandidates(profession, mapID, learned)
         return ItemName(a.entry.productID) < ItemName(b.entry.productID)
     end)
     return candidates
+end
+
+local function AddCandidateGroup(rows, profession, group, candidates, singular, plural, detail, tooltip, state, icon)
+    if #candidates == 0 then return end
+    local function IsExpanded() return Expanded(profession, group) end
+    rows[#rows + 1] = {
+        key = "catalog-" .. group .. "-" .. tostring(profession.skillLineID),
+        label = function()
+            return string.format("%s %d %s",
+                IsExpanded() and "−" or "+", #candidates,
+                #candidates == 1 and singular or plural)
+        end,
+        detail = detail,
+        tooltip = tooltip,
+        state = state or "info",
+        icon = icon or profession.icon,
+        onClick = function() ToggleExpanded(profession, group) end,
+        disclosure = true,
+        expanded = IsExpanded,
+    }
+    for index = 1, #candidates do
+        local row = CandidateRow(candidates[index], 1)
+        row.visible = IsExpanded
+        rows[#rows + 1] = row
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
 end
 
 local function MerchantFavorCandidates(profession, mapID, learned)
@@ -642,105 +671,70 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
     local state = StartSourceIndex()
     if state ~= "ready" then return end
 
-    local candidates = CatalogCandidates(profession, mapID, learned) or {}
     local merchantFavor = MerchantFavorCandidates(profession, mapID, learned)
+    local merchantFavorSpells = {}
+    for index = 1, #merchantFavor do
+        merchantFavorSpells[merchantFavor[index].entry.spellID] = true
+    end
+    local candidates = CatalogCandidates(profession, mapID, learned, merchantFavorSpells) or {}
     local favorQuantity, favorIcon = MerchantFavorInfo()
     if #candidates == 0 and #merchantFavor == 0 then return end
 
-    local direct, mobDrops = {}, {}
+    local grouped = {
+        owned = {},
+        vendor = {},
+        quest = {},
+        object = {},
+        drop = {},
+        other = {},
+    }
     for index = 1, #candidates do
         local candidate = candidates[index]
-        local target = candidate.source.kind == "drop" and mobDrops or direct
-        target[#target + 1] = candidates[index]
+        local target = grouped[candidate.source.kind] or grouped.other
+        target[#target + 1] = candidate
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
 
-    if #direct > 0 then rows[#rows + 1] = CandidateRow(direct[1], 0) end
-    if #direct > 1 then
-        local function DirectExpanded() return Expanded(profession) end
-        rows[#rows + 1] = {
-            key = "catalog-expand-" .. tostring(profession.skillLineID),
-            label = function()
-                return string.format("%s %d additional attainable recipe%s",
-                    DirectExpanded() and "− Hide" or "+ Show", #direct - 1, #direct == 2 and "" or "s")
-            end,
-            detail = function()
-                return DirectExpanded()
-                    and "Hide the additional vendor, quest and object-loot recipes."
-                    or "Show additional recipes available from vendors, quests and objects."
-            end,
-            tooltip = "These recipes are appropriate to your current profession skill and character level.",
-            state = "info",
-            icon = profession.icon,
-            onClick = function() ToggleExpanded(profession) end,
-            disclosure = true,
-            expanded = DirectExpanded,
-        }
-        for index = 2, #direct do
-            local row = CandidateRow(direct[index], 1)
-            row.visible = DirectExpanded
-            rows[#rows + 1] = row
-            if ns.YieldForBudget then ns.YieldForBudget() end
-        end
-    end
+    AddCandidateGroup(rows, profession, "ready-to-learn", grouped.owned,
+        "recipe ready to learn", "recipes ready to learn",
+        "The recipe items are already in your bags.",
+        "Expand this list to see the recipe items already in your bags.", "ready")
+
+    AddCandidateGroup(rows, profession, "vendor-purchased", grouped.vendor,
+        "vendor-purchased recipe", "vendor-purchased recipes",
+        "Available from vendors for ordinary coin.",
+        "Expand this list to see each vendor-purchased recipe, along with the vendor and location.")
 
     if #merchantFavor > 0 then
-        local function FavorExpanded() return Expanded(profession, "merchant-favor") end
         local bestName = ItemName(merchantFavor[1].entry.productID)
-        rows[#rows + 1] = {
-            key = "catalog-merchant-favor-" .. tostring(profession.skillLineID),
-            label = function()
-                return string.format("%s %d Merchant's Favor recipe%s",
-                    FavorExpanded() and "− Hide" or "+ Show", #merchantFavor, #merchantFavor == 1 and "" or "s")
-            end,
-            detail = function()
-                if favorQuantity > 0 then
-                    return string.format("You have %d Merchant's Favor • Best fit: %s.", favorQuantity, bestName)
-                end
-                return FavorExpanded() and "Hide recipes purchased with Merchant's Favor."
-                    or "Show recipes purchased with Merchant's Favor instead of ordinary coin."
-            end,
-            tooltip = string.format("You currently have %d Merchant's Favor. Recipes are ordered by usefulness for your current character. Check the vendor for the exact Favor cost and reputation requirement.", favorQuantity),
-            state = favorQuantity > 0 and "ready" or "info",
-            icon = favorIcon or profession.icon,
-            onClick = function() ToggleExpanded(profession, "merchant-favor") end,
-            disclosure = true,
-            expanded = FavorExpanded,
-        }
-        for index = 1, #merchantFavor do
-            local row = CandidateRow(merchantFavor[index], 1)
-            row.visible = FavorExpanded
-            rows[#rows + 1] = row
-            if ns.YieldForBudget then ns.YieldForBudget() end
-        end
+        local detail = favorQuantity > 0
+            and string.format("You have %d Merchant's Favor • Best fit: %s.", favorQuantity, bestName)
+            or "Purchased with Merchant's Favor instead of coin."
+        AddCandidateGroup(rows, profession, "merchant-favor", merchantFavor,
+            "Merchant's Favor recipe", "Merchant's Favor recipes", detail,
+            string.format("You currently have %d Merchant's Favor. Recipes are ordered by usefulness for your current character. Check the vendor for the exact Favor cost and reputation requirement.", favorQuantity),
+            favorQuantity > 0 and "ready" or "info", favorIcon or profession.icon)
     end
 
-    if #mobDrops > 0 then
-        local function MobDropsExpanded() return Expanded(profession, "mob-drops") end
-        rows[#rows + 1] = {
-            key = "catalog-mob-drops-" .. tostring(profession.skillLineID),
-            label = function()
-                return string.format("%s %d available mob-drop recipe%s",
-                    MobDropsExpanded() and "− Hide" or "+ Show", #mobDrops, #mobDrops == 1 and "" or "s")
-            end,
-            detail = function()
-                return MobDropsExpanded() and "Hide recipes obtained from enemies."
-                    or "Show recipes obtained from enemies, including each mob and zone."
-            end,
-            tooltip = "Expand this list to see which enemies drop these recipes and where those enemies are found.",
-            state = "info",
-            icon = profession.icon,
-            onClick = function() ToggleExpanded(profession, "mob-drops") end,
-            disclosure = true,
-            expanded = MobDropsExpanded,
-        }
-        for index = 1, #mobDrops do
-            local row = CandidateRow(mobDrops[index], 1)
-            row.visible = MobDropsExpanded
-            rows[#rows + 1] = row
-            if ns.YieldForBudget then ns.YieldForBudget() end
-        end
-    end
+    AddCandidateGroup(rows, profession, "quest-rewards", grouped.quest,
+        "quest-reward recipe", "quest-reward recipes",
+        "Earned from quests currently available to your character.",
+        "Expand this list to see recipes rewarded by quests you can currently accept.")
+
+    AddCandidateGroup(rows, profession, "object-loot", grouped.object,
+        "recipe from a world object", "recipes from world objects",
+        "Found in named objects in the world.",
+        "Expand this list to see which world objects contain these recipes and where they are found.")
+
+    AddCandidateGroup(rows, profession, "mob-drops", grouped.drop,
+        "world-drop recipe", "world-drop recipes",
+        "Dropped by enemies suitable for your current level.",
+        "Expand this list to see which enemies drop these recipes and where those enemies are found.")
+
+    AddCandidateGroup(rows, profession, "other-sources", grouped.other,
+        "attainable recipe", "attainable recipes",
+        "Available from another recorded source.",
+        "Expand this list to see the recorded source for each recipe.")
 end
 
 local events = CreateFrame("Frame")

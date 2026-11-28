@@ -640,9 +640,9 @@ local function BuildProfessions(pageName, parent, yOffset)
             Label("Trainer visits are player objectives only; Adventure Tracker already carries the recipe requirements and base prices."))
         y = y - h
         _, h = W:DualRow(parent, y,
-            Toggle("showProfessionAttainableRecipes", "Looted and Purchased Recipes",
+            Toggle("showProfessionAttainableRecipes", "Attainable Recipe Sources",
                 "Shows unlearned recipes you can obtain from vendors, quests, objects and enemies."),
-            Label("Merchant's Favor and mob-drop recipes have separate collapsed summaries; ordinary vendor, quest and object sources stay concise."))
+            Label("Ordinary vendors, Merchant's Favor, quest rewards, world objects and enemy drops each have their own collapsed list."))
         y = y - h
         _, h = W:DualRow(parent, y,
             Toggle("showObservedGathering", "Show Local Catch and Skinning History",

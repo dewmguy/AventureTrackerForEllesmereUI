@@ -186,11 +186,12 @@ Version 0.9.2 includes:
   QuestieDB vendor, reasonable-level mob-drop, object-loot and currently
   eligible quest-reward overlays; vendor sources are filtered to the current
   character's faction while neutral vendors remain available to both;
-- a best attainable unlearned non-drop recipe recommendation plus expandable
-  source lists; Merchant's Favor purchases and mob-drop recipes remain
-  collapsed behind separate summaries, with detailed sources shown only when
-  requested; the Favor summary shows the character's current balance and its
-  best-fit recipe whenever that character has Favor to spend;
+- source-specific recipe lists for ordinary coin vendors, Merchant's Favor,
+  currently attainable quest rewards, world objects and enemy drops, with
+  detailed sources shown only when requested; vendor recipe rows show the
+  vendor and location without repeating the recipe name, while the Favor
+  summary shows the character's current balance and best-fit recipe whenever
+  that character has Favor to spend;
 - cross-profession reagent goals when one opened profession can craft a
   material needed by another opened profession's current skill-up recipe;
 - a learned crafted-gear recommendation that prefers a class-usable upgrade

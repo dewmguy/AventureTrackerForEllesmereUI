@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.30 - 2026-11-28
+
+- Replaced the mixed additional-attainable-recipe list with consistent,
+  collapsible source groups for ordinary vendors, Merchant's Favor, attainable
+  quest rewards, world objects, enemy drops and recipe items already in bags.
+- Renamed ordinary recipe entries from "Recipe opportunity" to "Recipe" and
+  reduced vendor detail lines to the vendor name and location without
+  repeating the recipe item or profession-skill estimate.
+- Kept Merchant's Favor recipes out of ordinary vendor lists and simplified
+  summary descriptions so the disclosure marker communicates expand/collapse
+  state without repetitive "show" or "hide" instructions.
+
 ## 0.9.29 - 2026-11-28
 
 - Condensed Fishing recommendation details to "Fishing skill recommended X in
