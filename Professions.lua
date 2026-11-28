@@ -734,11 +734,17 @@ local function ObservedGatheringSummary(mapID, kind)
     local sampleLabel = bucketKind == "fishing"
         and (windows == 1 and "catch" or "catches")
         or (windows == 1 and "skinning window" or "skinning windows")
+    local itemSummary = table.concat(parts, ", ")
+    local detail = bucketKind == "fishing"
+        and string.format("%d local %s recorded.", windows, sampleLabel)
+        or string.format("%s • %d local %s recorded.", itemSummary, windows, sampleLabel)
+    local tooltip = string.format("Account-wide observations recorded by Adventure Tracker in this zone. Sample: %d %s. This history stays local and is never uploaded.",
+        windows, sampleLabel)
+    if bucketKind == "fishing" then tooltip = tooltip .. "\nRecorded catches: " .. itemSummary .. "." end
     return {
         label = bucketKind == "fishing" and "Observed catches" or "Observed skinning materials",
-        detail = string.format("%s • %d local %s recorded.", table.concat(parts, ", "), windows, sampleLabel),
-        tooltip = string.format("Account-wide observations recorded by Adventure Tracker in this zone. Sample: %d %s. This history stays local and is never uploaded.",
-            windows, sampleLabel),
+        detail = detail,
+        tooltip = tooltip,
     }
 end
 
@@ -746,15 +752,17 @@ local function FishingOpportunityRow(profession, zoneName, summary)
     if not ns.GetFishingSkillRecommendation then return nil end
     local target, source, minimum, minimumSource, recommendedWater = ns.GetFishingSkillRecommendation(zoneName)
     local current = (tonumber(profession.rank) or 0) + (tonumber(profession.rankBonus) or 0)
+    local zoneLabel = type(zoneName) == "string" and zoneName ~= "" and zoneName or "this zone"
     if not target then
+        local tooltip = (recommendedWater and ("Recommended water: " .. recommendedWater .. ". ") or "")
+            .. "These waters do not have a reliable Fishing requirement yet, so Adventure Tracker will not borrow one from an unrelated zone."
+        if summary then tooltip = tooltip .. "\nLocal fishing catalogue: " .. summary end
         return {
             key = "local-356",
             label = recommendedWater and ("Try fishing at " .. recommendedWater)
                 or (summary and "Fish found; suitability unknown" or "Fishing suitability unknown"),
-            detail = string.format("Current Fishing: %d • the local skill requirement is not yet verified.%s", current,
-                summary and (" • " .. summary) or ""),
-            tooltip = (recommendedWater and ("Recommended water: " .. recommendedWater .. ". ") or "")
-                .. "These waters do not have a reliable Fishing requirement yet, so Adventure Tracker will not borrow one from an unrelated zone.",
+            detail = string.format("Fishing skill recommendation unavailable in %s.", zoneLabel),
+            tooltip = tooltip,
             state = "unknown",
             icon = profession.icon,
         }
@@ -763,24 +771,17 @@ local function FishingOpportunityRow(profession, zoneName, summary)
     local sourceLabel = source == "forever" and "observed in Forever"
         or source == "spot" and "Classic reference for this sub-zone"
         or "Classic reference; Forever may differ"
-    local label, status, state
+    local label, state
     if minimum and current < minimum then
         label = recommendedWater and ("Build skill before fishing at " .. recommendedWater)
             or "Fishing is too low here"
-        status = string.format("Current Fishing: %d • reach %d to begin catching fish here.",
-            current, minimum)
         state = "missing"
     elseif gap > 0 then
         label = recommendedWater and ("Try fishing at " .. recommendedWater)
             or "Fishing is possible here"
-        status = minimum
-            and string.format("Current Fishing: %d • catches may escape until %d (%d skill short).",
-                current, target, gap)
-            or string.format("Current Fishing: %d • catches may escape; %d is recommended.", current, target)
         state = "warning"
     else
         label = recommendedWater and ("Fish at " .. recommendedWater) or "Fishing is ready here"
-        status = string.format("Current Fishing: %d • suitable for these waters.", current)
         state = "ready"
     end
     local minimumLabel = minimum and (minimumSource == "forever"
@@ -791,9 +792,9 @@ local function FishingOpportunityRow(profession, zoneName, summary)
     return {
         key = "local-356",
         label = label,
-        detail = status .. (summary and (" • " .. summary) or ""),
-        tooltip = string.format("%s%s At Fishing %d, normal catches should stop escaping (%s). Current Fishing includes your trained skill plus pole, lure, racial and equipment bonuses.%s",
-            minimumLabel, recommendation, target, sourceLabel,
+        detail = string.format("Fishing skill recommended %d in %s.", target, zoneLabel),
+        tooltip = string.format("%s%s Your current Fishing total is %d, including trained skill plus pole, lure, racial and equipment bonuses. The recommended skill is %d (%s).%s",
+            minimumLabel, recommendation, current, target, sourceLabel,
             summary and ("\nLocal fish catalogue: " .. summary) or ""),
         state = state,
         icon = profession.icon,

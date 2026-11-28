@@ -199,7 +199,8 @@ Version 0.9.2 includes:
   name in each row;
 - one current-zone Fishing opportunity row recommending a named lake, river,
   shoreline or city fishing area when a reliable suggestion is known, together
-  with the character's current Fishing total and the local fish catalogue;
+  with a concise recommended skill; possible and recorded catches remain in
+  tooltips instead of crowding tracker rows;
 - local account-wide fishing and skinning observations ranked by item count,
   with explicit per-zone catch/window sample sizes, no uploads and a dedicated
   clear-history control;

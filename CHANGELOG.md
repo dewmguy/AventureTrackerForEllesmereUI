@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.29 - 2026-11-28
+
+- Condensed Fishing recommendation details to "Fishing skill recommended X in
+  <zone>" without repeating the character's current skill or getaway wording.
+- Moved the local fishing catalogue and recorded catches into tooltips so fish
+  lists no longer crowd the tracker rows.
+
 ## 0.9.28 - 2026-11-28
 
 - Replaced player-facing Fishing implementation terms such as "effective" and
