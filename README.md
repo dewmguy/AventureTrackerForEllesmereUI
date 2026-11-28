@@ -93,8 +93,9 @@ Version 0.9.2 includes:
   exposing locations, routes or objectives; direct ungated starts are listed,
   including the first quest of a
   chain, while every quest carrying a recorded prerequisite is omitted; known
-  cross-flavor and beta-only
-  records are suppressed using upstream availability research;
+  cross-flavor and beta-only records are suppressed using upstream availability
+  research, and holiday/event-only quests remain hidden unless WoW's live
+  calendar reports their specific event as active;
 - current-zone quests pinned open at the top of Quest Progress, followed by
   collapsed continent summaries that reveal visited-zone summaries and then
   their quests; the current zone is not duplicated in its continent;
@@ -253,6 +254,7 @@ Long forms `/advtracker` and `/adventuretracker` are also available.
 - `Legacy.lua` — Legacy points and current-zone provider
 - `Prices.lua` — optional TradeSkillMaster and Auctionator market adapters
 - `Professions.lua` — rank goals, learned-recipe plans, gear and local resources
+- `QuestEvents.lua` — live-calendar gating for holiday and recurring-event quests
 - `Instances.lua` — run and boss timers, QuestieDB quest suggestions and
   Encounter Journal upgrade drops
 - `Quests.lua` — visited-zone quest progress, aggregate rewards and future

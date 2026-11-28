@@ -104,6 +104,11 @@ root `THIRD_PARTY_NOTICES.md`.
 - In 0.9.7 the adapter also excludes Of Mice and Milk (93928). QuestieDB still
   presents the beta starter and turn-in as normal live data, while All The
   Things classifies the quest as removed before Forever launched.
+- Beginning in 0.9.31, QuestieDB's public holiday and recurring-event sort
+  categories are checked against WoW's live calendar. Event-only quests are
+  hidden outside their event; ambiguous generic Seasonal records remain hidden
+  unless their own name identifies a currently active event. No calendar dates
+  or copied QuestieDB quest records are stored by Adventure Tracker.
 
 ### What's Training?
 

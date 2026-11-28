@@ -428,6 +428,7 @@ end
 
 local function QuestRequirementsMet(questDB, questID)
     if IsKnownUnavailableQuest(questID) then return false end
+    if ns.IsQuestEventAvailable and not ns.IsQuestEventAvailable(questDB, questID) then return false end
     local level = UnitLevel and UnitLevel("player") or 0
     local requiredLevel = tonumber(EntityValue(questDB, "requiredLevel", questID)) or 0
     local requiredMaxLevel = tonumber(EntityValue(questDB, "requiredMaxLevel", questID)) or 0

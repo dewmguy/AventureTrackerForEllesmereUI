@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.31 - 2026-11-28
+
+- Added a shared live-calendar eligibility gate for holiday and recurring-event
+  quests, including Winter Veil, Hallow's End, Darkmoon Faire, Brewfest and the
+  other event categories exposed by QuestieDB.
+- Hid event-only quests from zone progress, instance suggestions, future-item
+  warnings and quest-reward recipe sources whenever their specific event is not
+  active; ambiguous generic Seasonal records now fail closed.
+- Added event-boundary and calendar-update invalidation so affected quest and
+  profession rows refresh when an event begins or ends without polling the
+  quest database.
+
 ## 0.9.30 - 2026-11-28
 
 - Replaced the mixed additional-attainable-recipe list with consistent,

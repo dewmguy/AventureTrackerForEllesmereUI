@@ -280,6 +280,7 @@ end
 local function QuestMatchesCharacter(data, questDB, questID, visited, playerLevel)
     if data.IsComplete(questID) or data.IsInLog(questID) then return false end
     if data.IsKnownUnavailable and data.IsKnownUnavailable(questID) then return false end
+    if ns.IsQuestEventAvailable and not ns.IsQuestEventAvailable(questDB, questID) then return false end
     if data.HasChainPrerequisite and data.HasChainPrerequisite(questDB, questID) then return false end
 
     local requiredLevel = tonumber(data.Value(questDB, "requiredLevel", questID)) or 0
@@ -918,6 +919,7 @@ local function CachedCandidatesForZone(data, questDB, npcDB, itemDB, objectDB, z
     local level = UnitLevel and UnitLevel("player") or 0
     local cacheKey = table.concat({ ns.CharacterKey(), zone.areaID or 0, level,
         questStateRevision, ns.GetHiddenQuestRevision and ns.GetHiddenQuestRevision() or 0,
+        ns.GetQuestEventRevision and ns.GetQuestEventRevision() or 0,
         tostring(xpMultiplier or 1) }, ":")
     local cached = zoneResultCache[cacheKey]
     if cached then
