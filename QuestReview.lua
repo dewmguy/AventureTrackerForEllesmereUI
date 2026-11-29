@@ -215,6 +215,16 @@ local function PromptOtherReport(context, reason)
         return
     end
     if not StaticPopupDialogs[NOTE_DIALOG] then
+        local function PopupEditBox(popup)
+            if not popup then return nil end
+            if popup.editBox then return popup.editBox end
+            if popup.EditBox then return popup.EditBox end
+            if popup.GetName then
+                local name = popup:GetName()
+                if name then return _G[name .. "EditBox"] end
+            end
+            return nil
+        end
         StaticPopupDialogs[NOTE_DIALOG] = {
             text = "Add a short note for %s:",
             button1 = "Queue Report",
@@ -223,18 +233,22 @@ local function PromptOtherReport(context, reason)
             wide = true,
             maxLetters = 300,
             OnShow = function(self)
-                self.editBox:SetText("")
-                self.editBox:SetFocus()
+                local editBox = PopupEditBox(self)
+                if not editBox then return end
+                editBox:SetText("")
+                editBox:SetFocus()
             end,
             OnAccept = function(self, data)
                 data = data or self.data
                 if type(data) == "table" then
-                    QueueReport(data.context, data.reason, self.editBox:GetText())
+                    local editBox = PopupEditBox(self)
+                    QueueReport(data.context, data.reason, editBox and editBox:GetText() or nil)
                 end
             end,
             EditBoxOnEnterPressed = function(self)
                 local parent = self:GetParent()
-                if parent and parent.button1 then parent.button1:Click() end
+                local button = parent and (parent.button1 or parent.Button1)
+                if button then button:Click() end
             end,
             EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
             timeout = 0,

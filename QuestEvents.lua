@@ -57,9 +57,15 @@ local EVENT_ALIASES = {
 local activeEvents = {}
 local calendarScanned = false
 local calendarRequested = false
+local calendarRequestPending = false
+local calendarNotificationPending = false
 local availabilityRevision = 0
 local lastSignature
 local boundaryTimer
+
+local function InCombat()
+    return type(InCombatLockdown) == "function" and InCombatLockdown()
+end
 
 local function QuestValue(questDB, field, questID)
     local getter = questDB and questDB[field]
@@ -184,12 +190,26 @@ function ns.RefreshQuestEventAvailability(notify)
     activeEvents, lastSignature = nextActive, signature
     if changed then availabilityRevision = availabilityRevision + 1 end
     ScheduleBoundaryRefresh(now, earliest)
-    if changed and notify then NotifyChanged() end
+    if changed and notify then
+        if InCombat() then
+            calendarNotificationPending = true
+        else
+            NotifyChanged()
+        end
+    end
     return changed
 end
 
 local function EnsureCalendarRequested()
     if calendarRequested then return end
+    -- Opening the calendar can touch protected Blizzard UI on Forever. Defer
+    -- the one-time request instead of allowing a reload inside combat to taint
+    -- unrelated action-bar updates.
+    if InCombat() then
+        calendarRequestPending = true
+        return
+    end
+    calendarRequestPending = false
     calendarRequested = true
     if C_Calendar and type(C_Calendar.OpenCalendar) == "function" then
         pcall(C_Calendar.OpenCalendar)
@@ -222,12 +242,21 @@ function ns.IsQuestEventAvailable(questDB, questID)
 end
 
 local events = CreateFrame("Frame")
-for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "CALENDAR_UPDATE_EVENT_LIST" }) do
+for _, event in ipairs({
+    "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
+    "CALENDAR_UPDATE_EVENT_LIST",
+}) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event)
     if event == "CALENDAR_UPDATE_EVENT_LIST" then
         ns.RefreshQuestEventAvailability(true)
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if calendarRequestPending then EnsureCalendarRequested() end
+        if calendarNotificationPending then
+            calendarNotificationPending = false
+            NotifyChanged()
+        end
     else
         EnsureCalendarRequested()
     end

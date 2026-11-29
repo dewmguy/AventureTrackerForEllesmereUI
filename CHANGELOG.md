@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.32 - 2026-11-28
+
+- Fixed quest-report note prompts on Forever clients whose static popup exposes
+  its text field as `EditBox` instead of `editBox`; reports now still queue if a
+  future popup layout does not expose either field.
+- Deferred the holiday calendar's one-time open and resulting tracker rebuilds
+  until combat ends, preventing a reload inside an instance from involving
+  protected Blizzard UI in the event-quest availability refresh.
+
 ## 0.9.31 - 2026-11-28
 
 - Added a shared live-calendar eligibility gate for holiday and recurring-event
