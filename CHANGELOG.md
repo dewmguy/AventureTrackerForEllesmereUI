@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.84 - 2026-11-29
+
+- Renamed the Cooking seasonal-vendor group to `Holiday and event recipes`.
+- Nested the seasonal group beneath ordinary vendor recipes, with its recipe
+  entries indented one additional level.
+
 ## 0.9.83 - 2026-11-29
 
 - Changed the Mining progression row from the profession pickaxe to the ore

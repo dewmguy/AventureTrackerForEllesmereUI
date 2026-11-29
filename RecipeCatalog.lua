@@ -931,9 +931,13 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
     return candidates
 end
 
-local function AddCandidateGroup(rows, profession, group, candidates, singular, plural, detail, tooltip, state, icon, labelFunc)
+local function AddCandidateGroup(rows, profession, group, candidates, singular, plural, detail, tooltip,
+    state, icon, labelFunc, parentVisible, baseIndent)
     if #candidates == 0 then return end
     local function IsExpanded() return Expanded(profession, group) end
+    local function ChildrenVisible()
+        return (not parentVisible or parentVisible()) and IsExpanded()
+    end
     rows[#rows + 1] = {
         key = "catalog-" .. group .. "-" .. tostring(profession.skillLineID),
         label = function()
@@ -948,10 +952,12 @@ local function AddCandidateGroup(rows, profession, group, candidates, singular, 
         onClick = function() ToggleExpanded(profession, group) end,
         disclosure = true,
         expanded = IsExpanded,
+        visible = parentVisible,
+        indentLevel = baseIndent,
     }
     for index = 1, #candidates do
-        local row = CandidateRow(candidates[index], 1, group)
-        row.visible = IsExpanded
+        local row = CandidateRow(candidates[index], (baseIndent or 0) + 1, group)
+        row.visible = ChildrenVisible
         rows[#rows + 1] = row
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
@@ -1091,11 +1097,16 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
         "Expand this list to see each " .. singularTerm .. ", along with the vendor and location.",
         nil, nil, function() return pluralTitle .. " available from vendors" end)
 
+    local nestEventVendors = #grouped.vendor > 0
+    local function VendorGroupExpanded()
+        return Expanded(profession, "vendor-purchased")
+    end
     AddCandidateGroup(rows, profession, "event-vendors", grouped.eventVendor,
         "event vendor " .. singularTerm, "event vendor " .. pluralTerm,
         EventVendorDetail(profession, grouped.eventVendor),
         "These vendors are available only while their holiday or event is active.",
-        nil, nil, function() return pluralTitle .. " available during holidays and events" end)
+        nil, nil, function() return "Holiday and event recipes" end,
+        nestEventVendors and VendorGroupExpanded or nil, nestEventVendors and 1 or nil)
 
     if #merchantFavor > 0 then
         local detail = favorQuantity > 0
