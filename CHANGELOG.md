@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.64 - 2026-11-28
+
+- Sorted trainer, bag, bank, vendor, quest-reward, Merchant's Favor, and loot
+  recipe lists by required profession skill in ascending order, then by name.
+- Recipes whose exact skill requirement is unavailable sort after recipes with
+  known requirements instead of using an estimated requirement for ordering.
+
 ## 0.9.63 - 2026-11-28
 
 - Added a right-aligned entry metadata field using the configured detail font

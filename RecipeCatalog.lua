@@ -803,7 +803,7 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
             local owned = source and source.kind == "owned"
             if source and (owned or (filterSkill <= rank + 15
                 and (not requiredLevel or requiredLevel <= playerLevel + 5))) then
-                if owned and not requiredSkill then
+                if not requiredSkill then
                     requiredSkill = TooltipSkillRequirement(source.itemID, profession.name)
                 end
                 local canLearn
@@ -817,14 +817,15 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
                     entry = entry, source = source, profession = profession,
                     skill = requiredSkill, craftedItemID = entry.productID,
                     canLearn = canLearn == true,
-                    score = source.score - math.max(0, filterSkill - rank) * 2,
                 }
             end
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     ns.BudgetedSort(candidates, function(a, b)
-        if a.score ~= b.score then return a.score > b.score end
+        local aSkill = tonumber(a.skill) or math.huge
+        local bSkill = tonumber(b.skill) or math.huge
+        if aSkill ~= bSkill then return aSkill < bSkill end
         return ItemName(a.entry.productID) < ItemName(b.entry.productID)
     end)
     return candidates
@@ -894,14 +895,15 @@ local function MerchantFavorCandidates(profession, mapID, learned)
                 profession = profession,
                 skill = math.max(1, skill),
                 craftedItemID = productID > 0 and productID or nil,
-                score = source.score - math.max(0, skill - rank) * 2,
                 merchantFavor = true,
             }
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     ns.BudgetedSort(candidates, function(a, b)
-        if a.score ~= b.score then return a.score > b.score end
+        local aSkill = tonumber(a.skill) or math.huge
+        local bSkill = tonumber(b.skill) or math.huge
+        if aSkill ~= bSkill then return aSkill < bSkill end
         return ItemName(a.entry.productID) < ItemName(b.entry.productID)
     end)
     return candidates
