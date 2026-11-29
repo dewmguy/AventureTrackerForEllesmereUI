@@ -855,18 +855,23 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
     if #merchantFavor > 0 then
         local bestName = ItemName(merchantFavor[1].entry.productID)
         local detail = favorQuantity > 0
-            and string.format("You have %d Merchant's Favor • Best fit: %s.", favorQuantity, bestName)
-            or "Purchased with Merchant's Favor instead of coin."
+            and string.format("%d recipe%s • You have %d Merchant's Favor • Best fit: %s.",
+                #merchantFavor, #merchantFavor == 1 and "" or "s", favorQuantity, bestName)
+            or string.format("%d recipe%s • Purchased with Merchant's Favor instead of coin.",
+                #merchantFavor, #merchantFavor == 1 and "" or "s")
         AddCandidateGroup(rows, profession, "merchant-favor", merchantFavor,
             "Merchant's Favor recipe", "Merchant's Favor recipes", detail,
             string.format("You currently have %d Merchant's Favor. Recipes are ordered by usefulness for your current character. Check the vendor for the exact Favor cost and reputation requirement.", favorQuantity),
-            favorQuantity > 0 and "ready" or "info", favorIcon or profession.icon)
+            favorQuantity > 0 and "ready" or "info", favorIcon or profession.icon,
+            function() return "Recipes available from Merchant's Favor vendors" end)
     end
 
     AddCandidateGroup(rows, profession, "quest-rewards", grouped.quest,
         "quest-reward recipe", "quest-reward recipes",
-        "Earned from quests currently available to your character.",
-        "Expand this list to see recipes rewarded by quests you can currently accept.")
+        string.format("%d recipe%s • Earned from quests currently available to your character.",
+            #grouped.quest, #grouped.quest == 1 and "" or "s"),
+        "Expand this list to see recipes rewarded by quests you can currently accept.",
+        nil, nil, function() return "Recipes available as quest rewards" end)
 
     AddCandidateGroup(rows, profession, "object-loot", grouped.object,
         "recipe from a world object", "recipes from world objects",

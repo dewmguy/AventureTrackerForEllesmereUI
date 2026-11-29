@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.53 - 2026-11-28
+
+- Extended source-based profession summaries to recipes available as quest
+  rewards and recipes available from Merchant's Favor vendors.
+- Moved both recipe counts into their detail lines while preserving Favor
+  balance and best-fit guidance.
+
 ## 0.9.52 - 2026-11-28
 
 - Renamed profession recipe summaries to describe where recipes are available:
