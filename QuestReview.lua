@@ -4,7 +4,7 @@
 -------------------------------------------------------------------------------
 local _, ns = ...
 
-local WOWHEAD_QUEST_URL = "https://www.wowhead.com/quest=%d"
+local WOWHEAD_QUEST_URL = "https://www.wowhead.com/forever/quest=%d"
 local CONFIRM_DIALOG = "EUI_ADVENTURE_TRACKER_QUEST_CONFIRM"
 local NOTE_DIALOG = "EUI_ADVENTURE_TRACKER_QUEST_NOTE"
 local hiddenRevision = 0

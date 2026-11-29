@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.34 - 2026-11-28
+
+- Updated copied and exported quest links to Wowhead's WoW Forever route:
+  `https://www.wowhead.com/forever/quest=<quest ID>`.
+
 ## 0.9.33 - 2026-11-28
 
 - Moved eligible battleground and PvP quests out of zone and continent groups
