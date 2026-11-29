@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.68 - 2026-11-29
+
+- Stopped profession-trainer entries from appending a captured copy of the
+  recipe tooltip beneath the live spell tooltip.
+
 ## 0.9.67 - 2026-11-29
 
 - Reworked recommended craftable upgrades to use item level as the primary

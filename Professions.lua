@@ -1755,7 +1755,10 @@ local function AddTrainerRecipeRows(rows, profession)
                     and ns.GetProfessionProductMetadata(service.productID) or ""
             end,
             detail = "Cost: " .. FormatMoney(service.cost),
-            tooltip = service.tooltipText,
+            -- SetSpellByID already renders the complete live recipe tooltip.
+            -- Appending the captured trainer text would duplicate the recipe,
+            -- reagents and crafted-item block underneath it.
+            tooltip = service.spellID and "" or service.tooltipText,
             spellID = service.spellID,
             state = "warning",
             icon = service.icon or profession.icon,
