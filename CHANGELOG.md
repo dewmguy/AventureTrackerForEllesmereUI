@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.40 - 2026-11-28
+
+- Added concise effect summaries beneath owned Cooking recipes by parsing the
+  crafted food's native item tooltip, such as `530hp / 24 seconds, gain 10
+  attack power`.
+- Omits the effect sub-line when the client tooltip does not provide enough
+  structured information to describe it confidently.
+
 ## 0.9.39 - 2026-11-28
 
 - Simplified the Fishing `Observed catches` tooltip to show every recorded

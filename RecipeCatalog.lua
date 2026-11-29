@@ -546,7 +546,8 @@ local function CandidateRow(candidate, indent)
         detail = source.kind == "owned" and upgradeDetail
             or ((detail ~= "" and (detail .. " • ") or "") .. upgradeDetail)
     elseif source.kind == "owned" then
-        detail = ""
+        detail = candidate.profession.skillLineID == 185 and ns.GetFoodEffectSummary
+            and ns.GetFoodEffectSummary(entry.productID) or ""
     end
     local row = {
         key = string.format("catalog-recipe-%s-%d", tostring(candidate.profession.skillLineID), entry.spellID),

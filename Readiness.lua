@@ -503,6 +503,53 @@ local function ItemTooltipText(itemID)
     return TooltipText(tooltip)
 end
 
+local foodEffectSummaryCache = {}
+
+local function TrimText(value)
+    return type(value) == "string" and value:gsub("^%s+", ""):gsub("%s+$", "") or ""
+end
+
+function ns.GetFoodEffectSummary(itemID)
+    itemID = tonumber(itemID)
+    if not itemID then return nil end
+    local cached = foodEffectSummaryCache[itemID]
+    if cached ~= nil then return cached or nil end
+
+    local text = ItemTooltipText(itemID)
+    if not text then
+        if ns.RequestItemData then ns.RequestItemData(itemID, "professions") end
+        return nil
+    end
+
+    local lower = text:lower():gsub("|n", "\n")
+    local parts = {}
+    local recovery, duration = lower:match("restores%s+([^%.]-)%s+over%s+([%d,]+)%s+sec")
+    if recovery and duration then
+        local recovered = {}
+        local health = recovery:match("([%d,]+)%s+health")
+        local mana = recovery:match("([%d,]+)%s+mana")
+        if health then recovered[#recovered + 1] = health .. "hp" end
+        if mana then recovered[#recovered + 1] = mana .. " mana" end
+        if #recovered > 0 then
+            parts[#parts + 1] = table.concat(recovered, ", ") .. " / " .. duration .. " seconds"
+        end
+    end
+
+    local gain = lower:match("gain%s+([^%.]-)%s+for%s+[%d,]+%s+min")
+    gain = TrimText(gain)
+    if gain ~= "" then
+        parts[#parts + 1] = "gain " .. gain
+    else
+        local subject, amount = lower:match("increase[sd]?%s+your%s+([^%.]-)%s+by%s+([%d,]+).-for%s+[%d,]+%s+min")
+        subject = TrimText(subject)
+        if subject ~= "" and amount then parts[#parts + 1] = "gain " .. amount .. " " .. subject end
+    end
+
+    local summary = #parts > 0 and table.concat(parts, ", ") or nil
+    foodEffectSummaryCache[itemID] = summary or false
+    return summary
+end
+
 local function MaxStatValue(text, phrases)
     local best = 0
     for i = 1, #phrases do
