@@ -1330,29 +1330,8 @@ local function AnchorVertical(point)
     return "CENTER"
 end
 
-local function UnlockAnchorInfo()
-    local db = _G.EllesmereUIDB
-    local info = db and db.unlockAnchors and db.unlockAnchors[UNLOCK_KEY]
-    return info and info.target and info or nil
-end
-
--- A vertical EllesmereUI link owns the edge from which the tracker grows.  In
--- particular, TOP -> BOTTOM must keep the tracker's top below its target even
--- when the user selected upward growth for an otherwise free-floating pane.
-local function EffectiveGrowthDirection()
-    local info = UnlockAnchorInfo()
-    if info then
-        if info.mode == "POINT" then
-            local sourceEdge = AnchorVertical(info.sourcePoint)
-            if sourceEdge == "TOP" then return "DOWN" end
-            if sourceEdge == "BOTTOM" then return "UP" end
-        else
-            local targetEdge = AnchorVertical(info.side)
-            if targetEdge == "BOTTOM" then return "DOWN" end
-            if targetEdge == "TOP" then return "UP" end
-        end
-    end
-    return GrowthDirection()
+local function IsUnlockAnchored()
+    return EUI.IsUnlockAnchored and EUI.IsUnlockAnchored(UNLOCK_KEY) == true
 end
 
 local function AvailablePanelHeight()
@@ -1370,21 +1349,7 @@ local function AvailablePanelHeight()
     -- GetBottom() when its height changes; measuring one of those moving edges
     -- creates a geometric feedback loop (100% -> 75% -> 62.5% -> ...). Dynamic
     -- side links likewise have an implicit source edge that is not stored.
-    local info = UnlockAnchorInfo()
-    local sourceEdge
-    if info then
-        if info.mode == "POINT" then
-            sourceEdge = AnchorVertical(info.sourcePoint)
-        else
-            local targetEdge = AnchorVertical(info.side)
-            if targetEdge == "BOTTOM" then sourceEdge = "TOP"
-            elseif targetEdge == "TOP" then sourceEdge = "BOTTOM"
-            else sourceEdge = "CENTER" end
-        end
-    else
-        local point = frame:GetPoint(1)
-        sourceEdge = AnchorVertical(point)
-    end
+    local sourceEdge = AnchorVertical(frame:GetPoint(1))
 
     local top, bottom = frame:GetTop(), frame:GetBottom()
     if not top or not bottom then return math.max(48, math.floor(screenHeight / scaleRatio)) end
@@ -1425,7 +1390,7 @@ local function MaximumPanelHeight()
     -- A live unlock-mode anchor already imposes the meaningful height limit:
     -- the space between its fixed edge and the viewport.  Applying the normal
     -- 75% cap on top of that leaves an arbitrary gap at the far screen edge.
-    if UnlockAnchorInfo() or ns.Get("maximizePaneHeight") == true then
+    if IsUnlockAnchored() or ns.Get("maximizePaneHeight") == true then
         return available
     end
 
@@ -1437,24 +1402,24 @@ local function TitleControlColor()
     return ThemeColor("titleTextColorMode", "titleTextColor")
 end
 
-local function DamageMeterModule()
-    return EUI._ModuleNS and EUI._ModuleNS.EllesmereUIDamageMeters
+local function DamageMetersLoaded()
+    if C_AddOns and C_AddOns.IsAddOnLoaded then
+        return C_AddOns.IsAddOnLoaded("EllesmereUIDamageMeters") == true
+    end
+    return type(IsAddOnLoaded) == "function" and IsAddOnLoaded("EllesmereUIDamageMeters") == true
 end
 
 local function UpdateLockIcon()
     local key = ns.Get("locked") and "locked" or "unlocked"
-    local dm = DamageMeterModule()
-    local art = dm and dm.DMHdrArt and dm.DMHdrArt(key)
-    lockButton:SetSize(art and 18 or 13, art and 18 or 17)
+    local dmLoaded = DamageMetersLoaded()
+    lockButton:SetSize(dmLoaded and 13 or 18, dmLoaded and 17 or 18)
     lockTexture:ClearAllPoints()
     lockTexture:SetAllPoints(lockButton)
-    if dm and dm.DMPaintHdrArt and dm.DMPaintHdrArt(lockTexture, key) then return end
-
     lockTexture._hdrArt = nil
     if lockTexture._fvPlate then lockTexture._fvPlate:Hide() end
     lockTexture:SetDesaturated(true)
     lockTexture:SetVertexColor(1, 1, 1, 1)
-    if dm then
+    if dmLoaded then
         lockTexture:SetTexture(DAMAGE_METER_MEDIA .. (key == "locked" and "dm_locked.png" or "dm_unlocked.png"))
         lockTexture:SetTexCoord(0, 1, 0, 1)
     else
@@ -1573,7 +1538,7 @@ local function ApplyWindowStyle()
 end
 
 HasUnlockAnchor = function()
-    return UnlockAnchorInfo() and true or false
+    return IsUnlockAnchored()
 end
 
 local function GrowthAnchorPoint(point)
@@ -1615,8 +1580,8 @@ local function SavePosition()
 end
 
 local function SetPosition()
-    if HasUnlockAnchor() and EUI.ReapplyOwnAnchor then
-        EUI.ReapplyOwnAnchor(UNLOCK_KEY)
+    if HasUnlockAnchor() and EUI.ReapplyUnlockAnchor then
+        EUI.ReapplyUnlockAnchor(UNLOCK_KEY)
         return
     end
     local position = ns.Get("position")
@@ -1991,12 +1956,6 @@ if EUI.RegAccent then
         end,
     })
 end
-if hooksecurefunc and type(EUI.ApplyColorsToOUF) == "function" then
-    pcall(hooksecurefunc, EUI, "ApplyColorsToOUF", function()
-        ns.ApplySettings()
-    end)
-end
-
 local unlockRegistered = false
 local function RegisterUnlockElement()
     if unlockRegistered or not (EUI.RegisterUnlockElements and EUI.MakeUnlockElement) then return unlockRegistered end
@@ -2476,6 +2435,7 @@ end)
 if EUI.RegisterSkin then
     EUI.RegisterSkin(ADDON_NAME, function(S)
         skin = S
+        if S.OnLooksChanged then S.OnLooksChanged(ns.ApplySettings) end
         S.Font(title)
         S.Font(collapseButton.text)
         S.Font(contextText)

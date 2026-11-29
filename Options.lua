@@ -167,10 +167,17 @@ local STATUS_KEYS = {
     "showPresenceStatus", "showLifeStatus", "showPlaytime", "showSessionPlaytime", "showTotalPlaytime", "showGoldStatus",
 }
 
+local function PreparePage(parent)
+    parent._showRowDivider = true
+    if EUI.ClearContentHeader
+        and not (EUI.IsSearchPrebuild and EUI.IsSearchPrebuild()) then
+        EUI:ClearContentHeader()
+    end
+end
+
 local function BuildTracker(pageName, parent, yOffset)
     local W, y, h = EUI.Widgets, yOffset
-    if EUI.ClearContentHeader then EUI:ClearContentHeader() end
-    parent._showRowDivider = true
+    PreparePage(parent)
 
     local borderValues, borderOrder = { solid = "Solid" }, { "solid" }
     if EUI.GetBorderTextureDropdown then borderValues, borderOrder = EUI.GetBorderTextureDropdown() end
@@ -329,8 +336,7 @@ end
 
 local function BuildReadiness(pageName, parent, yOffset)
     local W, y, h = EUI.Widgets, yOffset
-    if EUI.ClearContentHeader then EUI:ClearContentHeader() end
-    parent._showRowDivider = true
+    PreparePage(parent)
 
     if pageName == "Essentials" then
         _, h = W:SectionHeader(parent, "READINESS STRIP", y); y = y - h
@@ -475,8 +481,7 @@ end
 
 local function BuildLegacy(pageName, parent, yOffset)
     local W, y, h = EUI.Widgets, yOffset
-    if EUI.ClearContentHeader then EUI:ClearContentHeader() end
-    parent._showRowDivider = true
+    PreparePage(parent)
 
     _, h = W:SectionHeader(parent, "LEGACY TRACKING", y); y = y - h
     _, h = W:DualRow(parent, y,
@@ -506,8 +511,7 @@ end
 
 local function BuildQuests(pageName, parent, yOffset)
     local W, y, h = EUI.Widgets, yOffset
-    if EUI.ClearContentHeader then EUI:ClearContentHeader() end
-    parent._showRowDivider = true
+    PreparePage(parent)
 
     _, h = W:SectionHeader(parent, "QUEST PROGRESS", y); y = y - h
     _, h = W:DualRow(parent, y,
@@ -579,8 +583,7 @@ end
 
 local function BuildWorldBuffs(pageName, parent, yOffset)
     local W, y, h = EUI.Widgets, yOffset
-    if EUI.ClearContentHeader then EUI:ClearContentHeader() end
-    parent._showRowDivider = true
+    PreparePage(parent)
 
     if pageName == "Tracking" then
         _, h = W:SectionHeader(parent, "WORLD-BUFF STATUS", y); y = y - h
@@ -615,8 +618,7 @@ end
 
 local function BuildProfessions(pageName, parent, yOffset)
     local W, y, h = EUI.Widgets, yOffset
-    if EUI.ClearContentHeader then EUI:ClearContentHeader() end
-    parent._showRowDivider = true
+    PreparePage(parent)
 
     if pageName == "Progress" then
         _, h = W:SectionHeader(parent, "PROFESSION PROGRESS", y); y = y - h
@@ -692,8 +694,7 @@ end
 
 local function BuildInstances(pageName, parent, yOffset)
     local W, y, h = EUI.Widgets, yOffset
-    if EUI.ClearContentHeader then EUI:ClearContentHeader() end
-    parent._showRowDivider = true
+    PreparePage(parent)
 
     _, h = W:SectionHeader(parent, "INSTANCE TRACKING", y); y = y - h
     _, h = W:DualRow(parent, y,
@@ -730,8 +731,7 @@ end
 
 local function BuildTravelStatus(pageName, parent, yOffset)
     local W, y, h = EUI.Widgets, yOffset
-    if EUI.ClearContentHeader then EUI:ClearContentHeader() end
-    parent._showRowDivider = true
+    PreparePage(parent)
 
     if pageName == "Flight Timer" then
         local textureValues, textureOrder = { none = "Solid" }, { "none" }

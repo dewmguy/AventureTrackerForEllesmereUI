@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.92 - 2026-11-29
+
+- Updated the integration for EllesmereUI 9.9.6 and Plugin API 6.
+- Replaced private EllesmereUI module and anchor-database reads with supported
+  addon-load and unlock-anchor APIs.
+- Kept the Damage Meters-style lock art without calling its private module
+  functions.
+- Removed the private Forever Essentials flight-route-table dependency; flight
+  estimates now use Adventure Tracker's persistent learned route history.
+- Stopped hooking EllesmereUI color internals and moved live look changes to
+  the supported skin callback.
+- Prevented options-page header changes during EllesmereUI's hidden search
+  prebuild pass.
+
 ## 0.9.91 - 2026-11-29
 
 - Made `Observed catches in <zone>` expandable without rescanning gathering
