@@ -803,9 +803,12 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
             local owned = source and source.kind == "owned"
             if source and (owned or (filterSkill <= rank + 15
                 and (not requiredLevel or requiredLevel <= playerLevel + 5))) then
-                if not requiredSkill then
-                    requiredSkill = TooltipSkillRequirement(source.itemID, profession.name)
-                end
+                -- For a recipe item the character actually owns, its native
+                -- tooltip is the most exact client-build-specific requirement.
+                -- It must override a stale permanent catalog fact rather than
+                -- being consulted only when the catalog has no value.
+                local tooltipSkill = owned and TooltipSkillRequirement(source.itemID, profession.name)
+                requiredSkill = tooltipSkill or requiredSkill
                 local canLearn
                 if owned and requiredSkill then
                     canLearn = rank >= requiredSkill

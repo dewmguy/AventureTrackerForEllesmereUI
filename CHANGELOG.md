@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.66 - 2026-11-29
+
+- Corrected Plans: Green Iron Gauntlets to require 125 Blacksmithing instead
+  of 150.
+- Made the native tooltip requirement authoritative for recipe items currently
+  owned by the character, preventing stale catalog facts from overriding the
+  exact requirement shown by the client.
+
 ## 0.9.65 - 2026-11-29
 
 - Added a collapsible crafted-gear-upgrades row to each applicable crafting
