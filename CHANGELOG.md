@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.35 - 2026-11-28
+
+- Added a per-character hide confirmation after newly reporting a quest as a
+  prerequisite/chain step, unavailable, incorrectly restricted, a duplicate
+  quest-giver record, or completed/repeatable/already accepted.
+- Kept the report queued when the hide prompt is declined, and suppressed the
+  prompt for already-queued reasons or quests already hidden on the character.
+
 ## 0.9.34 - 2026-11-28
 
 - Updated copied and exported quest links to Wowhead's WoW Forever route:

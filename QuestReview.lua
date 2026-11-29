@@ -23,6 +23,14 @@ local REPORT_REASONS = {
     { key = "other", label = "Other quest-data problem" },
 }
 
+local PROMPT_HIDE_AFTER_REPORT = {
+    chain = true,
+    unavailable = true,
+    restriction = true,
+    duplicate_starter = true,
+    status = true,
+}
+
 local function CopyTable(source)
     local copy = {}
     if type(source) == "table" then
@@ -185,6 +193,7 @@ local function QueueReport(context, reason, note)
     local reports = CopyTable(source)
     local key = tostring(questID)
     local record = CopyTable(source[key])
+    local wasQueued = type(record.reasons) == "table" and record.reasons[reason.key] == true
     record.id = questID
     record.name = tostring(context.name or record.name or ("Quest " .. questID))
     record.reasons = CopyTable(record.reasons)
@@ -207,6 +216,10 @@ local function QueueReport(context, reason, note)
     ns.Set("questIssueReports", reports, true)
     Chat(string.format("queued quest %d (%s): %s. Use /at questreports to copy the batch.",
         questID, record.name, reason.label))
+    if not wasQueued and PROMPT_HIDE_AFTER_REPORT[reason.key]
+        and not ns.IsQuestHidden(questID) then
+        ns.ConfirmHideQuest(context)
+    end
 end
 
 local function PromptOtherReport(context, reason)
