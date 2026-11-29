@@ -84,7 +84,9 @@ function ns.FormatMarketPrice(amount)
     local gold = math.floor(amount / 10000)
     local silver = math.floor((amount % 10000) / 100)
     local copper = amount % 100
-    if gold > 0 then return string.format("%dg %ds %dc", gold, silver, copper) end
-    if silver > 0 then return string.format("%ds %dc", silver, copper) end
-    return string.format("%dc", copper)
+    local parts = {}
+    if gold > 0 then parts[#parts + 1] = string.format("%dg", gold) end
+    if silver > 0 or gold > 0 then parts[#parts + 1] = string.format("%ds", silver) end
+    if copper > 0 or #parts == 0 then parts[#parts + 1] = string.format("%dc", copper) end
+    return table.concat(parts, " ")
 end

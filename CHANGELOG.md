@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.50 - 2026-11-28
+
+- Omitted a trailing zero-copper denomination from formatted costs, so a
+  trainer price such as `8s 0c` is displayed as `8s`.
+
 ## 0.9.49 - 2026-11-28
 
 - Aligned profession-route scoring with the orange, yellow, and green
