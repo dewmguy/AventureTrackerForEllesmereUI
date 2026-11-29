@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.82 - 2026-11-29
+
+- Replaced generic Warcraft placeholder icons on unlearned smelting milestones
+  with the icon of the bar produced by each smelting spell.
+- Kept the smelting spell attached to each row so its native tooltip remains
+  available.
+
 ## 0.9.81 - 2026-11-29
 
 - Changed Mining progression guidance back to mining the recommended deposit

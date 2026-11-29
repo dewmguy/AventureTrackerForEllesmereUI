@@ -130,15 +130,15 @@ local MINING_PROGRESS_STAGES = {
 }
 
 local MINING_PROGRESS_UNLOCKS = {
-    { skill = 65, label = "Next up: learn to smelt Tin", spellID = 3304 },
-    { skill = 75, label = "Next up: learn to smelt Silver", spellID = 2658 },
-    { skill = 125, label = "Next up: learn to smelt Iron", spellID = 3307 },
-    { skill = 155, label = "Next up: learn to smelt Gold", spellID = 3308 },
-    { skill = 165, label = "Next up: learn to smelt Steel", spellID = 3569 },
-    { skill = 175, label = "Next up: learn to smelt Mithril", spellID = 10097 },
-    { skill = 230, label = "Next up: learn to smelt Truesilver", spellID = 10098 },
+    { skill = 65, label = "Next up: learn to smelt Tin", spellID = 3304, itemID = 3576 },
+    { skill = 75, label = "Next up: learn to smelt Silver", spellID = 2658, itemID = 2842 },
+    { skill = 125, label = "Next up: learn to smelt Iron", spellID = 3307, itemID = 3575 },
+    { skill = 155, label = "Next up: learn to smelt Gold", spellID = 3308, itemID = 3577 },
+    { skill = 165, label = "Next up: learn to smelt Steel", spellID = 3569, itemID = 3859 },
+    { skill = 175, label = "Next up: learn to smelt Mithril", spellID = 10097, itemID = 3860 },
+    { skill = 230, label = "Next up: learn to smelt Truesilver", spellID = 10098, itemID = 6037 },
     { skill = 245, label = "Next up: mine Small Thorium Veins", node = true },
-    { skill = 250, label = "Next up: learn to smelt Thorium", spellID = 16153 },
+    { skill = 250, label = "Next up: learn to smelt Thorium", spellID = 16153, itemID = 12359 },
     { skill = 275, label = "Next up: mine Rich Thorium Veins", node = true },
 }
 
@@ -306,6 +306,21 @@ local function SpellIcon(spellID)
         local ok, icon = pcall(GetSpellTexture, spellID)
         if ok and icon then return icon end
     end
+end
+
+local function MiningUnlockIcon(unlock, fallback)
+    local itemID = unlock and tonumber(unlock.itemID)
+    if itemID and C_Item and C_Item.GetItemIconByID then
+        local ok, icon = pcall(C_Item.GetItemIconByID, itemID)
+        if ok and icon then return icon end
+    end
+    if itemID and GetItemIcon then
+        local ok, icon = pcall(GetItemIcon, itemID)
+        if ok and icon then return icon end
+    end
+    -- Do not fall back to the unlearned spell texture: Forever may return its
+    -- generic Warcraft icon instead of the produced bar's icon.
+    return fallback
 end
 
 local function ItemID(value)
@@ -1156,7 +1171,7 @@ local function AddMiningProgression(rows, profession, mapID)
             tooltip = nextUnlock.node and string.format("Available at %d Mining.", nextUnlock.skill) or nil,
             spellID = nextUnlock.spellID,
             state = remaining <= 10 and "warning" or "info",
-            icon = nextUnlock.spellID and SpellIcon(nextUnlock.spellID) or profession.icon,
+            icon = MiningUnlockIcon(nextUnlock, profession.icon),
         }
     end
 end
