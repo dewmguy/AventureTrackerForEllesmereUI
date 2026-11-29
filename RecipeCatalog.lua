@@ -709,10 +709,10 @@ local function CandidateRow(candidate, indent)
         icon = ItemIcon(entry.productID),
         indentLevel = indent,
     }
-    if source.kind == "owned" or (candidate.profession.skillLineID == 185 and source.itemID) then
-        -- Cooking recipe rows should behave like the recipe item itself. The
-        -- vendor/location remains visible in the row detail while the native
-        -- item tooltip supplies the exact taught recipe and requirements.
+    if source.itemID then
+        -- Every item-taught profession recipe should behave like the recipe
+        -- item itself. Source information remains in the row detail while the
+        -- native tooltip supplies the exact taught recipe and requirements.
         row.tooltipFunc = RecipeItemTooltip(source.itemID)
     else
         local skill = candidate.skill or math.max(1, (entry.yellowAt or 0) - 25)
@@ -843,6 +843,7 @@ local function MerchantFavorCandidates(profession, mapID, learned)
                 source = {
                     score = 120,
                     kind = "vendor",
+                    itemID = teachingItemID,
                     detail = "Purchased with Merchant's Favor",
                     tooltip = "Purchase this recipe from a Merchant's Favor vendor.",
                 }

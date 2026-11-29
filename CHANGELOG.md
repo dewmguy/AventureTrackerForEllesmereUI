@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.61 - 2026-11-28
+
+- All item-taught profession recipe opportunities now show the native tooltip
+  for the actual recipe item, regardless of profession or acquisition source.
+
 ## 0.9.60 - 2026-11-28
 
 - Renamed the owned-recipe summary to `Recipes available in your bags`.
