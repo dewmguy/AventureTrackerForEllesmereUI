@@ -29,6 +29,8 @@ local recipeItemLookup
 local recipeItemsByBag = {}
 local dirtyRecipeBags = {}
 local recipeBagsInitialized = false
+local productMetadataCache = {}
+local productMetadataPending = {}
 
 local function Materialize(value)
     if type(value) == "table" then return value end
@@ -706,10 +708,10 @@ local function RequiredSkillText(candidate)
     local skill = tonumber(candidate.skill)
         or TooltipSkillRequirement(candidate.source.itemID, candidate.profession.name)
     local currentSkill = tonumber(candidate.profession and candidate.profession.rank) or 0
-    if (skill or 0) > currentSkill then
-        return string.format("Requires %d", skill)
+    if (skill or 0) > 0 then
+        return skill > currentSkill and string.format("Requires %d", skill) or ""
     elseif candidate.source.itemID and ns.RequestItemData then
-        ns.RequestItemData(candidate.source.itemID, "professions")
+        ns.RequestItemData(candidate.source.itemID, ns.ITEM_DATA_PRESENTATION_CONSUMER)
     end
     return ""
 end
@@ -730,10 +732,13 @@ local function ProductQualityName(quality)
     return _G["ITEM_QUALITY" .. tostring(tonumber(quality) or 1) .. "_DESC"]
 end
 
-function ns.GetProfessionProductMetadata(itemID, part)
+local function ProfessionProductMetadata(itemID)
     itemID = tonumber(itemID)
+    if not itemID then return nil end
+    if productMetadataCache[itemID] then return productMetadataCache[itemID] end
+    if productMetadataPending[itemID] then return nil end
     local api = C_Item and C_Item.GetItemInfo or GetItemInfo
-    if itemID and type(api) == "function" then
+    if type(api) == "function" then
         local ok, name, _, quality, itemLevel, _, itemType, itemSubType, _, equipLoc = pcall(api, itemID)
         if ok and name then
             local headline, classification = {}, {}
@@ -748,28 +753,46 @@ function ns.GetProfessionProductMetadata(itemID, part)
             if slotName then classification[#classification + 1] = slotName end
             local typeName = type(itemSubType) == "string" and itemSubType ~= "" and itemSubType or itemType
             if type(typeName) == "string" and typeName ~= "" then classification[#classification + 1] = typeName end
-            if part == "headline" then return table.concat(headline, " • ") end
-            if part == "classification" then return table.concat(classification, " • ") end
-            for index = 1, #classification do headline[#headline + 1] = classification[index] end
-            return table.concat(headline, " • ")
+            local combined = {}
+            for index = 1, #headline do combined[#combined + 1] = headline[index] end
+            for index = 1, #classification do combined[#combined + 1] = classification[index] end
+            local metadata = {
+                headline = table.concat(headline, " • "),
+                classification = table.concat(classification, " • "),
+                combined = table.concat(combined, " • "),
+                quality = tonumber(quality),
+            }
+            productMetadataCache[itemID] = metadata
+            productMetadataPending[itemID] = nil
+            return metadata
         elseif ns.RequestItemData then
             -- Rows call this only while visible, so collapsed worldwide lists
             -- never cause a bulk product-item load.
-            ns.RequestItemData(itemID, "professions")
+            productMetadataPending[itemID] = ns.RequestItemData(
+                itemID, ns.ITEM_DATA_PRESENTATION_CONSUMER) == true
         end
     end
-    return ""
+    return nil
+end
+
+function ns.ResolveProfessionProductMetadata(itemID, succeeded)
+    itemID = tonumber(itemID)
+    if not itemID then return end
+    productMetadataPending[itemID] = nil
+    if succeeded ~= false then ProfessionProductMetadata(itemID) end
+end
+
+function ns.GetProfessionProductMetadata(itemID, part)
+    local metadata = ProfessionProductMetadata(itemID)
+    if not metadata then return "" end
+    if part == "headline" then return metadata.headline end
+    if part == "classification" then return metadata.classification end
+    return metadata.combined
 end
 
 function ns.GetProfessionProductQuality(itemID)
-    itemID = tonumber(itemID)
-    local api = C_Item and C_Item.GetItemInfo or GetItemInfo
-    if itemID and type(api) == "function" then
-        local ok, name, _, quality = pcall(api, itemID)
-        if ok and name then return tonumber(quality) end
-        if ns.RequestItemData then ns.RequestItemData(itemID, "professions") end
-    end
-    return nil
+    local metadata = ProfessionProductMetadata(itemID)
+    return metadata and metadata.quality or nil
 end
 
 local function CandidateDetail(candidate, sourceDetail)

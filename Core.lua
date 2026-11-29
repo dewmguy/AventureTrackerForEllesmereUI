@@ -8,6 +8,7 @@ if not EUI or EUI.IS_FOREVER ~= true then return end
 
 ns.ADDON_NAME = ADDON_NAME
 ns.EUI = EUI
+ns.ITEM_DATA_PRESENTATION_CONSUMER = "__tracker-presentation"
 
 -- Item-data events are global and can be emitted by every addon. Track only
 -- requests Adventure Tracker initiated so unrelated cache traffic cannot
@@ -58,14 +59,14 @@ function ns.ConsumeItemDataProviders(itemID, succeeded)
     local pending = itemID and pendingItemDataProviders[itemID]
     if not pending then return nil end
     pendingItemDataProviders[itemID] = nil
-    if succeeded == false then
-        failedItemDataUntil[itemID] = DataNow() + DATA_FAILURE_RETRY_SECONDS
-        return nil
-    end
-    failedItemDataUntil[itemID] = nil
     local providers = {}
     for providerID in pairs(pending) do providers[#providers + 1] = providerID end
     table.sort(providers)
+    if succeeded == false then
+        failedItemDataUntil[itemID] = DataNow() + DATA_FAILURE_RETRY_SECONDS
+        return nil, (#providers > 0 and providers or nil)
+    end
+    failedItemDataUntil[itemID] = nil
     return #providers > 0 and providers or nil
 end
 
@@ -616,6 +617,7 @@ end
 -- later frame instead of allowing an event burst to monopolize a frame.
 local RUNTIME_FRAME_BUDGET_DEFAULT_PERCENT = 10
 local RUNTIME_FRAME_BUDGET_MIN_MS = 0.35
+local RUNTIME_FRAME_BUDGET_FPS_FLOOR = 100
 local workQueue, workByKey = {}, {}
 local activeWork, activeSliceStartedAt, activeFrameBudgetMS = RUNTIME_FRAME_BUDGET_MIN_MS
 local worker = CreateFrame("Frame")
@@ -628,6 +630,9 @@ end
 local function RuntimeFrameBudget()
     local fps = GetFramerate and tonumber(GetFramerate()) or 60
     if not fps or fps <= 0 then fps = 60 end
+    -- Never reward falling framerate with a larger work allowance. At 100%,
+    -- queued work is therefore capped at 10ms per frame even if FPS drops.
+    fps = math.max(fps, RUNTIME_FRAME_BUDGET_FPS_FLOOR)
     local percent = tonumber(ns.Get("runtimeFrameBudgetPercent")) or RUNTIME_FRAME_BUDGET_DEFAULT_PERCENT
     percent = math.max(5, math.min(100, percent))
     local budget = (1000 / fps) * (percent / 100)

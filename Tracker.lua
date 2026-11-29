@@ -2294,6 +2294,40 @@ local function QueueTrainerCacheScan()
     end)
 end
 
+local itemPresentationTimer
+local function QueueItemPresentationRefresh()
+    if itemPresentationTimer then return end
+    if not (C_Timer and C_Timer.NewTimer) then
+        ns.RequestPresentationRefresh("profession item metadata loaded")
+        return
+    end
+    itemPresentationTimer = C_Timer.NewTimer(0.1, function()
+        itemPresentationTimer = nil
+        ns.RequestPresentationRefresh("profession item metadata loaded")
+    end)
+end
+
+local function RouteItemDataProviders(itemID, succeeded)
+    if not ns.ConsumeItemDataProviders then return nil end
+    local providers, failedProviders = ns.ConsumeItemDataProviders(itemID, succeeded)
+    local routed = providers or failedProviders
+    if type(routed) ~= "table" then return nil end
+    local refreshProviders = {}
+    local presentation = ns.ITEM_DATA_PRESENTATION_CONSUMER
+    for index = 1, #routed do
+        local providerID = routed[index]
+        if providerID == presentation then
+            if ns.ResolveProfessionProductMetadata then
+                ns.ResolveProfessionProductMetadata(itemID, succeeded)
+            end
+            if succeeded ~= false then QueueItemPresentationRefresh() end
+        elseif providers then
+            refreshProviders[#refreshProviders + 1] = providerID
+        end
+    end
+    return #refreshProviders > 0 and refreshProviders or false
+end
+
 local function ProvidersForTrackerEvent(event, ...)
     if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" or event == "ADDON_LOADED" then
         return false
@@ -2312,7 +2346,7 @@ local function ProvidersForTrackerEvent(event, ...)
         return false
     elseif event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
         local itemID, succeeded = ...
-        return ns.ConsumeItemDataProviders and ns.ConsumeItemDataProviders(itemID, succeeded) or nil
+        return RouteItemDataProviders(itemID, succeeded)
     elseif event == "SPELL_DATA_LOAD_RESULT" then
         local spellID, succeeded = ...
         return ns.ConsumeSpellDataProviders and ns.ConsumeSpellDataProviders(spellID, succeeded) or nil

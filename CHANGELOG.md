@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.70 - 2026-11-29
+
+- Fixed a refresh storm where hiding already-met profession requirements
+  mistakenly requested those recipe items again, producing thousands of
+  `ITEM_DATA_LOAD_RESULT` profession generations after reload.
+- Routed rarity, item-level and classification arrivals through a coalesced
+  presentation refresh instead of rebuilding profession recommendations.
+- Cached profession product metadata so rarity, item level and item type share
+  one item lookup per session.
+- Prevented falling framerate from increasing the background-work allowance;
+  the 100% processing setting is now capped at 10ms per frame.
+
 ## 0.9.69 - 2026-11-29
 
 - Balanced profession item rows into a consistent three-level hierarchy:

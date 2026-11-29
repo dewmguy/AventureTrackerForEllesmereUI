@@ -321,8 +321,8 @@ local function BuildTracker(pageName, parent, yOffset)
     _, h = W:SectionHeader(parent, "PERFORMANCE", y); y = y - h
     _, h = W:DualRow(parent, y,
         Slider("runtimeFrameBudgetPercent", "Background Work per Frame (%)", 5, 100, 1,
-            "Percentage of each frame Adventure Tracker may use for queued analysis and layout work. Higher values finish loading sooner. At 100%, queued work may consume an entire frame and cause visible hitching."),
-        Label("10% is the balanced default. Values above 25% are intended for performance testing on faster systems."))
+            "Relative allowance for queued analysis and layout work. Higher values finish loading sooner. The allowance is calculated against at least 100 FPS, so falling framerate can no longer increase the amount of work permitted."),
+        Label("10% is the balanced default. At 100%, queued work is capped at 10ms per frame."))
     y = y - h
     return math.abs(y)
 end
