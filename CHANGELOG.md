@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.38 - 2026-11-28
+
+- Changed owned-recipe summaries to say how many recipes are in the player's
+  bags, bank, or both; opening the bank refreshes this inventory view once.
+- Replaced vague estimated-skill text on owned recipes with the native recipe
+  item tooltip, which shows the item's authoritative requirements.
+- Removed redundant owned-location text from child rows and now shows only a
+  character-relevant crafted upgrade, including preferred armor class.
+- Prevented lower armor classes, such as Mail on a plate-wearing level-40+
+  Paladin, from being described as upgrades.
+
 ## 0.9.37 - 2026-11-28
 
 - Hid profession-rank trainer directions until the character meets both the

@@ -121,6 +121,12 @@ local EQUIPMENT_SLOTS = {
     INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 },
 }
 
+local ARMOR_WEAR_SLOTS = {
+    INVTYPE_HEAD = true, INVTYPE_SHOULDER = true, INVTYPE_CHEST = true,
+    INVTYPE_ROBE = true, INVTYPE_WAIST = true, INVTYPE_LEGS = true,
+    INVTYPE_FEET = true, INVTYPE_WRIST = true, INVTYPE_HAND = true,
+}
+
 local SLOT_LABELS = {
     INVTYPE_HEAD = "Head", INVTYPE_NECK = "Neck", INVTYPE_SHOULDER = "Shoulders",
     INVTYPE_BODY = "Shirt", INVTYPE_CHEST = "Chest", INVTYPE_ROBE = "Chest",
@@ -1240,9 +1246,30 @@ local function SpecAllows(equipLoc)
     return true
 end
 
+local function PreferredArmorSubclass()
+    local _, classToken = UnitClass("player")
+    local level = UnitLevel("player") or 0
+    if classToken == "WARRIOR" or classToken == "PALADIN" then
+        return level >= 40 and 4 or 3 -- Plate, otherwise Mail.
+    elseif classToken == "HUNTER" or classToken == "SHAMAN" then
+        return level >= 40 and 3 or 2 -- Mail, otherwise Leather.
+    elseif classToken == "DRUID" or classToken == "ROGUE" then
+        return 2 -- Leather.
+    elseif classToken == "MAGE" or classToken == "PRIEST" or classToken == "WARLOCK" then
+        return 1 -- Cloth.
+    end
+end
+
+local function ArmorClassMatches(item)
+    if tonumber(item.classID) ~= 4 or not ARMOR_WEAR_SLOTS[item.equipLoc] then return true end
+    local preferred = PreferredArmorSubclass()
+    return not preferred or tonumber(item.subClassID) == preferred
+end
+
 local function IsUsableEquippable(itemID, item)
     if not item.equipLoc or item.equipLoc == "" or not EQUIPMENT_SLOTS[item.equipLoc] then return false end
     if not SpecAllows(item.equipLoc) then return false end
+    if not ArmorClassMatches(item) then return false end
     if item.requiredLevel > (UnitLevel("player") or 0) then return false end
     if IsUsableItem then
         local ok, usable = pcall(IsUsableItem, itemID)

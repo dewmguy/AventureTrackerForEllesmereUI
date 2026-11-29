@@ -2000,6 +2000,7 @@ local eventNames = {
     "PLAYER_UPDATE_RESTING", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_FLAGS_CHANGED", "UNIT_FLAGS", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
     "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_CLOSE", "ITEM_DATA_LOAD_RESULT", "SPELL_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED",
     "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED",
+    "BANKFRAME_OPENED",
     "CURRENCY_DISPLAY_UPDATE",
     "TRAIT_TREE_CURRENCY_INFO_UPDATED", "TRAIT_CONFIG_UPDATED", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "ACHIEVEMENT_EARNED",
 }
@@ -2232,6 +2233,10 @@ local function ProvidersForTrackerEvent(event, ...)
         return { "legacy", "zone-quests", "professions", "character-reminders" }
     elseif event == "LEARNED_SPELL_IN_TAB" then
         return { "professions", "character-reminders" }
+    elseif event == "BANKFRAME_OPENED" then
+        -- Bank contents are consulted only when this rare, meaningful event
+        -- occurs; ordinary bag traffic remains guarded by its signatures.
+        return { "professions" }
     elseif event == "ACHIEVEMENT_EARNED" or event == "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" then
         return { "legacy" }
     elseif event == "CURRENCY_DISPLAY_UPDATE" then
