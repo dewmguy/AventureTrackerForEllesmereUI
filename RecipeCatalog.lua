@@ -24,6 +24,7 @@ local recipeItemsBySpell
 local sourceIndexState
 local RecipeSource
 local areaNameCache = {}
+local dungeonAreaSetCache
 local recipeItemLookup
 local recipeItemsByBag = {}
 local dirtyRecipeBags = {}
@@ -377,6 +378,66 @@ local function SpawnZoneName(entity, ids, preferredAreaID)
     return ordered[1]
 end
 
+local function DungeonAreaSet()
+    if dungeonAreaSetCache ~= nil then return dungeonAreaSetCache or nil end
+    local library = _G.LibQuestieDB
+    if not (library and library.Support and type(library.Support.Get) == "function") then
+        dungeonAreaSetCache = false
+        return nil
+    end
+    local ok, zones = pcall(library.Support.Get, "ZoneDB")
+    if not ok or type(zones) ~= "table" then
+        dungeonAreaSetCache = false
+        return nil
+    end
+    local private = type(zones.private) == "table" and zones.private or {}
+    local dungeons = Materialize(zones.dungeons or private.dungeons)
+    local areas, count = {}, 0
+    for areaID, entry in pairs(type(dungeons) == "table" and dungeons or {}) do
+        areaID = tonumber(areaID)
+        if areaID and not areas[areaID] then areas[areaID], count = true, count + 1 end
+        local alternatives = type(entry) == "table" and entry[2] or nil
+        for _, alternativeID in ipairs(type(alternatives) == "table" and alternatives or {}) do
+            alternativeID = tonumber(alternativeID)
+            if alternativeID and not areas[alternativeID] then
+                areas[alternativeID], count = true, count + 1
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    dungeonAreaSetCache = count > 0 and areas or false
+    return dungeonAreaSetCache or nil
+end
+
+local function BroadDropCategory(npcDB, ids)
+    local dungeonAreas = DungeonAreaSet()
+    if not dungeonAreas then return "Broad creature drop" end
+    local hasDungeon, hasWorld, hasUnknown = false, false, false
+    for _, id in pairs(type(ids) == "table" and ids or {}) do
+        local spawns = ns.QuestData.Value(npcDB, "spawns", tonumber(id))
+        if type(spawns) ~= "table" or not next(spawns) then
+            hasUnknown = true
+        else
+            for areaID in pairs(spawns) do
+                areaID = tonumber(areaID)
+                if not areaID then
+                    hasUnknown = true
+                elseif dungeonAreas[areaID] then
+                    hasDungeon = true
+                else
+                    hasWorld = true
+                end
+                if hasDungeon and hasWorld then return "World and dungeon drop" end
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    if hasDungeon and not hasUnknown then return "Dungeon-only drop" end
+    if hasDungeon then return "Dungeon drop" end
+    if hasWorld then return "World drop" end
+    return "Broad creature drop"
+end
+
 local function ReasonableDrops(npcDB, ids)
     if type(ids) ~= "table" then return nil end
     local playerLevel = UnitLevel and UnitLevel("player") or 0
@@ -432,12 +493,20 @@ local function BestSourceForItem(itemID, areaID, ignoreInventory)
     end
 
     local drops = ReasonableDrops(npcDB, ns.QuestData.Value(itemDB, "npcDrops", itemID))
-    local namedDrops = LocalSpawnIDs(npcDB, drops, areaID)
-    local dropNames, dropCount = Names(npcDB, namedDrops, 3)
-    if dropCount > 0 then
+    if type(drops) == "table" and #drops > 0 then
         local localSource = AnySpawnHere(npcDB, drops, areaID)
-        Consider(90, localSource, "Drops from " .. dropNames,
-            "drop", SpawnZoneName(npcDB, namedDrops, areaID), dropNames)
+        if #drops > 6 then
+            local category = BroadDropCategory(npcDB, drops)
+            Consider(90, localSource, category, "drop", nil, nil,
+                "This recipe is recorded from many enemies rather than a single named source.")
+        else
+            local namedDrops = LocalSpawnIDs(npcDB, drops, areaID)
+            local dropNames, dropCount = Names(npcDB, namedDrops, 3)
+            if dropCount > 0 then
+                Consider(90, localSource, "Drops from " .. dropNames,
+                    "drop", SpawnZoneName(npcDB, namedDrops, areaID), dropNames)
+            end
+        end
     end
 
     local objects = ns.QuestData.Value(itemDB, "objectDrops", itemID)
@@ -895,7 +964,7 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(_, _, addonName)
     if addonName == "QuestieDB" then
-        sourceIndexState, recipeItemsBySpell, areaNameCache = nil, nil, {}
+        sourceIndexState, recipeItemsBySpell, areaNameCache, dungeonAreaSetCache = nil, nil, {}, nil
         if ns.RequestRefresh then ns.RequestRefresh("professions", "QuestieDB loaded") end
     end
 end)
