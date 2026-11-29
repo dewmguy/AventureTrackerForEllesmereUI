@@ -629,7 +629,7 @@ local function BuildProfessions(pageName, parent, yOffset)
             Toggle("showProfessionGear", "Useful Crafted Gear", "Recommends a usable learned craft, preferring an upgrade over currently equipped gear."))
         y = y - h
         _, h = W:DualRow(parent, y,
-            Toggle("showProfessionCaps", "Trainer Rank Reminders", "Shows as soon as the next profession rank is trainable, not only after reaching the current cap."),
+            Toggle("showProfessionCaps", "Profession Rank Reminders", "Shows when the next rank is available and whether it comes from a trainer, vendor book, or quest."),
             Toggle("showCompletedProfessions", "Show Completed Professions", "Keeps professions visible after their final rank is complete."))
         y = y - h
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.55 - 2026-11-28
+
+- Rank reminders now honor the permanent profession catalogue's trainer,
+  vendor-book, and quest acquisition types instead of treating every rank as
+  a trainer service.
+- Corrected Expert First Aid to direct Alliance characters to Deneb Walker in
+  Stromgarde Keep and Horde characters to Balai Lok'Wein in Brackenwall
+  Village for `Expert First Aid - Under Wraps`.
+- Added the corresponding book/quest guidance for later First Aid ranks and
+  the equivalent Cooking and Fishing rank transitions.
+
 ## 0.9.54 - 2026-11-28
 
 - Made the recommended craft and target the profession-route title instead of

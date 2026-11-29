@@ -54,17 +54,58 @@ local CITY_NAMES = {
     ["City of Dalaran"] = true,
 }
 
--- A profession rank becomes trainable before the previous rank is capped.
+-- A profession rank can become available before the previous rank is capped.
 local RANK_GOALS = {
     [75] = { skill = 50, level = 10, name = "Journeyman", nextCap = 150 },
     [150] = { skill = 125, level = 20, name = "Expert", nextCap = 225 },
     [225] = { skill = 200, level = 35, name = "Artisan", nextCap = 300 },
 }
 
-local FISHING_RANK_GOALS = {
-    [75] = RANK_GOALS[75],
-    [150] = RANK_GOALS[150],
-    [225] = { skill = 225, level = 35, name = "Artisan", nextCap = 300 },
+local RANK_FACT_INDEX = { [75] = 1, [150] = 2, [225] = 3 }
+
+-- Names and destinations are presentation data; skill, level and acquisition
+-- type come from the permanent profession training catalogue.
+local RANK_ACQUISITION = {
+    [129] = { -- First Aid
+        [150] = {
+            itemName = "Expert First Aid - Under Wraps",
+            source = {
+                Alliance = "Deneb Walker in Stromgarde Keep, Arathi Highlands (27.0, 58.8)",
+                Horde = "Balai Lok'Wein in Brackenwall Village, Dustwallow Marsh (36.4, 30.4)",
+            },
+            tooltip = "This vendor also sells Manual: Heavy Silk Bandage and Manual: Mageweave Bandage.",
+        },
+        [225] = {
+            questName = "Triage",
+            source = {
+                Alliance = "Doctor Gustaf VanHowzen in Theramore, Dustwallow Marsh (67.6, 48.8)",
+                Horde = "Doctor Gregory Victor in Hammerfall, Arathi Highlands (73.4, 36.8)",
+            },
+        },
+    },
+    [185] = { -- Cooking
+        [150] = {
+            itemName = "Expert Cookbook",
+            source = {
+                Alliance = "Shandrina in Ashenvale (49.6, 67.0)",
+                Horde = "Wulan in Shadowprey Village, Desolace (26.2, 69.8)",
+            },
+        },
+        [225] = {
+            questName = "Clamlette Surprise",
+            source = "Dirge Quikcleave in Gadgetzan, Tanaris (52.6, 28.0)",
+        },
+    },
+    [356] = { -- Fishing
+        [150] = {
+            itemName = "Expert Fishing - The Bass and You",
+            source = "Old Man Heming in Booty Bay, Stranglethorn Vale (27.4, 77.0)",
+        },
+        [225] = {
+            questName = "Nat Pagle, Angler Extreme",
+            source = "Nat Pagle southwest of Theramore Isle, Dustwallow Marsh (58.6, 60.0)",
+        },
+    },
 }
 
 local NODE_NAMES = {
@@ -953,12 +994,46 @@ local function OpenProfession(name)
     end
 end
 
+local function RankFact(profession)
+    local wanted = RANK_FACT_INDEX[profession.maxRank]
+    if not wanted then return nil end
+    local found = 0
+    for _, fact in ipairs(ns.GetPermanentProfessionTraining
+        and ns.GetPermanentProfessionTraining(profession.skillLineID) or {}) do
+        if fact.rank then
+            found = found + 1
+            if found == wanted then return fact end
+        end
+    end
+end
+
+local function RankGoal(profession)
+    local base = RANK_GOALS[profession.maxRank]
+    if not base then return nil end
+    local fact = RankFact(profession)
+    local guidance = RANK_ACQUISITION[profession.skillLineID]
+    guidance = guidance and guidance[profession.maxRank]
+    return {
+        skill = fact and fact.learnAt or base.skill,
+        level = fact and fact.level or base.level,
+        name = base.name,
+        nextCap = base.nextCap,
+        acquisition = fact and fact.source or "trainer",
+        itemID = fact and fact.teachingItemID or 0,
+        guidance = guidance,
+    }
+end
+
 local function RankSource(profession, goal, mapID)
-    if profession.skillLineID == 356 and profession.maxRank == 150 then
-        return "Old Man Heming in Booty Bay (Expert Fishing - The Bass and You)"
-    elseif profession.skillLineID == 356 and profession.maxRank == 225 then
-        return "Nat Pagle in Dustwallow Marsh (Nat Pagle, Angler Extreme)"
-    elseif profession.skillLineID == 164 and profession.maxRank == 225 then
+    local guidance = goal and goal.guidance
+    if guidance and guidance.source then
+        if type(guidance.source) == "table" then
+            local faction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
+            return guidance.source[faction] or guidance.source.Alliance or guidance.source.Horde
+        end
+        return guidance.source
+    end
+    if profession.skillLineID == 164 and profession.maxRank == 225 then
         return "Brikk Keencraft in Booty Bay"
     elseif profession.skillLineID == 164 and profession.maxRank == 150
         and UnitFactionGroup and UnitFactionGroup("player") == "Alliance" and mapID == 1431 then
@@ -970,28 +1045,74 @@ local function RankSource(profession, goal, mapID)
         or ("a " .. profession.name .. " trainer in a capital city")
 end
 
+local function RankItemCount(itemID)
+    if not itemID or itemID <= 0 then return 0 end
+    local api = C_Item and C_Item.GetItemCount or _G.GetItemCount
+    if type(api) ~= "function" then return 0 end
+    local ok, count = pcall(api, itemID)
+    return ok and math.max(0, tonumber(count) or 0) or 0
+end
+
+local function RankItemIcon(itemID, fallback)
+    if itemID and itemID > 0 and C_Item and C_Item.GetItemIconByID then
+        local ok, icon = pcall(C_Item.GetItemIconByID, itemID)
+        if ok and icon then return icon end
+    end
+    return fallback
+end
+
+local function RankAction(profession, goal, source, ready)
+    local guidance = goal.guidance or {}
+    if goal.acquisition and goal.acquisition:find("vendor", 1, true) then
+        local itemName = guidance.itemName or ItemName(goal.itemID)
+        local label = ready and function()
+            return ((RankItemCount(goal.itemID) > 0 and "Use " or "Buy ") .. itemName)
+        end or string.format("%s usable in %%d point%%s", itemName)
+        local detail = ready and function()
+            return RankItemCount(goal.itemID) > 0
+                and string.format("In your bags • raises the cap to %d.", goal.nextCap)
+                or string.format("Sold by %s • raises the cap to %d.", source, goal.nextCap)
+        end or string.format("Sold by %s • raises the cap to %d.", source, goal.nextCap)
+        local tooltip = guidance.tooltip and (source .. "\n" .. guidance.tooltip) or source
+        return label, detail, nil, RankItemIcon(goal.itemID, profession.icon), tooltip
+    end
+    if goal.acquisition and goal.acquisition:find("quest", 1, true) then
+        local questName = guidance.questName or (goal.name .. " " .. profession.name .. " quest")
+        local label = ready and string.format("Complete %s for %s %s", questName, goal.name, profession.name)
+            or string.format("%s available in %%d point%%s", questName)
+        local detail = string.format("Starts with %s • raises the cap to %d.", source, goal.nextCap)
+        return label, detail, nil, profession.icon, guidance.tooltip
+    end
+    local trainerLabel = ready and string.format("Train %s %s", goal.name, profession.name)
+        or string.format("Learn %s %s in %%d point%%s", goal.name, profession.name)
+    return trainerLabel,
+        string.format("Available now from %s • raises the cap to %d.", source, goal.nextCap),
+        function() OpenProfession(profession.name) end, profession.icon, guidance.tooltip
+end
+
 local function AddRankPlan(rows, profession, mapID)
-    local goals = profession.skillLineID == 356 and FISHING_RANK_GOALS or RANK_GOALS
-    local goal = goals[profession.maxRank]
+    local goal = RankGoal(profession)
     local source = goal and RankSource(profession, goal, mapID)
     local playerLevel = UnitLevel("player") or 0
     if goal and profession.rank >= goal.skill and playerLevel >= goal.level then
         if ns.Get("showProfessionCaps") then
+            local label, detail, onClick, icon, tooltip = RankAction(profession, goal, source, true)
             rows[#rows + 1] = {
                 key = "rank-ready-" .. tostring(profession.skillLineID),
-                label = string.format("Train %s %s", goal.name, profession.name),
-                detail = string.format("Available now from %s • raises the cap to %d.", source, goal.nextCap),
+                label = label,
+                detail = detail,
+                tooltip = tooltip,
                 state = "missing",
-                icon = profession.icon,
-                onClick = function() OpenProfession(profession.name) end,
+                icon = icon,
+                onClick = onClick,
             }
         end
     elseif goal and ns.Get("showProfessionProgress") then
         local remaining = math.max(0, goal.skill - profession.rank)
         local levelNeeded = math.max(0, goal.level - playerLevel)
-        local label
+        local label, _, onClick, icon, tooltip = RankAction(profession, goal, source, false)
         if remaining > 0 then
-            label = string.format("Learn %s %s in %d point%s", goal.name, profession.name, remaining, remaining == 1 and "" or "s")
+            label = string.format(label, remaining, remaining == 1 and "" or "s")
         else
             label = string.format("Reach level %d for %s %s", goal.level, goal.name, profession.name)
         end
@@ -1003,8 +1124,9 @@ local function AddRankPlan(rows, profession, mapID)
                 or levelNeeded > 0 and string.format("Requires level %d.", goal.level)
                 or string.format("Requires %d skill.", goal.skill),
             state = (remaining <= 10 or remaining == 0) and "warning" or "info",
-            icon = profession.icon,
-            onClick = function() OpenProfession(profession.name) end,
+            icon = icon,
+            tooltip = tooltip or (goal.acquisition ~= "trainer" and source or nil),
+            onClick = onClick,
         }
     elseif not goal and ns.Get("showCompletedProfessions") then
         rows[#rows + 1] = {
