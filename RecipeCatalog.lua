@@ -23,6 +23,9 @@ local EVENT_VENDOR_RECIPE_SPELLS = {
     [21143] = "Feast of Winter Veil", -- Gingerbread Cookie
     [21144] = "Feast of Winter Veil", -- Egg Nog
 }
+local RECIPE_CLASS_ELIGIBILITY = {
+    [9513] = { ROGUE = true, DRUID = true }, -- Thistle Tea
+}
 local catalogByProfession
 local recipeItemsBySpell
 local sourceIndexState
@@ -709,6 +712,17 @@ local function RecipeIsKnown(spellID, learned)
     return ns.IsProfessionRecipeKnown and ns.IsProfessionRecipeKnown(spellID) == true
 end
 
+local function RecipeIsClassEligible(spellID)
+    local eligibleClasses = RECIPE_CLASS_ELIGIBILITY[tonumber(spellID)]
+    if not eligibleClasses then return true end
+    local classToken
+    if UnitClass then
+        local _, token = UnitClass("player")
+        classToken = token
+    end
+    return classToken and eligibleClasses[classToken] == true or false
+end
+
 local function ExpansionKey(profession, group)
     local key = tostring(ns.CharacterKey()) .. ":" .. tostring(profession.skillLineID)
     return group and (key .. ":" .. group) or key
@@ -1011,7 +1025,9 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
         local requiredSkill = requiredSkills[entry.spellID]
         local filterSkill = requiredSkill or approximateSkill
         local requiredLevel = ItemRequiredLevel(entry.productID)
-        if not RecipeIsKnown(entry.spellID, learned) and not (excludedSpells and excludedSpells[entry.spellID])
+        if RecipeIsClassEligible(entry.spellID)
+            and not RecipeIsKnown(entry.spellID, learned)
+            and not (excludedSpells and excludedSpells[entry.spellID])
             and not hidden[entry.productID] then
             local source = RecipeSource(entry, areaID)
             local owned = source and source.kind == "owned"

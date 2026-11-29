@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.87 - 2026-11-29
+
+- Hidden Recipe: Thistle Tea from Cooking recommendations for characters that
+  are neither Rogues nor Druids.
+
 ## 0.9.86 - 2026-11-29
 
 - Added QuestieDB coordinates to vendor-sourced recipe rows for every
