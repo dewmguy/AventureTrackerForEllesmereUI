@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.63 - 2026-11-28
+
+- Added a right-aligned entry metadata field using the configured detail font
+  and color, and moved crafted product metadata there as `ilvl N • Subtype`.
+- Added crafted product metadata to attainable and trainer recipe entries.
+- Bag recipe borders are now green when learnable and red when the character
+  does not currently meet the recipe's requirements.
+- Changed Blacksmithing item labels from `Plan:` to the native `Plans:` form.
+
 ## 0.9.62 - 2026-11-28
 
 - Removed subjective `Good upgrade`, `Great upgrade`, and `Unlearned crafted

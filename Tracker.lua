@@ -702,6 +702,9 @@ local function AcquireRow(index)
     row.label:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 7, -2)
     row.label:SetPoint("TOPRIGHT", -7, -2)
     row.label:SetJustifyH("LEFT")
+    row.rightText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    row.rightText:SetJustifyH("RIGHT")
+    row.rightText:SetTextColor(0.62, 0.66, 0.69)
     row.detail = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     row.detail:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -2)
     row.detail:SetPoint("TOPRIGHT", -7, -18)
@@ -916,6 +919,7 @@ local function ApplyTextAppearance(iconCount, sectionCount, rowCount)
     for i = 1, rowCount or #rowPool do
         local row = rowPool[i]
         StyleFontString(row.label, "entryLabelFontSize", 12, "entryLabelTextColor", "entryLabelTextColorMode")
+        StyleFontString(row.rightText, "entryDetailFontSize", 10, "entryDetailTextColor", "entryDetailTextColorMode")
         StyleFontString(row.detail, "entryDetailFontSize", 10, "entryDetailTextColor", "entryDetailTextColorMode")
         SetSurfaceBackground(row, row:IsMouseOver() and "entryHoverBackgroundColor" or "entryBackgroundColor")
         if ns.YieldForBudget then ns.YieldForBudget() end
@@ -972,13 +976,41 @@ local function ApplyDataTypography(row, data)
     local detailSize = Clamp(data.detailFontSize, 8, 24, Clamp(ns.Get("entryDetailFontSize"), 8, 24, 10))
     if EUI.SetFontFamily then
         pcall(EUI.SetFontFamily, row.label, path, labelSize, flags, flags == "")
+        pcall(EUI.SetFontFamily, row.rightText, path, detailSize, flags, flags == "")
         pcall(EUI.SetFontFamily, row.detail, path, detailSize, flags, flags == "")
     else
         pcall(row.label.SetFont, row.label, path, labelSize, flags)
+        pcall(row.rightText.SetFont, row.rightText, path, detailSize, flags)
         pcall(row.detail.SetFont, row.detail, path, detailSize, flags)
     end
     if data.labelColor then row.label:SetTextColor(DataColor(data.labelColor, "entryLabelTextColor")) end
-    if data.detailColor then row.detail:SetTextColor(DataColor(data.detailColor, "entryDetailTextColor")) end
+    if data.detailColor then
+        row.detail:SetTextColor(DataColor(data.detailColor, "entryDetailTextColor"))
+        row.rightText:SetTextColor(DataColor(data.detailColor, "entryDetailTextColor"))
+    end
+end
+
+local function LayoutRowText(row, data, rowContentWidth, labelSize, detailSize, textLeft, textRight)
+    local rightText = DataValue(data, "rightText") or ""
+    local available = math.max(1, rowContentWidth - textLeft - textRight)
+    local rightWidth = rightText ~= "" and math.min(160, math.max(64, math.floor(available * 0.48))) or 0
+    local gap = rightWidth > 0 and 7 or 0
+
+    row.rightText:ClearAllPoints()
+    row.rightText:SetPoint("TOPRIGHT", row, "TOPRIGHT", -textRight, -4)
+    row.rightText:SetSize(rightWidth, detailSize + 3)
+    row.rightText:SetText(rightText)
+    row.rightText:SetShown(rightWidth > 0)
+
+    row.label:ClearAllPoints()
+    row.label:SetPoint("TOPLEFT", row, "TOPLEFT", textLeft, -4)
+    row.label:SetSize(math.max(1, available - rightWidth - gap), labelSize + 3)
+    row.label:SetText(DataValue(data, "label") or "")
+
+    row.detail:ClearAllPoints()
+    row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", textLeft, -(labelSize + 9))
+    row.detail:SetSize(available, detailSize + 3)
+    row.detail:SetText(DataValue(data, "detail") or "")
 end
 
 local barTextureLookup
@@ -1106,6 +1138,7 @@ local function SameRowGeometry(before, after)
     local afterProgress = type(after.progress) == "table" and after.progress or nil
     return (before.hideIcon == true) == (after.hideIcon == true)
         and (type(before.onDismiss) == "function") == (type(after.onDismiss) == "function")
+        and (before.rightText ~= nil) == (after.rightText ~= nil)
         and (beforeProgress ~= nil) == (afterProgress ~= nil)
         and (not beforeProgress or tonumber(beforeProgress.height) == tonumber(afterProgress.height))
         and tonumber(before.indentLevel or 0) == tonumber(after.indentLevel or 0)
@@ -1169,10 +1202,16 @@ local function TryPatchProviderResult(previous, current)
                 if visible then
                     row.data = data
                     row.icon:SetTexture(data.icon or 134400)
-                    row.label:SetText(DataValue(data, "label") or "")
-                    row.detail:SetText(DataValue(data, "detail") or "")
+                    local labelSize = Clamp(data.labelFontSize, 8, 24,
+                        Clamp(ns.Get("entryLabelFontSize"), 8, 24, 12))
+                    local detailSize = Clamp(data.detailFontSize, 8, 24,
+                        Clamp(ns.Get("entryDetailFontSize"), 8, 24, 10))
+                    local rowWidth = row:GetWidth() or content:GetWidth() or 1
+                    local textLeft = data.hideIcon and 7 or 38
+                    local textRight = (data.onDismiss or data.disclosure) and 26 or 7
+                    LayoutRowText(row, data, rowWidth, labelSize, detailSize, textLeft, textRight)
                     row.stripe:SetColorTexture(StateColor(data.state))
-                    ApplyProgress(row, data, row:GetWidth() or content:GetWidth() or 1)
+                    ApplyProgress(row, data, rowWidth)
                     ApplyDataTypography(row, data)
                     SetAttention(row, DataValue(data, "attention"), 2)
                 end
@@ -1803,14 +1842,7 @@ local function RenderBody(snapshot)
                             renderedDisclosures[data.key] = DataValue(data, "expanded") == true
                         end
                         SetDisclosureActivity(row, data.key and pendingDisclosuresByKey[data.key] ~= nil)
-                        row.label:ClearAllPoints()
-                        row.label:SetPoint("TOPLEFT", row, "TOPLEFT", textLeft, -4)
-                        row.label:SetSize(math.max(1, rowContentWidth - textLeft - textRight), labelSize + 3)
-                        row.detail:ClearAllPoints()
-                        row.detail:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -2)
-                        row.detail:SetSize(math.max(1, rowContentWidth - textLeft - textRight), detailSize + 3)
-                        row.label:SetText(DataValue(data, "label") or "")
-                        row.detail:SetText(DataValue(data, "detail") or "")
+                        LayoutRowText(row, data, rowContentWidth, labelSize, detailSize, textLeft, textRight)
                         row.stripe:SetColorTexture(StateColor(data.state))
                         ApplyProgress(row, data, rowContentWidth)
                         SetAttention(row, DataValue(data, "attention"), 2)

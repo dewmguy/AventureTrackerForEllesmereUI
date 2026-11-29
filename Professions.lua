@@ -1624,6 +1624,7 @@ local function PermanentTrainerServices(profession)
             local live = liveKey and liveByName[liveKey]
             services[#services + 1] = {
                 spellID = fact.spellID,
+                productID = fact.productID,
                 name = name,
                 icon = live and live.icon or icon or profession.icon,
                 cost = live and live.cost or fact.cost,
@@ -1685,6 +1686,10 @@ local function AddTrainerRecipeRows(rows, profession)
         rows[#rows + 1] = {
             key = string.format("trainer-recipe-%s-%d", tostring(profession.skillLineID), index),
             label = label,
+            rightText = function()
+                return ns.GetProfessionProductMetadata
+                    and ns.GetProfessionProductMetadata(service.productID) or ""
+            end,
             detail = "Cost: " .. FormatMoney(service.cost),
             tooltip = service.tooltipText,
             spellID = service.spellID,

@@ -675,7 +675,7 @@ end
 
 local function RecipeTerms(profession)
     if tonumber(profession and profession.skillLineID) == 164 then
-        return "plan", "plans", "Plan", "Plans"
+        return "plan", "plans", "Plans", "Plans"
     end
     return "recipe", "recipes", "Recipe", "Recipes"
 end
@@ -702,31 +702,36 @@ local function TooltipSkillRequirement(itemID, professionName)
     return nil
 end
 
-local function CraftedItemFacts(candidate)
-    local parts = {}
+local function RequiredSkillText(candidate)
     local skill = tonumber(candidate.skill)
         or TooltipSkillRequirement(candidate.source.itemID, candidate.profession.name)
     if (skill or 0) > 0 then
-        parts[#parts + 1] = string.format("Requires %d %s", skill, candidate.profession.name)
+        return string.format("Requires %d %s", skill, candidate.profession.name)
     elseif candidate.source.itemID and ns.RequestItemData then
         ns.RequestItemData(candidate.source.itemID, "professions")
     end
-    local itemID = tonumber(candidate.craftedItemID)
+    return ""
+end
+
+function ns.GetProfessionProductMetadata(itemID)
+    itemID = tonumber(itemID)
     local api = C_Item and C_Item.GetItemInfo or GetItemInfo
     if itemID and type(api) == "function" then
         local ok, name, _, _, itemLevel, _, itemType, itemSubType = pcall(api, itemID)
         if ok and name then
+            local parts = {}
             itemLevel = tonumber(itemLevel) or 0
-            if itemLevel > 0 then parts[#parts + 1] = string.format("Item level %d", itemLevel) end
+            if itemLevel > 0 then parts[#parts + 1] = string.format("ilvl %d", itemLevel) end
             local typeName = type(itemSubType) == "string" and itemSubType ~= "" and itemSubType or itemType
             if type(typeName) == "string" and typeName ~= "" then parts[#parts + 1] = typeName end
+            return table.concat(parts, " • ")
         elseif ns.RequestItemData then
             -- Rows call this only while visible, so collapsed worldwide lists
             -- never cause a bulk product-item load.
             ns.RequestItemData(itemID, "professions")
         end
     end
-    return table.concat(parts, " • ")
+    return ""
 end
 
 local function CandidateDetail(candidate, sourceDetail)
@@ -736,12 +741,12 @@ local function CandidateDetail(candidate, sourceDetail)
         end
         return sourceDetail
     end
-    local facts = CraftedItemFacts(candidate)
-    if sourceDetail ~= "" and facts ~= "" then return facts .. " • " .. sourceDetail end
-    return sourceDetail ~= "" and sourceDetail or facts
+    local requirement = RequiredSkillText(candidate)
+    if sourceDetail ~= "" and requirement ~= "" then return requirement .. " • " .. sourceDetail end
+    return sourceDetail ~= "" and sourceDetail or requirement
 end
 
-local function CandidateRow(candidate, indent)
+local function CandidateRow(candidate, indent, group)
     local entry, source = candidate.entry, candidate.source
     local productName = ItemName(entry.productID)
     local _, _, term = RecipeTerms(candidate.profession)
@@ -755,8 +760,10 @@ local function CandidateRow(candidate, indent)
     local row = {
         key = string.format("catalog-recipe-%s-%d", tostring(candidate.profession.skillLineID), entry.spellID),
         label = term .. ": " .. productName,
+        rightText = function() return ns.GetProfessionProductMetadata(candidate.craftedItemID) end,
         detail = function() return CandidateDetail(candidate, sourceDetail) end,
-        state = "info",
+        state = group == "ready-to-learn-bags"
+            and (candidate.canLearn and "ready" or "missing") or "info",
         icon = ItemIcon(entry.productID),
         indentLevel = indent,
     }
@@ -796,9 +803,20 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
             local owned = source and source.kind == "owned"
             if source and (owned or (filterSkill <= rank + 15
                 and (not requiredLevel or requiredLevel <= playerLevel + 5))) then
+                if owned and not requiredSkill then
+                    requiredSkill = TooltipSkillRequirement(source.itemID, profession.name)
+                end
+                local canLearn
+                if owned and requiredSkill then
+                    canLearn = rank >= requiredSkill
+                elseif owned and IsUsableItem and source.itemID then
+                    local ok, usable = pcall(IsUsableItem, source.itemID)
+                    if ok then canLearn = usable == true end
+                end
                 candidates[#candidates + 1] = {
                     entry = entry, source = source, profession = profession,
                     skill = requiredSkill, craftedItemID = entry.productID,
+                    canLearn = canLearn == true,
                     score = source.score - math.max(0, filterSkill - rank) * 2,
                 }
             end
@@ -831,7 +849,7 @@ local function AddCandidateGroup(rows, profession, group, candidates, singular, 
         expanded = IsExpanded,
     }
     for index = 1, #candidates do
-        local row = CandidateRow(candidates[index], 1)
+        local row = CandidateRow(candidates[index], 1, group)
         row.visible = IsExpanded
         rows[#rows + 1] = row
         if ns.YieldForBudget then ns.YieldForBudget() end
