@@ -18,6 +18,7 @@ local REPORT_REASONS = {
     { key = "starter", label = "Quest giver, object or starting item is wrong" },
     { key = "duplicate_starter", label = "Duplicate quest giver" },
     { key = "zone", label = "Listed under the wrong zone" },
+    { key = "pvp", label = "PvP quest" },
     { key = "status", label = "Repeatable, completed or already accepted" },
     { key = "reward", label = "XP or coin reward is wrong" },
     { key = "other", label = "Other quest-data problem" },

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.42 - 2026-11-28
+
+- Added `PvP quest` to the quest right-click report menu and batch report
+  export.
+
 ## 0.9.41 - 2026-11-28
 
 - Added a lightweight bag-slot signature for recipe items so selling, buying
