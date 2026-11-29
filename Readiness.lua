@@ -547,9 +547,8 @@ end
 
 local function SleepingBagMapLink(point)
     local label = string.format("%s: %s", point.zone, point.object)
-    return string.format("|cffffff00|Hworldmap:%d:%d:%d|h[%s]|h|r |cff9ca3af(%.1f, %.1f)|r",
-        point.mapID, math.floor(point.x * 100 + 0.5), math.floor(point.y * 100 + 0.5),
-        label, point.x, point.y)
+    return string.format("%s |cff9ca3af(%.1f, %.1f)|r",
+        ns.GetMapPinLink(point.mapID, point.x, point.y, label), point.x, point.y)
 end
 
 local function PrintSleepingBagRoute(route)
@@ -561,7 +560,6 @@ local function PrintSleepingBagRoute(route)
     local links = {}
     for index = 1, #route.points do links[#links + 1] = SleepingBagMapLink(route.points[index]) end
     print("|cff0cd29fAdventure Tracker:|r Next sleeping-bag stop: " .. table.concat(links, "  →  "))
-    print("|cff0cd29fAdventure Tracker:|r Click a link to place Blizzard's map pin, then track that pin from the map.")
 end
 
 local function ItemTexture(itemID)

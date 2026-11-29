@@ -890,22 +890,30 @@ local function TextFontFlags(outline)
     return ""
 end
 
+local function SetTrackerFont(fontString, path, size, flags)
+    if not fontString then return end
+    -- The shared font-family helper may retain the previous size while it
+    -- swaps font faces. Tracker strings are owned by this addon, so pin the
+    -- requested size directly and let every size slider affect glyphs as well
+    -- as layout measurements.
+    if EUI.PrimeFontShadow then
+        pcall(EUI.PrimeFontShadow, fontString, flags == "")
+    end
+    pcall(fontString.SetFont, fontString, path, size, flags)
+end
+
 local function StyleFontString(fontString, sizeKey, fallbackSize, colorKey, modeKey, minimum, maximum)
     if not fontString then return end
     local size = Clamp(ns.Get(sizeKey), minimum or 8, maximum or 24, fallbackSize)
     local path, flags = TextFontPath(), TextFontFlags()
-    if EUI.SetFontFamily then
-        pcall(EUI.SetFontFamily, fontString, path, size, flags, flags == "")
-    else
-        pcall(fontString.SetFont, fontString, path, size, flags)
-    end
+    SetTrackerFont(fontString, path, size, flags)
     if colorKey then fontString:SetTextColor(ThemeColor(modeKey or TEXT_COLOR_MODES[colorKey], colorKey)) end
 end
 
 local function StyleTitleFontString(fontString)
     if not fontString then return end
     local size = Clamp(ns.Get("titleFontSize"), 8, 24, 13)
-    pcall(fontString.SetFont, fontString, TextFontPath(), size, TextFontFlags())
+    SetTrackerFont(fontString, TextFontPath(), size, TextFontFlags())
 end
 
 local function ApplyTextAppearance(iconCount, sectionCount, rowCount)
@@ -986,17 +994,10 @@ local function ApplyDataTypography(row, data)
     local flags = TextFontFlags(data.fontOutline)
     local labelSize = Clamp(data.labelFontSize, 8, 24, Clamp(ns.Get("entryLabelFontSize"), 8, 24, 12))
     local detailSize = Clamp(data.detailFontSize, 8, 24, Clamp(ns.Get("entryDetailFontSize"), 8, 24, 10))
-    if EUI.SetFontFamily then
-        pcall(EUI.SetFontFamily, row.label, path, labelSize, flags, flags == "")
-        pcall(EUI.SetFontFamily, row.rightText, path, detailSize, flags, flags == "")
-        pcall(EUI.SetFontFamily, row.detail, path, detailSize, flags, flags == "")
-        pcall(EUI.SetFontFamily, row.sourceText, path, detailSize, flags, flags == "")
-    else
-        pcall(row.label.SetFont, row.label, path, labelSize, flags)
-        pcall(row.rightText.SetFont, row.rightText, path, detailSize, flags)
-        pcall(row.detail.SetFont, row.detail, path, detailSize, flags)
-        pcall(row.sourceText.SetFont, row.sourceText, path, detailSize, flags)
-    end
+    SetTrackerFont(row.label, path, labelSize, flags)
+    SetTrackerFont(row.rightText, path, detailSize, flags)
+    SetTrackerFont(row.detail, path, detailSize, flags)
+    SetTrackerFont(row.sourceText, path, detailSize, flags)
     if data.labelColor then row.label:SetTextColor(DataColor(data.labelColor, "entryLabelTextColor")) end
     if data.detailColor then
         row.detail:SetTextColor(DataColor(data.detailColor, "entryDetailTextColor"))

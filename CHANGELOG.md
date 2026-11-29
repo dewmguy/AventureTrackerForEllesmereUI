@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.89 - 2026-11-29
+
+- Made every Tracker font-size slider apply directly to the visible glyphs as
+  well as the layout measurements.
+- Centralized safe native map-pin links for recipe vendors, profession-rank
+  vendors and quest starters, and the Cozy Sleeping Bag route.
+- Removed the repetitive follow-up chat instruction after map-pin links.
+
 ## 0.9.88 - 2026-11-29
 
 - Added a collapsible Cooking recommendation for the best learned Well Fed

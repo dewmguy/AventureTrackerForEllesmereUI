@@ -569,6 +569,38 @@ function ns.GetZoneName()
     return GetRealZoneText and GetRealZoneText() or "Unknown zone", nil
 end
 
+-- Build Blizzard's native map-pin hyperlink without calling the protected
+-- waypoint setters.  Keeping this in Core gives every provider one safe,
+-- consistent click action for locations it already displays.
+function ns.GetMapPinLink(mapID, x, y, label)
+    mapID, x, y = tonumber(mapID), tonumber(x), tonumber(y)
+    if not (mapID and x and y) then return nil end
+    return string.format("|cffffff00|Hworldmap:%d:%d:%d|h[%s]|h|r",
+        mapID, math.floor(x * 100 + 0.5), math.floor(y * 100 + 0.5),
+        label or _G.MAP_PIN_HYPERLINK or "Map Pin")
+end
+
+function ns.PrintMapPinLink(mapID, x, y, label)
+    mapID, x, y = tonumber(mapID), tonumber(x), tonumber(y)
+    if InCombatLockdown and InCombatLockdown() then
+        print("|cff0cd29fAdventure Tracker:|r Map links are available after combat.")
+        return false
+    end
+    if not (mapID and x and y) then
+        print("|cff0cd29fAdventure Tracker:|r A native map pin is not available for this location.")
+        return false
+    end
+    if C_Map and C_Map.CanSetUserWaypointOnMap
+        and not C_Map.CanSetUserWaypointOnMap(mapID) then
+        print("|cff0cd29fAdventure Tracker:|r A native map pin cannot be placed on this map.")
+        return false
+    end
+    local link = ns.GetMapPinLink(mapID, x, y)
+    print(string.format("|cff0cd29fAdventure Tracker:|r %s %s |cff9ca3af(%.1f, %.1f)|r",
+        link, label or "Map Pin", x, y))
+    return true
+end
+
 local providers = {}
 local providersByID = {}
 local profileMetrics = {}

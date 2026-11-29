@@ -942,28 +942,10 @@ local function CandidateDetail(candidate, sourceDetail)
 end
 
 local function PrintVendorMapLink(source)
-    if InCombatLockdown and InCombatLockdown() then
-        print("|cff0cd29fAdventure Tracker:|r Vendor map links are available after combat.")
-        return
-    end
     local mapID = AreaMapID(source.vendorAreaID)
-    if not (mapID and source.vendorX and source.vendorY) then
-        print("|cff0cd29fAdventure Tracker:|r A native map pin is not available for this vendor location.")
-        return
-    end
-    if C_Map and C_Map.CanSetUserWaypointOnMap
-        and not C_Map.CanSetUserWaypointOnMap(mapID) then
-        print("|cff0cd29fAdventure Tracker:|r A native map pin cannot be placed on this map.")
-        return
-    end
     local label = string.format("%s — %s", source.vendorName or "Recipe vendor",
         source.zoneName or "Vendor location")
-    local link = string.format("|cffffff00|Hworldmap:%d:%d:%d|h[%s]|h|r", mapID,
-        math.floor(source.vendorX * 100 + 0.5), math.floor(source.vendorY * 100 + 0.5),
-        _G.MAP_PIN_HYPERLINK or "Map Pin")
-    print(string.format("|cff0cd29fAdventure Tracker:|r %s %s |cff9ca3af(%.1f, %.1f)|r",
-        link, label, source.vendorX, source.vendorY))
-    print("|cff0cd29fAdventure Tracker:|r Click the link to place Blizzard's map pin.")
+    ns.PrintMapPinLink(mapID, source.vendorX, source.vendorY, label)
 end
 
 local function CandidateRow(candidate, indent, group)

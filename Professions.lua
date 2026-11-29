@@ -73,6 +73,10 @@ local RANK_ACQUISITION = {
                 Alliance = "Deneb Walker in Stromgarde Keep, Arathi Highlands (27.0, 58.8)",
                 Horde = "Balai Lok'Wein in Brackenwall Village, Dustwallow Marsh (36.4, 30.4)",
             },
+            mapPin = {
+                Alliance = { mapID = 1417, x = 27.0, y = 58.8, label = "Deneb Walker — Stromgarde Keep, Arathi Highlands" },
+                Horde = { mapID = 1445, x = 36.4, y = 30.4, label = "Balai Lok'Wein — Brackenwall Village, Dustwallow Marsh" },
+            },
             tooltip = "This vendor also sells Manual: Heavy Silk Bandage and Manual: Mageweave Bandage.",
         },
         [225] = {
@@ -80,6 +84,10 @@ local RANK_ACQUISITION = {
             source = {
                 Alliance = "Doctor Gustaf VanHowzen in Theramore, Dustwallow Marsh (67.6, 48.8)",
                 Horde = "Doctor Gregory Victor in Hammerfall, Arathi Highlands (73.4, 36.8)",
+            },
+            mapPin = {
+                Alliance = { mapID = 1445, x = 67.6, y = 48.8, label = "Doctor Gustaf VanHowzen — Theramore, Dustwallow Marsh" },
+                Horde = { mapID = 1417, x = 73.4, y = 36.8, label = "Doctor Gregory Victor — Hammerfall, Arathi Highlands" },
             },
         },
     },
@@ -90,20 +98,27 @@ local RANK_ACQUISITION = {
                 Alliance = "Shandrina in Ashenvale (49.6, 67.0)",
                 Horde = "Wulan in Shadowprey Village, Desolace (26.2, 69.8)",
             },
+            mapPin = {
+                Alliance = { mapID = 1440, x = 49.6, y = 67.0, label = "Shandrina — Ashenvale" },
+                Horde = { mapID = 1443, x = 26.2, y = 69.8, label = "Wulan — Shadowprey Village, Desolace" },
+            },
         },
         [225] = {
             questName = "Clamlette Surprise",
             source = "Dirge Quikcleave in Gadgetzan, Tanaris (52.6, 28.0)",
+            mapPin = { mapID = 1446, x = 52.6, y = 28.0, label = "Dirge Quikcleave — Gadgetzan, Tanaris" },
         },
     },
     [356] = { -- Fishing
         [150] = {
             itemName = "Expert Fishing - The Bass and You",
             source = "Old Man Heming in Booty Bay, Stranglethorn Vale (27.4, 77.0)",
+            mapPin = { mapID = 1434, x = 27.4, y = 77.0, label = "Old Man Heming — Booty Bay, Stranglethorn Vale" },
         },
         [225] = {
             questName = "Nat Pagle, Angler Extreme",
             source = "Nat Pagle southwest of Theramore Isle, Dustwallow Marsh (58.6, 60.0)",
+            mapPin = { mapID = 1445, x = 58.6, y = 60.0, label = "Nat Pagle — Dustwallow Marsh" },
         },
     },
 }
@@ -1458,6 +1473,22 @@ local function RankSource(profession, goal, mapID)
         or ("a " .. profession.name .. " trainer in a capital city")
 end
 
+local function RankMapPin(goal)
+    local mapPin = goal and goal.guidance and goal.guidance.mapPin
+    if type(mapPin) ~= "table" then return nil end
+    if mapPin.mapID then return mapPin end
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
+    return mapPin[faction] or mapPin.Alliance or mapPin.Horde
+end
+
+local function RankMapPinAction(goal)
+    local point = RankMapPin(goal)
+    if not point then return nil, nil end
+    return function()
+        ns.PrintMapPinLink(point.mapID, point.x, point.y, point.label)
+    end, "Click to send this location's map-pin link to chat."
+end
+
 local function RankItemCount(itemID)
     if not itemID or itemID <= 0 then return 0 end
     local api = C_Item and C_Item.GetItemCount or _G.GetItemCount
@@ -1510,6 +1541,7 @@ local function AddRankPlan(rows, profession, mapID)
     if goal and profession.rank >= goal.skill and playerLevel >= goal.level then
         if ns.Get("showProfessionCaps") then
             local label, detail, onClick, icon, tooltip = RankAction(profession, goal, source, true)
+            local mapPinClick, mapPinHint = RankMapPinAction(goal)
             rows[#rows + 1] = {
                 key = "rank-ready-" .. tostring(profession.skillLineID),
                 label = label,
@@ -1517,13 +1549,15 @@ local function AddRankPlan(rows, profession, mapID)
                 tooltip = tooltip,
                 state = "missing",
                 icon = icon,
-                onClick = onClick,
+                onClick = onClick or mapPinClick,
+                clickHint = not onClick and mapPinHint or nil,
             }
         end
     elseif goal and ns.Get("showProfessionProgress") then
         local remaining = math.max(0, goal.skill - profession.rank)
         local levelNeeded = math.max(0, goal.level - playerLevel)
         local label, _, onClick, icon, tooltip = RankAction(profession, goal, source, false)
+        local mapPinClick, mapPinHint = RankMapPinAction(goal)
         if remaining > 0 then
             label = string.format(label, remaining, remaining == 1 and "" or "s")
         else
@@ -1539,7 +1573,8 @@ local function AddRankPlan(rows, profession, mapID)
             state = (remaining <= 10 or remaining == 0) and "warning" or "info",
             icon = icon,
             tooltip = tooltip or (goal.acquisition ~= "trainer" and source or nil),
-            onClick = onClick,
+            onClick = onClick or mapPinClick,
+            clickHint = not onClick and mapPinHint or nil,
         }
     elseif not goal and ns.Get("showCompletedProfessions") then
         rows[#rows + 1] = {
