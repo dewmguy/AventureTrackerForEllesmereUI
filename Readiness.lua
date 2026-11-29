@@ -568,11 +568,12 @@ local function ItemTexture(itemID)
 end
 
 local FOOD_WEIGHTS = {
-    SOLO = { strength = 4, agility = 4, intellect = 4, stamina = 2, spirit = 1, attackPower = 3, spellPower = 3, healing = 2, crit = 2, mana5 = 1 },
-    TANK = { strength = 2, agility = 2, intellect = 1, stamina = 6, spirit = 1, attackPower = 1, spellPower = 1, healing = 1, crit = 1, mana5 = 1 },
-    HEALER = { strength = 0, agility = 0, intellect = 6, stamina = 1, spirit = 4, attackPower = 0, spellPower = 5, healing = 6, crit = 2, mana5 = 4 },
-    PHYSICAL = { strength = 6, agility = 6, intellect = 0, stamina = 1, spirit = 0, attackPower = 4, spellPower = 0, healing = 0, crit = 3, mana5 = 0 },
-    CASTER = { strength = 0, agility = 0, intellect = 6, stamina = 1, spirit = 2, attackPower = 0, spellPower = 5, healing = 2, crit = 3, mana5 = 2 },
+    SOLO = { strength = 5, agility = 5, intellect = 5, stamina = 2, spirit = 1, armor = 0.25, attackPower = 3, spellPower = 4, healing = 2, crit = 10, mana5 = 1 },
+    TANK = { strength = 2, agility = 2, intellect = 1, stamina = 8, spirit = 1, armor = 0.75, attackPower = 1, spellPower = 1, healing = 1, crit = 5, mana5 = 1 },
+    HEALER = { strength = 0, agility = 0, intellect = 6, stamina = 1, spirit = 4, armor = 0, attackPower = 0, spellPower = 2, healing = 8, crit = 10, mana5 = 4 },
+    STRENGTH = { strength = 10, agility = 2, intellect = 0, stamina = 1, spirit = 0, armor = 0, attackPower = 4, spellPower = 0, healing = 0, crit = 20, mana5 = 0 },
+    AGILITY = { strength = 2, agility = 10, intellect = 0, stamina = 1, spirit = 0, armor = 0, attackPower = 4, spellPower = 0, healing = 0, crit = 20, mana5 = 0 },
+    CASTER = { strength = 0, agility = 0, intellect = 6, stamina = 1, spirit = 2, armor = 0, attackPower = 0, spellPower = 8, healing = 2, crit = 20, mana5 = 2 },
 }
 
 local FOOD_SPEC_ROLES = {
@@ -592,18 +593,54 @@ local FOOD_CLASS_ROLES = {
     MAGE = "CASTER", WARLOCK = "CASTER",
 }
 
+-- Forever food guides consistently separate Strength melee from Agility
+-- users.  The tracker keeps the broader role label for presentation but uses
+-- this narrower profile when comparing the actual food bonuses.
+local FOOD_SPEC_PROFILES = {
+    ARMS = "STRENGTH", FURY = "STRENGTH", PROTECTION = "TANK",
+    HOLY = "HEALER", RETRIBUTION = "STRENGTH",
+    ["BEAST MASTERY"] = "AGILITY", MARKSMANSHIP = "AGILITY", SURVIVAL = "AGILITY",
+    ASSASSINATION = "AGILITY", COMBAT = "AGILITY", SUBTLETY = "AGILITY",
+    DISCIPLINE = "HEALER", SHADOW = "CASTER",
+    ELEMENTAL = "CASTER", ENHANCEMENT = "STRENGTH", RESTORATION = "HEALER",
+    ARCANE = "CASTER", FIRE = "CASTER", FROST = "CASTER",
+    AFFLICTION = "CASTER", DEMONOLOGY = "CASTER", DESTRUCTION = "CASTER",
+    BALANCE = "CASTER", ["FERAL COMBAT"] = "AGILITY", FERAL = "AGILITY",
+}
+
+local FOOD_CLASS_PROFILES = {
+    WARRIOR = "STRENGTH", PALADIN = "STRENGTH", SHAMAN = "STRENGTH",
+    HUNTER = "AGILITY", ROGUE = "AGILITY", DRUID = "AGILITY",
+    MAGE = "CASTER", PRIEST = "CASTER", WARLOCK = "CASTER",
+}
+
+local function PlayerClassToken()
+    if not UnitClass then return nil end
+    local _, token = UnitClass("player")
+    return token
+end
+
 function ns.GetCombatFoodRole()
     local selected = ns.GetRole()
     if selected and selected ~= "SOLO" then return selected end
     local spec = ns.GetCurrentSpecializationName and ns.GetCurrentSpecializationName()
     local inferred = spec and FOOD_SPEC_ROLES[tostring(spec):upper()]
     if inferred then return inferred end
-    local classToken
-    if UnitClass then
-        local _, token = UnitClass("player")
-        classToken = token
-    end
+    local classToken = PlayerClassToken()
     return FOOD_CLASS_ROLES[classToken] or "SOLO"
+end
+
+function ns.GetCombatFoodProfile()
+    local selected = ns.GetRole()
+    if selected and selected ~= "SOLO" then
+        if selected == "PHYSICAL" then
+            return FOOD_CLASS_PROFILES[PlayerClassToken()] or "STRENGTH"
+        end
+        return selected
+    end
+    local spec = ns.GetCurrentSpecializationName and ns.GetCurrentSpecializationName()
+    local inferred = spec and FOOD_SPEC_PROFILES[tostring(spec):upper()]
+    return inferred or FOOD_CLASS_PROFILES[PlayerClassToken()] or "SOLO"
 end
 
 local FOOD_STAT_DEFS = {
@@ -612,6 +649,7 @@ local FOOD_STAT_DEFS = {
     { key = "intellect", label = "Intellect", phrases = { "intellect" } },
     { key = "stamina", label = "Stamina", phrases = { "stamina" } },
     { key = "spirit", label = "Spirit", phrases = { "spirit" } },
+    { key = "armor", label = "Armor", phrases = { "armor" } },
     { key = "attackPower", label = "Attack Power", phrases = { "attack power" } },
     { key = "spellPower", label = "Spell Power", phrases = { "spell power", "spell damage" } },
     { key = "healing", label = "Healing", phrases = { "healing" } },
@@ -765,16 +803,16 @@ function ns.GetReadinessInventorySignature()
         for bag in pairs(foodBagDirty) do ScanFoodBag(bag) end
     end
 
-    local role = ns.GetCombatFoodRole()
-    local classificationRevision = foodCacheRevision[role] or 0
-    local cachedSignature = foodSignatureCache[role]
+    local profile = ns.GetCombatFoodProfile()
+    local classificationRevision = foodCacheRevision[profile] or 0
+    local cachedSignature = foodSignatureCache[profile]
     if cachedSignature and cachedSignature.inventoryRevision == foodInventoryRevision
         and cachedSignature.classificationRevision == classificationRevision then
         return sleepingSignature .. "|" .. cachedSignature.value
     end
 
     local counts = {}
-    local roleCache = foodCache[role] or {}
+    local roleCache = foodCache[profile] or {}
     for bag = 0, NUM_BAG_SLOTS or 4 do
         for itemID, count in pairs(foodBagCounts[bag] or {}) do
             -- Food and drink share one Blizzard subclass. Once tooltip
@@ -792,7 +830,7 @@ function ns.GetReadinessInventorySignature()
     end
     ns.BudgetedSort(values, function(a, b) return a < b end)
     local signature = table.concat(values, ";")
-    foodSignatureCache[role] = {
+    foodSignatureCache[profile] = {
         inventoryRevision = foodInventoryRevision,
         classificationRevision = classificationRevision,
         value = signature,
@@ -801,9 +839,9 @@ function ns.GetReadinessInventorySignature()
 end
 
 local function EvaluateCombatFood(itemID, dataProvider)
-    local role = ns.GetCombatFoodRole()
-    foodCache[role] = foodCache[role] or {}
-    local cached = foodCache[role][itemID]
+    local profile = ns.GetCombatFoodProfile()
+    foodCache[profile] = foodCache[profile] or {}
+    local cached = foodCache[profile][itemID]
     if cached ~= nil then return cached or nil end
 
     local ok, name, _, _, itemLevel, requiredLevel, _, _, _, _, icon = pcall(C_Item.GetItemInfo, itemID)
@@ -833,12 +871,16 @@ local function EvaluateCombatFood(itemID, dataProvider)
         if spellOK and not IsSecret(spellName) then foodSpell = spellName end
     end
     local lower = text:lower()
-    if not ((familyName and foodSpell == familyName) or lower:find("well fed", 1, true)) then
-        return StoreFoodEvaluation(role, itemID, false)
+    local nutritious = familyName and foodSpell == familyName
+    local xpBonus = nutritious or ((lower:find("experience", 1, true)
+        and lower:find("kill", 1, true) and lower:find("5%", 1, true)) and true or false)
+    if not (xpBonus or lower:find("well fed", 1, true)) then
+        return StoreFoodEvaluation(profile, itemID, false)
     end
 
-    local weights = FOOD_WEIGHTS[role] or FOOD_WEIGHTS.SOLO
+    local weights = FOOD_WEIGHTS[profile] or FOOD_WEIGHTS.SOLO
     local stats, score, effect = {}, 0, {}
+    if xpBonus then effect[#effect + 1] = "+5% XP from kills" end
     for i = 1, #FOOD_STAT_DEFS do
         local def = FOOD_STAT_DEFS[i]
         local value = MaxStatValue(lower, def.phrases)
@@ -854,8 +896,8 @@ local function EvaluateCombatFood(itemID, dataProvider)
         score = score + sharedStamina * (weights.spirit or 0)
         effect[#effect + 1] = string.format("+%d Spirit", sharedStamina)
     end
-    if score <= 0 then
-        return StoreFoodEvaluation(role, itemID, false)
+    if score <= 0 and not xpBonus then
+        return StoreFoodEvaluation(profile, itemID, false)
     end
     local result = {
         itemID = itemID,
@@ -864,14 +906,26 @@ local function EvaluateCombatFood(itemID, dataProvider)
         itemLevel = tonumber(itemLevel) or 0,
         requiredLevel = requiredLevel,
         score = score,
+        xpBonus = xpBonus == true,
         effect = #effect > 0 and table.concat(effect, ", ") or "combat benefit",
     }
-    return StoreFoodEvaluation(role, itemID, result)
+    return StoreFoodEvaluation(profile, itemID, result)
+end
+
+local function KillXPRelevant()
+    local level = UnitLevel and UnitLevel("player") or 0
+    local maxLevel = (GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion())
+        or (GetMaxPlayerLevel and GetMaxPlayerLevel()) or 60
+    return level < maxLevel
 end
 
 local function BetterFood(candidate, best)
     if not candidate then return best end
-    if not best or candidate.score > best.score
+    if not best then return candidate end
+    if KillXPRelevant() and candidate.xpBonus ~= best.xpBonus then
+        return candidate.xpBonus and candidate or best
+    end
+    if candidate.score > best.score
         or (candidate.score == best.score and candidate.requiredLevel > best.requiredLevel)
         or (candidate.score == best.score and candidate.requiredLevel == best.requiredLevel and candidate.itemLevel > best.itemLevel) then
         return candidate

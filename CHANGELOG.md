@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.90 - 2026-11-29
+
+- Made the 5% Nutritious-food kill-XP bonus the first Well Fed recommendation
+  criterion while the character can still gain levels.
+- Split physical-food scoring into Strength and Agility profiles inferred from
+  the active class, specialization and selected role.
+- Refined role priorities around Forever's documented Strength, Agility,
+  Stamina, Armor, Spell Damage, Healing Power, Intellect and Spirit foods.
+- Included the kill-XP bonus explicitly in recommendation details and retained
+  Nutritious foods that have no additional parsed combat stat.
+
 ## 0.9.89 - 2026-11-29
 
 - Made every Tracker font-size slider apply directly to the visible glyphs as
