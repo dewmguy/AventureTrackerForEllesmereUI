@@ -1210,55 +1210,40 @@ local function FishingOpportunityRow(profession, zoneName, summary)
     local current = (tonumber(profession.rank) or 0) + (tonumber(profession.rankBonus) or 0)
     local zoneLabel = type(zoneName) == "string" and zoneName ~= "" and zoneName or "this zone"
     if not target then
-        local tooltip = (recommendedWater and ("Recommended water: " .. recommendedWater .. ". ") or "")
-            .. "These waters do not have a reliable Fishing requirement yet, so Adventure Tracker will not borrow one from an unrelated zone."
-        if summary then tooltip = tooltip .. "\nLocal fishing catalogue: " .. summary end
         return {
             key = "local-356",
             label = recommendedWater and ("Try fishing at " .. recommendedWater)
                 or (summary and "Fish found; suitability unknown" or "Fishing suitability unknown"),
-            detail = string.format("Fishing skill recommendation unavailable in %s.", zoneLabel),
-            tooltip = tooltip,
+            detail = string.format("Fishing conditions are unknown in %s.", zoneLabel),
             state = "unknown",
             icon = profession.icon,
         }
     end
     local gap = math.max(0, target - current)
-    local sourceLabel = source == "forever" and "observed in Forever"
-        or source == "spot" and "Classic reference for this sub-zone"
-        or "Classic reference; Forever may differ"
-    local label, state, detail, progressionNote
+    local label, state, detail, tooltip
     if minimum and current < minimum then
         label = recommendedWater and ("Build skill before fishing at " .. recommendedWater)
             or "Fishing is too low here"
         state = "missing"
-        detail = string.format("%d Fishing skill is recommended in %s.", target, zoneLabel)
+        local minimumGap = minimum - current
+        detail = string.format("About %d more effective Fishing is needed to catch anything here.", minimumGap)
+        tooltip = string.format("A lure or Fishing equipment can supply the %d effective skill needed here.", minimumGap)
     elseif gap > 0 then
         label = recommendedWater and ("Try fishing at " .. recommendedWater)
             or "Fishing is possible here"
         state = "warning"
-        detail = string.format("%d Fishing skill is recommended in %s.", target, zoneLabel)
+        detail = string.format("Fish can get away • Gain %d effective Fishing or use a lure.", gap)
+        tooltip = string.format("A lure or Fishing equipment can close the %d-point gap and stop fish from escaping.", gap)
     else
-        label = recommendedWater and ("Fish safely at " .. recommendedWater) or ("Fishing safely in " .. zoneLabel)
+        label = recommendedWater and ("Fish at " .. recommendedWater) or ("Fishing in " .. zoneLabel)
         state = "ready"
-        local surplus = current - target
-        detail = surplus > 0
-            and string.format("%d above the no-escape target • Harder water will not speed skill-ups.", surplus)
-            or "At the no-escape target • Harder water will not speed skill-ups."
-        progressionNote = " The recommended skill is the no-escape target, not a skill-up cap. Fishing skill-ups require more successful catches as trained skill rises, but harder water does not make them faster. Reliable water avoids failed catches and remains efficient for leveling."
+        detail = "You'll catch everything you fish here."
     end
-    local minimumLabel = minimum and (minimumSource == "forever"
-        and string.format("Forever observations show catches beginning around Fishing %d.", minimum)
-        or string.format("Classic reference data suggests catches begin around Fishing %d; Forever may differ.", minimum))
-        or "The minimum Fishing requirement has not been measured for these waters."
-    local recommendation = recommendedWater and (" Recommended water: " .. recommendedWater .. ".") or ""
     return {
         key = "local-356",
         label = label,
         detail = detail,
-        tooltip = string.format("%s%s Your current Fishing total is %d, including trained skill plus pole, lure, racial and equipment bonuses. The recommended skill is %d (%s).%s%s",
-            minimumLabel, recommendation, current, target, sourceLabel, progressionNote or "",
-            summary and ("\nLocal fish catalogue: " .. summary) or ""),
+        tooltip = tooltip,
         state = state,
         icon = profession.icon,
     }

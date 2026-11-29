@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.76 - 2026-11-29
+
+- Replaced the technical over-target Fishing message with the immersive
+  `You'll catch everything you fish here.`
+- Removed the unnecessary tooltip from safe Fishing waters and reduced the
+  low-skill tooltips to the character's current effective-skill gap.
+
 ## 0.9.75 - 2026-11-29
 
 - Added an over-target Fishing state that shows how far effective skill is

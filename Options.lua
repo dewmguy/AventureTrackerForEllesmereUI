@@ -677,7 +677,7 @@ local function BuildProfessions(pageName, parent, yOffset)
     else
         _, h = W:SectionHeader(parent, "CURRENT ZONE", y); y = y - h
         _, h = W:DualRow(parent, y,
-            Toggle("showProfessionZoneHints", "Local Gathering Hints", "Shows contextual Herbalism, Mining and Skinning reminders. Fishing combines the catch floor, no-escape target, effective skill, leveling guidance and local fish in one row."),
+            Toggle("showProfessionZoneHints", "Local Gathering Hints", "Shows contextual Herbalism, Mining and Skinning reminders. Fishing shows whether catches can escape, useful local water and locally observed fish."),
             nil)
         y = y - h
 
