@@ -626,7 +626,7 @@ local function BuildProfessions(pageName, parent, yOffset)
         y = y - h
         _, h = W:DualRow(parent, y,
             Toggle("showProfessionSynergy", "Skill-up and Gathering Plan", "Builds a permanent skill route from profession level, learned recipes, bags, prices and local material sources."),
-            Toggle("showProfessionGear", "Useful Crafted Gear", "Recommends a usable learned craft, preferring an upgrade over currently equipped gear."))
+            Toggle("showProfessionGear", "Crafted Gear Upgrades", "Shows learned crafted gear that improves the item currently worn in the same slot."))
         y = y - h
         _, h = W:DualRow(parent, y,
             Toggle("showProfessionCaps", "Profession Rank Reminders", "Shows when the next rank is available and whether it comes from a trainer, vendor book, or quest."),

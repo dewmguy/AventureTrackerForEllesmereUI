@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.65 - 2026-11-29
+
+- Added a collapsible crafted-gear-upgrades row to each applicable crafting
+  profession, listing upgrades made by recipes the character already knows.
+- Compared crafted gear with the item worn in the same slot using relevant
+  base stats, armor or weapon damage, and quality-aware safety margins instead
+  of treating raw item-level differences as equivalent across item qualities.
+- Kept crafted gear recommendations separate from profession-leveling advice.
+
 ## 0.9.64 - 2026-11-28
 
 - Sorted trainer, bag, bank, vendor, quest-reward, Merchant's Favor, and loot

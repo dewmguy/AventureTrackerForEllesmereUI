@@ -459,6 +459,31 @@ local function ToggleProfessionTrainer(skillLineID)
     end
 end
 
+local function CraftedGearExpansionKey(skillLineID)
+    return tostring(ns.CharacterKey()) .. ":" .. tostring(skillLineID) .. ":crafted-gear-upgrades"
+end
+
+local function CraftedGearExpanded(skillLineID)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    return type(source) == "table" and source[CraftedGearExpansionKey(skillLineID)] == true
+end
+
+local function ToggleCraftedGear(skillLineID)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    local copy = {}
+    if type(source) == "table" then
+        for key, value in pairs(source) do copy[key] = value end
+    end
+    local key = CraftedGearExpansionKey(skillLineID)
+    copy[key] = not (copy[key] == true)
+    ns.Set("professionRecipeCatalogExpandedByCharacter", copy, true)
+    if ns.RequestPresentationRefresh then
+        ns.RequestPresentationRefresh("crafted gear expansion")
+    elseif ns.RequestRefresh then
+        ns.RequestRefresh(false, "crafted gear expansion")
+    end
+end
+
 local function CleanTrainerTooltipText(value)
     if type(value) ~= "string" or (_G.issecretvalue and _G.issecretvalue(value)) then return "" end
     return value:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
@@ -1388,7 +1413,7 @@ end
 local function ItemInfo(itemID, requestMissing)
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if not getInfo then return nil end
-    local ok, name, link, _, itemLevel, requiredLevel, _, _, _, equipLoc, icon, _, classID, subClassID = pcall(getInfo, itemID)
+    local ok, name, link, quality, itemLevel, requiredLevel, _, _, _, equipLoc, icon, _, classID, subClassID = pcall(getInfo, itemID)
     if not ok or not name then
         if requestMissing ~= false and ns.RequestItemData then ns.RequestItemData(itemID, "professions") end
         return nil
@@ -1396,31 +1421,9 @@ local function ItemInfo(itemID, requestMissing)
     return {
         name = name, link = link, itemLevel = tonumber(itemLevel) or 0,
         requiredLevel = tonumber(requiredLevel) or 0, equipLoc = equipLoc,
-        icon = icon, classID = classID, subClassID = subClassID,
+        icon = icon, quality = tonumber(quality) or 1,
+        classID = classID, subClassID = subClassID,
     }
-end
-
-local function EquippedItemLevel(equipLoc)
-    local slots = EQUIPMENT_SLOTS[equipLoc]
-    if not slots then return nil end
-    local lowest
-    for i = 1, #slots do
-        local link = GetInventoryItemLink and GetInventoryItemLink("player", slots[i])
-        local level = 0
-        if link then
-            if C_Item and C_Item.GetDetailedItemLevelInfo then
-                local ok, value = pcall(C_Item.GetDetailedItemLevelInfo, link)
-                if ok and type(value) == "number" then level = value end
-            end
-            if level == 0 and GetDetailedItemLevelInfo then
-                local ok, value = pcall(GetDetailedItemLevelInfo, link)
-                if ok and type(value) == "number" then level = value end
-            end
-        end
-        if lowest == nil or level < lowest then lowest = level end
-        if ns.YieldForBudget then ns.YieldForBudget() end
-    end
-    return lowest
 end
 
 local function ItemIsEquipped(itemID, equipLoc)
@@ -1436,28 +1439,6 @@ local function ItemIsEquipped(itemID, equipLoc)
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     return false
-end
-
-local function CharacterBuildName()
-    local _, className = UnitClass("player")
-    local specialization = GetSpecialization and GetSpecialization()
-    if specialization and GetSpecializationInfo then
-        local ok, _, specName = pcall(GetSpecializationInfo, specialization)
-        if ok and specName then return specName .. " " .. (className or "") end
-    end
-    return className or "your class"
-end
-
-local function SpecPreference(equipLoc)
-    if not (GetSpecialization and GetSpecializationInfo) then return 0 end
-    local specialization = GetSpecialization()
-    if not specialization then return 0 end
-    local ok, specID = pcall(GetSpecializationInfo, specialization)
-    if not ok then return 0 end
-    if (specID == 66 or specID == 65 or specID == 73) and equipLoc == "INVTYPE_SHIELD" then return 400 end
-    if (specID == 66 or specID == 73) and (equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND") then return 250 end
-    if (specID == 70 or specID == 71) and equipLoc == "INVTYPE_2HWEAPON" then return 400 end
-    return 0
 end
 
 local function SpecAllows(equipLoc)
@@ -1507,46 +1488,192 @@ local function IsUsableEquippable(itemID, item)
     return true
 end
 
-function ns.GetCraftedItemUpgrade(itemID)
-    -- The worldwide catalogue can contain hundreds of plausible products. It
-    -- must not turn a cold item cache into a bulk asynchronous load. Cached
-    -- products are still scored; ordinary client use will populate more.
-    local item = ItemInfo(itemID, false)
-    if not item or not IsUsableEquippable(itemID, item) then return nil end
-    if ItemIsEquipped(itemID, item.equipLoc) then
-        return item, nil, SLOT_LABELS[item.equipLoc] or "gear", nil, true
-    end
-    local equippedLevel = EquippedItemLevel(item.equipLoc)
-    if equippedLevel == nil then return nil end
-    return item, item.itemLevel - equippedLevel, SLOT_LABELS[item.equipLoc] or "gear", equippedLevel, false
+local function CurrentSpecID()
+    if not (GetSpecialization and GetSpecializationInfo) then return nil end
+    local specialization = GetSpecialization()
+    if not specialization then return nil end
+    local ok, specID = pcall(GetSpecializationInfo, specialization)
+    return ok and tonumber(specID) or nil
 end
 
-local function BestGearRecipe(profession, professions, mapID)
+local function GearProfile()
+    local _, classToken = UnitClass("player")
+    local specID = CurrentSpecID()
+    local role
+    if GetSpecializationRole and GetSpecialization then
+        local specialization = GetSpecialization()
+        if specialization then
+            local ok, value = pcall(GetSpecializationRole, specialization)
+            if ok then role = value end
+        end
+    end
+
+    local primary = "INTELLECT"
+    local physical = false
+    if classToken == "PALADIN" and (specID == 65 or role == "HEALER") then
+        primary, physical = "INTELLECT", false
+    elseif classToken == "WARRIOR" or classToken == "PALADIN" or classToken == "DEATHKNIGHT" then
+        primary, physical = "STRENGTH", true
+    elseif classToken == "HUNTER" or classToken == "ROGUE" then
+        primary, physical = "AGILITY", true
+    elseif classToken == "DRUID" and (specID == 103 or specID == 104) then
+        primary, physical = "AGILITY", true
+    elseif classToken == "SHAMAN" and specID == 263 then
+        primary, physical = "AGILITY", true
+    end
+    return {
+        primary = primary,
+        physical = physical,
+        tank = role == "TANK",
+        healer = role == "HEALER",
+    }
+end
+
+local function ItemStats(link)
+    local getStats = C_Item and C_Item.GetItemStats or GetItemStats
+    if not getStats or not link then return nil end
+    local ok, stats = pcall(getStats, link)
+    return ok and type(stats) == "table" and stats or nil
+end
+
+local function GreatestStat(stats, ...)
+    local greatest = 0
+    for index = 1, select("#", ...) do
+        local value = tonumber(stats[select(index, ...)]) or 0
+        if value > greatest then greatest = value end
+    end
+    return greatest
+end
+
+-- This is deliberately a base-gear comparison, not a raw item-level check.
+-- GetItemStats returns the item's actual allocated stats, so the extra budget
+-- carried by uncommon, rare and epic items is present before the comparison.
+-- A larger margin is required when the crafted item is lower quality because
+-- unique equip/use effects are not exposed as numeric item stats.
+local function BaseGearScore(item, profile)
+    local stats = ItemStats(item.link)
+    if not stats then return nil end
+    local primary = GreatestStat(stats, "ITEM_MOD_" .. profile.primary .. "_SHORT")
+    local stamina = GreatestStat(stats, "ITEM_MOD_STAMINA_SHORT")
+    local spirit = GreatestStat(stats, "ITEM_MOD_SPIRIT_SHORT")
+    local attackPower = GreatestStat(stats, "ITEM_MOD_ATTACK_POWER_SHORT", "ITEM_MOD_RANGED_ATTACK_POWER_SHORT")
+    local spellPower = GreatestStat(stats, "ITEM_MOD_SPELL_POWER_SHORT", "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT")
+    local healing = GreatestStat(stats, "ITEM_MOD_SPELL_HEALING_DONE_SHORT")
+    local crit = GreatestStat(stats, "ITEM_MOD_CRIT_RATING_SHORT", "ITEM_MOD_CRIT_MELEE_RATING_SHORT",
+        "ITEM_MOD_CRIT_RANGED_RATING_SHORT", "ITEM_MOD_CRIT_SPELL_RATING_SHORT")
+    local hit = GreatestStat(stats, "ITEM_MOD_HIT_RATING_SHORT", "ITEM_MOD_HIT_MELEE_RATING_SHORT",
+        "ITEM_MOD_HIT_RANGED_RATING_SHORT", "ITEM_MOD_HIT_SPELL_RATING_SHORT")
+    local haste = GreatestStat(stats, "ITEM_MOD_HASTE_RATING_SHORT")
+    local manaRegen = GreatestStat(stats, "ITEM_MOD_MANA_REGENERATION_SHORT", "ITEM_MOD_POWER_REGEN0_SHORT")
+    local armor = GreatestStat(stats, "RESISTANCE0_NAME")
+    local dps = GreatestStat(stats, "ITEM_MOD_DAMAGE_PER_SECOND_SHORT")
+
+    local score = primary + stamina * (profile.tank and 0.9 or 0.35)
+        + crit * 0.65 + haste * 0.55
+        + armor * (profile.tank and 0.025 or 0.01)
+    if profile.physical then
+        score = score + attackPower * 0.45 + hit * 0.8 + dps * (profile.tank and 2 or 4)
+    else
+        score = score + spellPower * 0.9 + hit * (profile.healer and 0 or 0.75)
+            + dps * 0.1 + spirit * (profile.healer and 0.6 or 0.3)
+            + manaRegen * (profile.healer and 1.5 or 0.75)
+    end
+    if profile.healer then score = score + healing end
+    if profile.tank then
+        score = score
+            + GreatestStat(stats, "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT")
+            + GreatestStat(stats, "ITEM_MOD_DODGE_RATING_SHORT") * 0.8
+            + GreatestStat(stats, "ITEM_MOD_PARRY_RATING_SHORT") * 0.8
+            + GreatestStat(stats, "ITEM_MOD_BLOCK_RATING_SHORT") * 0.75
+            + GreatestStat(stats, "ITEM_MOD_BLOCK_VALUE_SHORT") * 0.35
+    end
+    return score
+end
+
+local function QualityName(quality)
+    return _G["ITEM_QUALITY" .. tostring(tonumber(quality) or 1) .. "_DESC"] or "Unknown quality"
+end
+
+local function ItemTooltip(itemID)
+    return function(owner)
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+        local handled = false
+        if GameTooltip.SetItemByID then
+            handled = pcall(GameTooltip.SetItemByID, GameTooltip, itemID)
+        end
+        if not handled and GameTooltip.SetHyperlink then
+            handled = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(itemID))
+        end
+        if not handled then return false end
+        GameTooltip:Show()
+        return true
+    end
+end
+
+local function EquippedComparison(item, profile)
+    local slots = EQUIPMENT_SLOTS[item.equipLoc]
+    if not slots then return nil end
+    local weakest
+    for index = 1, #slots do
+        local slot = slots[index]
+        local link = GetInventoryItemLink and GetInventoryItemLink("player", slot)
+        if not link then return { empty = true, slot = slot, score = 0 } end
+        local equipped = ItemInfo(link, false)
+        local score = equipped and BaseGearScore(equipped, profile)
+        if equipped and score and (not weakest or score < weakest.score) then
+            weakest = { item = equipped, slot = slot, score = score }
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return weakest
+end
+
+local function IsQualityAwareUpgrade(item, candidateScore, equipped)
+    if not equipped then return false end
+    if equipped.empty then return candidateScore > 0 end
+    if not equipped.item or not equipped.score or equipped.score <= 0 then return false end
+    local qualityGap = (equipped.item.quality or 1) - (item.quality or 1)
+    local requiredRatio = 1.01
+    if qualityGap > 0 then requiredRatio = 1 + qualityGap * 0.15 end
+    return candidateScore > equipped.score * requiredRatio
+end
+
+local function GearUpgradeRecipes(profession)
     local cache = RecipeCache(profession.skillLineID, profession.name)
-    if not cache or type(cache.recipes) ~= "table" then return nil end
-    local hasMining = HasProfession(professions, 186)
-    local best, bestItem, bestFacts, bestDelta, bestScore
+    if not cache or type(cache.recipes) ~= "table" then return {} end
+    local profile, upgrades, seen = GearProfile(), {}, {}
     for _, recipe in pairs(cache.recipes) do
-        if recipe.resultItemID then
-            local item = ItemInfo(recipe.resultItemID)
-            if item and IsUsableEquippable(recipe.resultItemID, item)
-                and not ItemIsEquipped(recipe.resultItemID, item.equipLoc) then
-                local equippedLevel = EquippedItemLevel(item.equipLoc)
-                if equippedLevel ~= nil then
-                    local delta = item.itemLevel - equippedLevel
-                    local facts = MaterialFacts(recipe, hasMining, mapID)
-                    local costPenalty = facts.marketCost and math.min(1000, facts.marketCost / 1000) or 0
-                    local score = (delta > 0 and 100000 or 0) + delta * 1000 + item.itemLevel * 10
-                        + (facts.craftable and 500 or 0) + SpecPreference(item.equipLoc) - costPenalty
-                    if not bestScore or score > bestScore then
-                        best, bestItem, bestFacts, bestDelta, bestScore = recipe, item, facts, delta, score
+        local itemID = tonumber(recipe.resultItemID)
+        if itemID and not seen[itemID] then
+            seen[itemID] = true
+            local equipLoc
+            if C_Item and C_Item.GetItemInfoInstant then
+                local ok, _, _, _, value = pcall(C_Item.GetItemInfoInstant, itemID)
+                if ok then equipLoc = value end
+            end
+            if equipLoc and EQUIPMENT_SLOTS[equipLoc] then
+                local item = ItemInfo(itemID)
+                if item and IsUsableEquippable(itemID, item) and not ItemIsEquipped(itemID, item.equipLoc) then
+                    local candidateScore = BaseGearScore(item, profile)
+                    local equipped = candidateScore and EquippedComparison(item, profile)
+                    if candidateScore and IsQualityAwareUpgrade(item, candidateScore, equipped) then
+                        upgrades[#upgrades + 1] = {
+                            recipe = recipe, item = item, itemID = itemID, equipped = equipped,
+                            gainRatio = equipped.empty and math.huge or candidateScore / equipped.score,
+                        }
                     end
                 end
             end
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
-    return best, bestItem, bestFacts, bestDelta
+    table.sort(upgrades, function(a, b)
+        if a.gainRatio ~= b.gainRatio then return a.gainRatio > b.gainRatio end
+        local aSlot, bSlot = SLOT_LABELS[a.item.equipLoc] or "", SLOT_LABELS[b.item.equipLoc] or ""
+        if aSlot ~= bSlot then return aSlot < bSlot end
+        return a.item.name < b.item.name
+    end)
+    return upgrades
 end
 
 local function AddRecipePlan(rows, profession, professions, mapID, reuseSelected)
@@ -1570,28 +1697,53 @@ local function AddRecipePlan(rows, profession, professions, mapID, reuseSelected
     return false
 end
 
-local function AddGearPlan(rows, profession, professions, mapID)
-    local recipe, item, facts, delta = BestGearRecipe(profession, professions, mapID)
-    if not recipe then return false end
-    local buildName = CharacterBuildName()
-    local slotName = SLOT_LABELS[item.equipLoc] or "gear"
-    local label, detail
-    if delta > 0 then
-        label = "Crafted upgrade: " .. item.name
-        detail = string.format("+%d item level%s for %s • %s.", delta, delta == 1 and "" or "s", slotName, facts.craftable and "craftable now" or "materials needed")
-    else
-        label = "Useful craft: " .. item.name
-        detail = string.format("Best learned %s craft for %s • item level %d.", slotName, buildName, item.itemLevel)
-    end
+local function AddCraftedGearUpgradeRows(rows, profession)
+    local upgrades = GearUpgradeRecipes(profession)
+    if #upgrades == 0 then return false end
+    local skillLineID = profession.skillLineID
+    local function ExpandedNow() return CraftedGearExpanded(skillLineID) end
     rows[#rows + 1] = {
-        key = "gear-recipe-" .. tostring(profession.skillLineID),
-        label = label,
-        detail = detail,
-        tooltip = string.format("%s recipe for %s. %s", profession.name, buildName, facts.tooltip),
-        state = delta > 0 and (facts.craftable and "ready" or "warning") or "info",
-        icon = item.icon or recipe.icon or profession.icon,
-        onClick = function() OpenProfession(profession.name) end,
+        key = "crafted-gear-upgrades-" .. tostring(skillLineID),
+        label = function()
+            return string.format("%s Crafted gear upgrades", ExpandedNow() and "−" or "+")
+        end,
+        detail = string.format("%d learned recipe%s can improve your equipped gear.",
+            #upgrades, #upgrades == 1 and "" or "s"),
+        tooltip = "Compares learned crafted gear with the item worn in the same slot using relevant base stats, armor or weapon damage, and item quality. Lower-quality candidates must clear a larger stat margin. Unique equip and use effects are not scored.",
+        clickHint = function()
+            return ExpandedNow() and "Click to collapse crafted upgrades." or "Click to expand crafted upgrades."
+        end,
+        onClick = function() ToggleCraftedGear(skillLineID) end,
+        disclosure = true,
+        expanded = ExpandedNow,
+        state = "ready",
+        icon = profession.icon,
     }
+    for index = 1, #upgrades do
+        local upgrade = upgrades[index]
+        local item, equipped = upgrade.item, upgrade.equipped
+        local slotName = SLOT_LABELS[item.equipLoc] or "Gear"
+        local detail
+        if equipped.empty then
+            detail = string.format("Fills an empty %s slot.", slotName)
+        else
+            detail = string.format("%s • Upgrade over %s (%s, ilvl %d).", slotName,
+                equipped.item.name, QualityName(equipped.item.quality), equipped.item.itemLevel)
+        end
+        local metadata = ns.GetProfessionProductMetadata and ns.GetProfessionProductMetadata(upgrade.itemID) or ""
+        local quality = QualityName(item.quality)
+        rows[#rows + 1] = {
+            key = string.format("crafted-gear-upgrade-%s-%s", tostring(skillLineID), tostring(upgrade.itemID)),
+            label = item.name,
+            rightText = metadata ~= "" and (quality .. " • " .. metadata) or quality,
+            detail = detail,
+            tooltipFunc = ItemTooltip(upgrade.itemID),
+            state = "ready",
+            icon = item.icon or upgrade.recipe.icon or profession.icon,
+            indentLevel = 1,
+            visible = ExpandedNow,
+        }
+    end
     return true
 end
 
@@ -1715,7 +1867,7 @@ local function BuildStableProfessionRows(profession, professions, mapID, zoneNam
     local beforeRoute, gearRows, afterRoute = {}, {}, {}
     if CRAFTING_PROFESSIONS[profession.skillLineID] then
         AddRankPlan(beforeRoute, profession, mapID)
-        if ns.Get("showProfessionGear") then AddGearPlan(gearRows, profession, professions, mapID) end
+        if ns.Get("showProfessionGear") then AddCraftedGearUpgradeRows(gearRows, profession) end
     elseif GATHERING_KINDS[profession.skillLineID] then
         AddRankPlan(beforeRoute, profession, mapID)
     end
@@ -1735,13 +1887,12 @@ local function BuildProfessionRows(profession, professions, mapID, zoneName, inv
     end
     local rows = {}
     AppendRows(rows, stable.beforeRoute)
-    local routeAdded = false
     if CRAFTING_PROFESSIONS[profession.skillLineID] and ns.Get("showProfessionSynergy") then
-        routeAdded = AddRecipePlan(rows, profession, professions, mapID, inventoryOnly) == true
+        AddRecipePlan(rows, profession, professions, mapID, inventoryOnly)
     end
-    -- The gear motivator is a fallback, not a second simultaneous craft plan.
-    -- When a levelling route exists, keep that one method visually authoritative.
-    if not routeAdded then AppendRows(rows, stable.gearRows) end
+    -- Gear upgrades are a separate equipment recommendation and never replace
+    -- or alter the single authoritative profession-levelling route above.
+    AppendRows(rows, stable.gearRows)
     AppendRows(rows, stable.afterRoute)
     return rows
 end
