@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.41 - 2026-11-28
+
+- Added a lightweight bag-slot signature for recipe items so selling, buying
+  or consuming a recipe refreshes owned and vendor recipe groups immediately.
+- Kept ordinary loot inexpensive: only bags reported as changed are checked
+  against an in-memory recipe-item set, with no QuestieDB source queries.
+- Records `LEARNED_SPELL_IN_TAB` recipes in the persistent learned snapshot
+  immediately, preventing a consumed recipe from returning to the vendor list.
+
 ## 0.9.40 - 2026-11-28
 
 - Added concise effect summaries beneath owned Cooking recipes by parsing the

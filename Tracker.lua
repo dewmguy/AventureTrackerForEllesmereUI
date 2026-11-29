@@ -7,6 +7,7 @@ local UNLOCK_KEY = "EAT_Tracker"
 local DAMAGE_METER_MEDIA = "Interface\\AddOns\\EllesmereUIDamageMeters\\Media\\"
 local foodInventorySignature
 local professionInventorySignature
+local recipeItemInventorySignature
 local CurrentBagRecommendationSignature
 
 local COLORS = {
@@ -2010,23 +2011,30 @@ pcall(events.RegisterEvent, events, "UNIT_AURA")
 CurrentBagRecommendationSignature = function()
     local food = ns.GetReadinessInventorySignature and ns.GetReadinessInventorySignature() or ""
     local profession = ns.GetProfessionRouteInventorySignature and ns.GetProfessionRouteInventorySignature() or ""
-    return food, profession
+    local recipes = ns.GetRecipeItemInventorySignature and ns.GetRecipeItemInventorySignature() or ""
+    return food, profession, recipes
 end
 
 local function QueueBagSignatureUpdate(initializeOnly)
     if not ns.QueueBudgetedWork then return end
     ns.QueueBudgetedWork("inventory-signatures", function()
         return CurrentBagRecommendationSignature()
-    end, function(food, profession)
-        if initializeOnly and foodInventorySignature == nil and professionInventorySignature == nil then
-            foodInventorySignature, professionInventorySignature = food, profession
+    end, function(food, profession, recipes)
+        if initializeOnly and foodInventorySignature == nil and professionInventorySignature == nil
+            and recipeItemInventorySignature == nil then
+            foodInventorySignature, professionInventorySignature, recipeItemInventorySignature = food, profession, recipes
             return
         end
-        local providers = {}
-        if foodInventorySignature ~= food then providers[#providers + 1] = "readiness" end
-        if professionInventorySignature ~= profession then providers[#providers + 1] = "professions" end
-        foodInventorySignature, professionInventorySignature = food, profession
-        if #providers > 0 then ns.RequestRefresh(providers, "BAG_UPDATE_DELAYED") end
+        local foodChanged = foodInventorySignature ~= food
+        local professionChanged = professionInventorySignature ~= profession
+        local recipesChanged = recipeItemInventorySignature ~= recipes
+        foodInventorySignature, professionInventorySignature, recipeItemInventorySignature = food, profession, recipes
+        if foodChanged then ns.RequestRefresh("readiness", "BAG_UPDATE_DELAYED") end
+        if recipesChanged then
+            ns.RequestRefresh("professions", "recipe inventory changed")
+        elseif professionChanged then
+            ns.RequestRefresh("professions", "BAG_UPDATE_DELAYED")
+        end
     end)
 end
 
@@ -2265,6 +2273,7 @@ end
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "BAG_UPDATE" then
         if ns.MarkReadinessInventoryBagDirty then ns.MarkReadinessInventoryBagDirty((...)) end
+        if ns.MarkRecipeInventoryBagDirty then ns.MarkRecipeInventoryBagDirty((...)) end
         return
     elseif event == "BAG_UPDATE_DELAYED" then
         QueueBagSignatureUpdate(false)

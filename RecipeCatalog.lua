@@ -24,6 +24,10 @@ local recipeItemsBySpell
 local sourceIndexState
 local RecipeSource
 local areaNameCache = {}
+local recipeItemLookup
+local recipeItemsByBag = {}
+local dirtyRecipeBags = {}
+local recipeBagsInitialized = false
 
 local function Materialize(value)
     if type(value) == "table" then return value end
@@ -39,6 +43,72 @@ local function ItemCount(itemID, includeBank)
     if type(api) ~= "function" then return 0 end
     local ok, count = pcall(api, itemID, includeBank == true)
     return ok and tonumber(count) or 0
+end
+
+local function RecipeItemLookup()
+    if recipeItemLookup then return recipeItemLookup end
+    recipeItemLookup = {}
+    local generated = ns.RecipeSourceIndexData and ns.RecipeSourceIndexData.recipeItems
+    for _, itemIDs in pairs(type(generated) == "table" and generated or {}) do
+        if type(itemIDs) == "number" then
+            recipeItemLookup[itemIDs] = true
+        elseif type(itemIDs) == "table" then
+            for index = 1, #itemIDs do
+                local itemID = tonumber(itemIDs[index])
+                if itemID then recipeItemLookup[itemID] = true end
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return recipeItemLookup
+end
+
+local function EquippedBagLimit()
+    return tonumber(NUM_BAG_SLOTS) or tonumber(NUM_TOTAL_EQUIPPED_BAG_SLOTS) or 4
+end
+
+function ns.MarkRecipeInventoryBagDirty(bag)
+    bag = tonumber(bag)
+    if bag and bag >= 0 and bag <= EquippedBagLimit() then dirtyRecipeBags[bag] = true end
+end
+
+local function ScanRecipeBag(bag, lookup, getSlots, getItemID)
+    local found = {}
+    local ok, slots = pcall(getSlots, bag)
+    slots = ok and tonumber(slots) or 0
+    for slot = 1, slots do
+        local itemOK, itemID = pcall(getItemID, bag, slot)
+        itemID = itemOK and tonumber(itemID) or nil
+        if itemID and lookup[itemID] then found[itemID] = true end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    recipeItemsByBag[bag] = found
+    dirtyRecipeBags[bag] = nil
+end
+
+function ns.GetRecipeItemInventorySignature()
+    local getSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
+    local getItemID = C_Container and C_Container.GetContainerItemID or GetContainerItemID
+    if type(getSlots) ~= "function" or type(getItemID) ~= "function" then return "" end
+    local lookup = RecipeItemLookup()
+    if not recipeBagsInitialized then
+        for bag = 0, EquippedBagLimit() do
+            ScanRecipeBag(bag, lookup, getSlots, getItemID)
+        end
+        recipeBagsInitialized = true
+    else
+        for bag = 0, EquippedBagLimit() do
+            if dirtyRecipeBags[bag] then ScanRecipeBag(bag, lookup, getSlots, getItemID) end
+        end
+    end
+    local seen, values = {}, {}
+    for _, itemIDs in pairs(recipeItemsByBag) do
+        for itemID in pairs(itemIDs) do seen[itemID] = true end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    for itemID in pairs(seen) do values[#values + 1] = tostring(itemID) end
+    ns.BudgetedSort(values, function(a, b) return a < b end)
+    return table.concat(values, ";")
 end
 
 local function RecipeItemTooltip(itemID)

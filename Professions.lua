@@ -301,6 +301,14 @@ function ns.MarkProfessionRecipeCachesDirty(spellID)
             end
         end
         if matches and type(cache) == "table" and cache.cacheVersion == RECIPE_CACHE_VERSION then
+            -- LEARNED_SPELL_IN_TAB is authoritative. Record the new recipe in
+            -- the persistent snapshot immediately so catalogue rows do not
+            -- reclassify its consumed item as an available vendor recipe.
+            if type(cache.recipes) ~= "table" then cache.recipes = {} end
+            local recipeKey = tostring(spellID)
+            if not cache.recipes[recipeKey] then
+                cache.recipes[recipeKey] = { recipeID = spellID, learnedEvent = true }
+            end
             cache.dirty = true
             changed = true
         end
