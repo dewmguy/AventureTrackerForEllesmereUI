@@ -746,12 +746,15 @@ local function ObservedGatheringSummary(mapID, kind)
         return tostring(a.name or a.itemID) < tostring(b.name or b.itemID)
     end)
     if #items == 0 then return nil end
+    local function DisplayName(item)
+        local name = ItemName(item.itemID)
+        if name:match("^Item %d+$") and item.name then name = item.name end
+        return name
+    end
     local parts = {}
     for index = 1, math.min(3, #items) do
         local item = items[index]
-        local name = ItemName(item.itemID)
-        if name:match("^Item %d+$") and item.name then name = item.name end
-        parts[#parts + 1] = string.format("%s ×%d", name, tonumber(item.count) or 0)
+        parts[#parts + 1] = string.format("%s ×%d", DisplayName(item), tonumber(item.count) or 0)
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     if #items > 3 then parts[#parts + 1] = string.format("+%d more", #items - 3) end
@@ -763,9 +766,20 @@ local function ObservedGatheringSummary(mapID, kind)
     local detail = bucketKind == "fishing"
         and string.format("%d local %s recorded.", windows, sampleLabel)
         or string.format("%s • %d local %s recorded.", itemSummary, windows, sampleLabel)
-    local tooltip = string.format("Account-wide observations recorded by Adventure Tracker in this zone. Sample: %d %s. This history stays local and is never uploaded.",
-        windows, sampleLabel)
-    if bucketKind == "fishing" then tooltip = tooltip .. "\nRecorded catches: " .. itemSummary .. "." end
+    local tooltip
+    if bucketKind == "fishing" then
+        local catchLines = {}
+        for index = 1, #items do
+            local item = items[index]
+            catchLines[#catchLines + 1] = string.format("%dx %s",
+                tonumber(item.count) or 0, DisplayName(item))
+            if ns.YieldForBudget then ns.YieldForBudget() end
+        end
+        tooltip = table.concat(catchLines, "\n")
+    else
+        tooltip = string.format("Account-wide observations recorded by Adventure Tracker in this zone. Sample: %d %s. This history stays local and is never uploaded.",
+            windows, sampleLabel)
+    end
     return {
         label = bucketKind == "fishing" and "Observed catches" or "Observed skinning materials",
         detail = detail,

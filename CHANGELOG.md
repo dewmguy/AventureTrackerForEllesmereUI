@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.39 - 2026-11-28
+
+- Simplified the Fishing `Observed catches` tooltip to show every recorded
+  catch on its own line as `<count>x <item>`, without provenance or sample-size
+  narration.
+
 ## 0.9.38 - 2026-11-28
 
 - Changed owned-recipe summaries to say how many recipes are in the player's
