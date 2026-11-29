@@ -511,8 +511,8 @@ local function BuildQuests(pageName, parent, yOffset)
 
     _, h = W:SectionHeader(parent, "QUEST PROGRESS", y); y = y - h
     _, h = W:DualRow(parent, y,
-        Toggle("showZoneQuests", "Visited-Zone Quest Progress",
-            "Keeps current-zone quests visible, then nests eligible incomplete quests from previously visited zones under continent and zone summaries.", true),
+        Toggle("showZoneQuests", "Quest Progress",
+            "Keeps current-zone quests visible, groups eligible PvP quests once regardless of zone, then nests eligible incomplete quests from previously visited zones under continent and zone summaries.", true),
         Label((_G.LibQuestieDB and "QuestieDB detected." or "QuestieDB is not installed or enabled."),
             "QuestieDB is an optional runtime provider; Adventure Tracker does not copy its database or expose map data."))
     y = y - h
@@ -538,7 +538,7 @@ local function BuildQuests(pageName, parent, yOffset)
             level_asc = "Quest Level: Lowest First", name = "Name: A-Z",
             xp = "XP Reward: Highest First", money = "Coin Reward: Highest First",
         }, { "recommended", "level_desc", "level_asc", "name", "xp", "money" },
-            "Controls the order of quests inside every expanded zone."),
+            "Controls the order of quests inside every expanded quest group."),
         Dropdown("questZoneSortMode", "Visited Zone Order", {
             recent = "Most Recently Visited", name = "Name: A-Z", quests = "Most Quests First",
         }, { "recent", "name", "quests" },
@@ -902,7 +902,7 @@ local function Register()
             },
             {
                 key = "quests", title = "Quests",
-                description = "Current-zone quests plus continent and zone summaries for places this character has visited.",
+                description = "Current-zone quests, one worldwide PvP group, and visited-zone summaries by continent.",
                 pages = { "Progress" }, buildPage = BuildQuests,
                 onReset = function() ns.ResetKeys(QUEST_KEYS) end,
             },

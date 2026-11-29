@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.33 - 2026-11-28
+
+- Moved eligible battleground and PvP quests out of zone and continent groups
+  into one expandable `PvP quests available` summary in Quest Progress.
+- Made the PvP group independent of visited-zone history while retaining the
+  normal level, faction, prerequisite, completion, holiday and hidden-quest
+  filters, and deduplicated quests associated with battleground area records.
+
 ## 0.9.32 - 2026-11-28
 
 - Fixed quest-report note prompts on Forever clients whose static popup exposes

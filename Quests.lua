@@ -4,10 +4,21 @@
 local _, ns = ...
 
 local QUEST_ICON = "Interface\\Icons\\INV_Misc_Note_01"
+local PVP_GROUP_KEY = "pvp"
+local PVP_SORT_FALLBACK = -25
+local PVP_AREA_IDS = {
+    2597, -- Alterac Valley
+    3277, -- Warsong Gulch
+    3358, -- Arathi Basin
+    3820, -- Eye of the Storm
+    4384, -- Strand of the Ancients
+    4710, -- Isle of Conquest
+}
 local candidateCache = {}
 local candidateIndexOwner
 local starterCandidateCache = {}
 local starterIndexOwner
+local pvpCandidateCache = {}
 local zoneResultCache = {}
 local questStateRevision = 0
 local reverseMap, reverseOverride, questXP
@@ -200,6 +211,27 @@ end
 local function BitSet(mask, flag)
     mask, flag = tonumber(mask) or 0, tonumber(flag) or 0
     return flag > 0 and mask % (flag * 2) >= flag
+end
+
+local function PvPSortID()
+    local enums = _G.LibQuestieDB and _G.LibQuestieDB.Enum or {}
+    return tonumber(enums.sortKeys and enums.sortKeys.BATTLEGROUNDS) or PVP_SORT_FALLBACK
+end
+
+local function PvPIcon()
+    local faction = type(UnitFactionGroup) == "function" and UnitFactionGroup("player")
+    if faction == "Horde" then return "Interface\\Icons\\PVPCurrency-Honor-Horde" end
+    return "Interface\\Icons\\PVPCurrency-Honor-Alliance"
+end
+
+local function IsPvPQuest(questDB, questID)
+    local areaOrSort = tonumber(ns.QuestData.Value(questDB, "zoneOrSort", questID))
+    if not areaOrSort then return false end
+    if areaOrSort == PvPSortID() then return true end
+    for index = 1, #PVP_AREA_IDS do
+        if areaOrSort == PVP_AREA_IDS[index] then return true end
+    end
+    return false
 end
 
 local function CopyTable(source)
@@ -701,10 +733,12 @@ local function StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, areaID)
 
     starterIndexOwner = coroutine.running()
     local buildingCache = {}
+    local buildingPvPCache = {}
     local npcAreaCache, objectAreaCache = {}, {}
     local ids = type(questDB.GetAllIds) == "function" and questDB.GetAllIds() or {}
     for index = 1, #ids do
         local questID = ids[index]
+        if IsPvPQuest(questDB, questID) then buildingPvPCache[#buildingPvPCache + 1] = questID end
         local seenAreas = {}
         local startedBy = ns.QuestData.Value(questDB, "startedBy", questID)
         if type(startedBy) == "table" then
@@ -748,6 +782,7 @@ local function StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, areaID)
     end
     buildingCache.__complete = true
     starterCandidateCache = buildingCache
+    pvpCandidateCache = buildingPvPCache
     starterIndexOwner = nil
     return starterCandidateCache[key] or {}
 end
@@ -843,6 +878,33 @@ local function QuestScore(questDB, questID, source)
     return score, questLevel
 end
 
+local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier)
+    local specialFlags = tonumber(data.Value(questDB, "specialFlags", questID)) or 0
+    local questFlags = tonumber(data.Value(questDB, "questFlags", questID)) or 0
+    local recurring = BitSet(specialFlags, 1) or BitSet(questFlags, 4096) or BitSet(questFlags, 32768)
+    if recurring or data.IsComplete(questID) or data.IsInLog(questID)
+        or (ns.IsQuestHidden and ns.IsQuestHidden(questID))
+        or not data.RequirementsMet(questDB, questID) then
+        return nil
+    end
+
+    local source, icon, starterKind = data.Starter(questDB, npcDB, itemDB, questID, objectDB)
+    if not source then return nil end
+    local score, questLevel = QuestScore(questDB, questID, source)
+    return {
+        id = questID,
+        name = data.Value(questDB, "name", questID) or ("Quest " .. tostring(questID)),
+        source = source,
+        starterKind = starterKind,
+        icon = icon,
+        questLevel = questLevel,
+        requiredLevel = tonumber(data.Value(questDB, "requiredLevel", questID)) or 0,
+        score = score,
+        xp = AdjustedQuestXP(questID, xpMultiplier),
+        money = QuestMoney(questID),
+    }
+end
+
 local function QuestRow(candidate, zone)
     local label = candidate.questLevel > 0
         and string.format("%s (Level %d)", candidate.name, candidate.questLevel)
@@ -881,30 +943,33 @@ local function CandidatesForZone(data, questDB, npcDB, itemDB, objectDB, zone, x
     local ids = StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, zone.areaID)
     for index = 1, #ids do
         local questID = ids[index]
-        local specialFlags = tonumber(data.Value(questDB, "specialFlags", questID)) or 0
-        local questFlags = tonumber(data.Value(questDB, "questFlags", questID)) or 0
-        local recurring = BitSet(specialFlags, 1) or BitSet(questFlags, 4096) or BitSet(questFlags, 32768)
-        if not recurring and not data.IsComplete(questID) and not data.IsInLog(questID)
-            and not (ns.IsQuestHidden and ns.IsQuestHidden(questID))
-            and data.RequirementsMet(questDB, questID) then
-            local source, icon, starterKind = data.Starter(questDB, npcDB, itemDB, questID, objectDB)
-            if source then
-                local score, questLevel = QuestScore(questDB, questID, source)
-                local xp, money = AdjustedQuestXP(questID, xpMultiplier), QuestMoney(questID)
-                candidates[#candidates + 1] = {
-                    id = questID,
-                    name = data.Value(questDB, "name", questID) or ("Quest " .. tostring(questID)),
-                    source = source,
-                    starterKind = starterKind,
-                    icon = icon,
-                    questLevel = questLevel,
-                    requiredLevel = tonumber(data.Value(questDB, "requiredLevel", questID)) or 0,
-                    score = score,
-                    xp = xp,
-                    money = money,
-                }
-            end
+        if not IsPvPQuest(questDB, questID) then
+            local candidate = QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier)
+            if candidate then candidates[#candidates + 1] = candidate end
         end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    ns.BudgetedSort(candidates, function(a, b)
+        if a.score ~= b.score then return a.score > b.score end
+        if a.questLevel ~= b.questLevel then return a.questLevel < b.questLevel end
+        return a.name < b.name
+    end)
+    return candidates
+end
+
+local function PvPCandidateIDs(questDB, npcDB, itemDB, objectDB)
+    -- The starter index already walks every quest exactly once. Let that same
+    -- pass publish the PvP IDs instead of adding a second catalogue scan.
+    StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, nil)
+    return pvpCandidateCache
+end
+
+local function CandidatesForPvP(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
+    local candidates = {}
+    local ids = PvPCandidateIDs(questDB, npcDB, itemDB, objectDB)
+    for index = 1, #ids do
+        local candidate = QuestCandidate(data, questDB, npcDB, itemDB, objectDB, ids[index], xpMultiplier)
+        if candidate then candidates[#candidates + 1] = candidate end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     ns.BudgetedSort(candidates, function(a, b)
@@ -926,6 +991,19 @@ local function CachedCandidatesForZone(data, questDB, npcDB, itemDB, objectDB, z
         return cached.candidates
     end
     local candidates = CandidatesForZone(data, questDB, npcDB, itemDB, objectDB, zone, xpMultiplier)
+    zoneResultCache[cacheKey] = { candidates = candidates }
+    return candidates
+end
+
+local function CachedCandidatesForPvP(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
+    local level = UnitLevel and UnitLevel("player") or 0
+    local cacheKey = table.concat({ PVP_GROUP_KEY, ns.CharacterKey(), level,
+        questStateRevision, ns.GetHiddenQuestRevision and ns.GetHiddenQuestRevision() or 0,
+        ns.GetQuestEventRevision and ns.GetQuestEventRevision() or 0,
+        tostring(xpMultiplier or 1) }, ":")
+    local cached = zoneResultCache[cacheKey]
+    if cached then return cached.candidates end
+    local candidates = CandidatesForPvP(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
     zoneResultCache[cacheKey] = { candidates = candidates }
     return candidates
 end
@@ -969,7 +1047,7 @@ local function SortPresentedQuests(candidates)
     end)
 end
 
-local function ApplyQuestPresentation(candidates)
+local function ApplyQuestPresentation(candidates, applyZoneLimit)
     local displayed = {}
     for index = 1, #candidates do
         local candidate = candidates[index]
@@ -977,7 +1055,8 @@ local function ApplyQuestPresentation(candidates)
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     SortPresentedQuests(displayed)
-    local limit = math.max(0, math.floor(tonumber(ns.Get("questMaxPerZone")) or 0))
+    local limit = applyZoneLimit == false and 0
+        or math.max(0, math.floor(tonumber(ns.Get("questMaxPerZone")) or 0))
     while limit > 0 and #displayed > limit do
         displayed[#displayed] = nil
         if ns.YieldForBudget then ns.YieldForBudget() end
@@ -1024,7 +1103,7 @@ local function AppendZoneRows(rows, zone, options)
                 or string.format("Expand the available quests in %s.", zone.name)
         end,
         state = "info",
-        icon = zone.candidates[1].icon or QUEST_ICON,
+        icon = zone.summaryIcon or zone.candidates[1].icon or QUEST_ICON,
         indentLevel = indentLevel,
         visible = parentVisible,
         clickHint = function()
@@ -1069,6 +1148,8 @@ local function Build()
     local currentAreaID = CurrentAreaID(currentMapID)
     local zones = VisitedZones()
     local xpMultiplier = QuestXPMultiplier()
+    local pvpCached = CachedCandidatesForPvP(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
+    local pvpCandidates, pvpXP, pvpMoney, pvpMoneyKnown = ApplyQuestPresentation(pvpCached, false)
     local populated = {}
     for index = 1, #zones do
         local zone = zones[index]
@@ -1083,7 +1164,7 @@ local function Build()
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
-    if #populated == 0 and #rows == 0 then return {} end
+    if #populated == 0 and #pvpCandidates == 0 and #rows == 0 then return {} end
     local currentZone, continentsByID, continents = nil, {}, {}
     local currentContinentID = select(1, ContinentForMap(currentMapID))
     local historyScope = ns.Get("questHistoryScope")
@@ -1114,6 +1195,17 @@ local function Build()
     end
 
     if currentZone then AppendZoneRows(rows, currentZone) end
+    if #pvpCandidates > 0 then
+        AppendZoneRows(rows, {
+            areaID = PVP_GROUP_KEY,
+            name = "PvP",
+            candidates = pvpCandidates,
+            totalXP = pvpXP,
+            totalMoney = pvpMoney,
+            moneyKnown = pvpMoneyKnown,
+            summaryIcon = PvPIcon(),
+        })
+    end
 
     local continentSortMode = ns.Get("questContinentSortMode")
     ns.BudgetedSort(continents, function(a, b)
@@ -1215,7 +1307,8 @@ events:SetScript("OnEvent", function(_, event, ...)
         merchantOpen, merchantInitialized = false, false
         buybackSnapshot = {}
     elseif event == "ADDON_LOADED" and (...) == "QuestieDB" then
-        candidateCache, starterCandidateCache, reverseMap, reverseOverride, questXP = {}, {}, nil, nil, nil
+        candidateCache, starterCandidateCache, pvpCandidateCache = {}, {}, {}
+        reverseMap, reverseOverride, questXP = nil, nil, nil
         candidateIndexOwner, starterIndexOwner = nil, nil
         zoneResultCache = {}
         questStateRevision = questStateRevision + 1

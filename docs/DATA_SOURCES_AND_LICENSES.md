@@ -109,6 +109,10 @@ root `THIRD_PARTY_NOTICES.md`.
   hidden outside their event; ambiguous generic Seasonal records remain hidden
   unless their own name identifies a currently active event. No calendar dates
   or copied QuestieDB quest records are stored by Adventure Tracker.
+- Beginning in 0.9.33, QuestieDB's public Battlegrounds sort and battleground
+  area classifications place eligible PvP quests in one zone-independent
+  tracker group. The IDs are classified during the existing starter-location
+  index pass, and no QuestieDB quest records are copied or persisted.
 
 ### What's Training?
 
