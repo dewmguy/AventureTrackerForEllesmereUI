@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.54 - 2026-11-28
+
+- Made the recommended craft and target the profession-route title instead of
+  promoting the first missing reagent, such as `Craft 5x Healing Potions to
+  reach 115`.
+- Made craft recommendations expandable, with one indented row for every
+  required material and concise bag-versus-needed counts.
+- Moved recorded vendor or world sources and TSM/Auctionator pricing into each
+  material's tooltip to keep the main recommendation compact.
+
 ## 0.9.53 - 2026-11-28
 
 - Extended source-based profession summaries to recipes available as quest

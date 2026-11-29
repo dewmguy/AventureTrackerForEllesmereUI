@@ -424,62 +424,80 @@ function ns.DiscardProfessionRouteBuild()
     stagedRouteInventorySignature = nil
 end
 
-local function MissingMaterials(candidate)
-    local missing = {}
+local function RouteExpansionKey(profession)
+    return string.format("%s:%s:route-materials",
+        tostring(ns.CharacterKey()), tostring(profession.skillLineID))
+end
+
+local function RouteMaterialsExpanded(profession)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    return type(source) == "table" and source[RouteExpansionKey(profession)] == true
+end
+
+local function ToggleRouteMaterials(profession)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    local copy = {}
+    if type(source) == "table" then
+        for key, value in pairs(source) do copy[key] = value end
+    end
+    local key = RouteExpansionKey(profession)
+    copy[key] = not (copy[key] == true)
+    ns.Set("professionRecipeCatalogExpandedByCharacter", copy, true)
+    if ns.RequestPresentationRefresh then
+        ns.RequestPresentationRefresh("profession route materials")
+    elseif ns.RequestRefresh then
+        ns.RequestRefresh(false, "profession route materials")
+    end
+end
+
+local function RouteMaterials(candidate)
+    local materials = {}
     for _, reagent in ipairs(candidate.entry.reagents or {}) do
         local required = (tonumber(reagent.quantity) or 0) * candidate.expectedCrafts
         local have = ItemCount(reagent.itemID)
-        if required > have then
-            missing[#missing + 1] = {
-                itemID = reagent.itemID,
-                name = ItemName(reagent.itemID),
-                need = required - have,
-                have = have,
-                perCraft = tonumber(reagent.quantity) or 0,
-            }
+        materials[#materials + 1] = {
+            itemID = reagent.itemID,
+            name = ItemName(reagent.itemID),
+            required = required,
+            need = math.max(0, required - have),
+            have = have,
+        }
+    end
+    return materials
+end
+
+local function MaterialTooltip(material, mapID)
+    local lines = {
+        string.format("%d needed for this plan • %d in your bags.",
+            material.required, material.have),
+    }
+    local source = ns.GetItemAcquisitionFact and ns.GetItemAcquisitionFact(material.itemID, mapID)
+    if source and source.detail and source.detail ~= "" then
+        lines[#lines + 1] = source.detail .. "."
+    end
+    local unitPrice, provider, basis = ns.GetMarketPrice and ns.GetMarketPrice(material.itemID)
+    if unitPrice then
+        local market = string.format("Auction house: %s each", FormatMoney(unitPrice))
+        if material.need > 0 then
+            market = market .. string.format(" • %s for %d missing",
+                FormatMoney(unitPrice * material.need), material.need)
         end
+        lines[#lines + 1] = string.format("%s (%s%s).", market,
+            provider or "market data", basis and (" " .. basis) or "")
     end
-    ns.BudgetedSort(missing, function(a, b)
-        if a.need ~= b.need then return a.need > b.need end
-        return a.itemID < b.itemID
-    end)
-    return missing
+    return table.concat(lines, "\n")
 end
 
-local function SourceVerb(kind)
-    if kind == "vendor" then return "Buy" end
-    if kind == "drop" then return "Farm" end
-    if kind == "object" then return "Gather" end
-    if kind == "quest" then return "Earn" end
-    return "Gather"
-end
-
-local function HasProfession(professions, skillLineID)
-    for _, profession in ipairs(professions or {}) do
-        if tonumber(profession.skillLineID) == tonumber(skillLineID) then return true end
+local function PluralCraftName(name, count)
+    if count == 1 then return name end
+    local lower = name:lower()
+    if lower:sub(-4) == "fish" or lower:sub(-1) == "s" then return name end
+    if lower:match("[^aeiou]y$") then return name:sub(1, -2) .. "ies" end
+    local ending = lower:sub(-2)
+    if ending == "ch" or ending == "sh" or lower:sub(-1) == "x" or lower:sub(-1) == "z" then
+        return name .. "es"
     end
-    return false
-end
-
-local function AcquisitionText(material, mapID, zoneName, professions)
-    if HasProfession(professions, 186) and ns.GetMiningMaterialPlan then
-        local plan = ns.GetMiningMaterialPlan(material.itemID, mapID, material.need)
-        if plan then return plan.label, plan end
-    end
-    local fact = ns.GetItemAcquisitionFact and ns.GetItemAcquisitionFact(material.itemID, mapID)
-    if not fact or fact.kind == "bag" then
-        return "Gather " .. material.need .. "x " .. material.name, nil
-    end
-    local where
-    if fact.localSource then
-        where = " here"
-    elseif fact.zoneName then
-        where = " in " .. fact.zoneName
-    else
-        where = ""
-    end
-    local names = fact.names and fact.names ~= "" and (" from " .. fact.names) or ""
-    return string.format("%s %dx %s%s%s", SourceVerb(fact.kind), material.need, material.name, names, where), fact
+    return name .. "s"
 end
 
 local function RecipeLearnText(candidate, profession, recipeName, mapID)
@@ -504,14 +522,7 @@ local function RecipeLearnText(candidate, profession, recipeName, mapID)
     return "Learn the recipe before continuing"
 end
 
-local function OpenProfession(profession)
-    if InCombatLockdown and InCombatLockdown() then return end
-    if C_TradeSkillUI and C_TradeSkillUI.OpenTradeSkill then
-        pcall(C_TradeSkillUI.OpenTradeSkill, profession.skillLineID)
-    end
-end
-
-function ns.AddProfessionRouteRow(rows, profession, professions, mapID, zoneName, reuseSelected)
+function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneName, reuseSelected)
     local routeKey = tostring(profession.skillLineID)
     local routeSelections = stagedRouteByProfession or selectedRouteByProfession
     local candidate = reuseSelected and routeSelections[routeKey] or nil
@@ -524,58 +535,63 @@ function ns.AddProfessionRouteRow(rows, profession, professions, mapID, zoneName
     if not candidate then return false end
 
     local recipeName = SpellName(candidate.entry.spellID, candidate.entry.productID)
-    local difficulty, chance = DifficultyAt(candidate.entry, profession.rank)
+    local _, chance = DifficultyAt(candidate.entry, profession.rank)
     local chanceText = string.format("%d%% estimated skill-up chance", math.floor(chance * 100 + 0.5))
-    local route = string.format("%s to %d", recipeName, candidate.target)
+    local crafts = candidate.expectedCrafts
+    local craftName = PluralCraftName(recipeName, crafts)
+    local label = string.format("Craft %dx %s to reach %d", crafts, craftName, candidate.target)
+    local materials = RouteMaterials(candidate)
+    local missingCount = 0
+    for index = 1, #materials do
+        if materials[index].need > 0 then missingCount = missingCount + 1 end
+    end
     local tooltip = string.format(
-        "Permanent profession route: %s. %s (%s) at %d %s. Expected crafts to %d: about %d.",
-        route, chanceText, difficulty, profession.rank, profession.name,
-        candidate.target, candidate.expectedCrafts)
-    if candidate.utilityException then
-        tooltip = tooltip .. " This is a utility exception: its output is reused by multiple later recipes and your bags support a useful batch."
-    elseif candidate.orange then
-        tooltip = tooltip .. " Orange/guaranteed crafts are preferred before probabilistic alternatives."
-    end
-    if candidate.materials.provider then
-        tooltip = tooltip .. " Cost comparison used " .. candidate.materials.provider
-            .. (candidate.materials.basis and (" " .. candidate.materials.basis) or "") .. "."
-    end
-
-    local label, detail, icon = "Craft " .. route, nil, ItemIcon(candidate.entry.productID)
-    local state = "ready"
+        "At %d %s, each %s has a %s. About %d craft%s should reach %d.",
+        profession.rank, profession.name, recipeName, chanceText:lower(), crafts,
+        crafts == 1 and "" or "s", candidate.target)
+    local detail = string.format("%s • %d ingredient%s",
+        chanceText, #materials, #materials == 1 and "" or "s")
+    local state = missingCount > 0 and "warning" or "ready"
     if not candidate.learned then
-        label = "Learn " .. recipeName
         detail = RecipeLearnText(candidate, profession, recipeName, mapID)
-            .. string.format("; then craft to %d.", candidate.target)
+        tooltip = detail .. "\n" .. tooltip
         state = "warning"
-    else
-        local missing = MissingMaterials(candidate)
-        if #missing > 0 then
-            local action, source = AcquisitionText(missing[1], mapID, zoneName, professions)
-            label = action
-            detail = string.format("Then craft about %d %s to reach %d • %s.",
-                candidate.expectedCrafts, recipeName, candidate.target, chanceText)
-            icon = ItemIcon(missing[1].itemID)
-            state = source and source.localSource and "ready" or "info"
-            if #missing > 1 then
-                detail = detail .. string.format(" %d other material%s also missing.",
-                    #missing - 1, #missing == 2 and " is" or "s are")
-            end
-        else
-            detail = string.format("About %d craft%s • %s • materials are in your bags.",
-                candidate.expectedCrafts, candidate.expectedCrafts == 1 and "" or "s", chanceText)
-        end
     end
 
+    local function ExpandedNow() return RouteMaterialsExpanded(profession) end
     rows[#rows + 1] = {
         key = "profession-route-" .. tostring(profession.skillLineID),
-        label = label,
+        label = function()
+            return string.format("%s %s", ExpandedNow() and "−" or "+", label)
+        end,
         detail = detail,
         tooltip = tooltip,
         spellID = candidate.entry.spellID,
         state = state,
-        icon = icon or profession.icon,
-        onClick = function() OpenProfession(profession) end,
+        icon = ItemIcon(candidate.entry.productID) or profession.icon,
+        onClick = function() ToggleRouteMaterials(profession) end,
+        clickHint = function()
+            return ExpandedNow() and "Click to collapse crafting materials."
+                or "Click to expand crafting materials."
+        end,
+        disclosure = true,
+        expanded = ExpandedNow,
     }
+    for index = 1, #materials do
+        local material = materials[index]
+        rows[#rows + 1] = {
+            key = string.format("profession-route-material-%s-%s",
+                tostring(profession.skillLineID), tostring(material.itemID)),
+            label = string.format("%dx %s", material.required, material.name),
+            detail = material.need > 0
+                and string.format("%d in bags • %d more needed", material.have, material.need)
+                or string.format("%d in bags • ready", material.have),
+            tooltip = function() return MaterialTooltip(material, mapID) end,
+            state = material.need > 0 and "warning" or "ready",
+            icon = ItemIcon(material.itemID),
+            indentLevel = 1,
+            visible = ExpandedNow,
+        }
+    end
     return true
 end
