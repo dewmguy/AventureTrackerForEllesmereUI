@@ -395,7 +395,12 @@ RecipeSource = function(entry, areaID)
     local best
     for index = 1, #(itemIDs or {}) do
         local source = BestSourceForItem(itemIDs[index], areaID)
-        if source and (not best or source.score > best.score) then best = source end
+        if source and (not best
+            or (source.kind == "owned" and best.kind ~= "owned")
+            or (source.kind == best.kind and source.score > best.score)
+            or (best.kind ~= "owned" and source.score > best.score)) then
+            best = source
+        end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     return best
@@ -524,7 +529,9 @@ local function CandidateRow(candidate, indent)
             candidate.delta and candidate.delta > 0
                 and string.format(" This would be a %d-item-level upgrade for %s.", candidate.delta, candidate.slot or "gear")
                 or ""),
-        state = candidate.delta and candidate.delta > 0 and "warning" or (source.localSource and "ready" or "info"),
+        state = source.kind == "owned"
+            and (candidate.learnableNow and "ready" or "info")
+            or (candidate.delta and candidate.delta > 0 and "warning" or "info"),
         icon = ItemIcon(entry.productID),
         indentLevel = indent,
     }
@@ -542,11 +549,11 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
         local approximateSkill = math.max(1, (entry.yellowAt or 0) - 25)
         local requiredLevel = ItemRequiredLevel(entry.productID)
         if not learned[entry.spellID] and not (excludedSpells and excludedSpells[entry.spellID])
-            and not hidden[entry.productID]
-            and approximateSkill <= rank + 15
-            and (not requiredLevel or requiredLevel <= playerLevel + 5) then
+            and not hidden[entry.productID] then
             local source = RecipeSource(entry, areaID)
-            if source then
+            local owned = source and source.kind == "owned"
+            if source and (owned or (approximateSkill <= rank + 15
+                and (not requiredLevel or requiredLevel <= playerLevel + 5))) then
                 local item, delta, slot, _, alreadyEquipped
                 local equippable = C_Item and C_Item.IsEquippableItem
                 local evaluate = true
@@ -557,11 +564,13 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
                 if evaluate and ns.GetCraftedItemUpgrade then
                     item, delta, slot, _, alreadyEquipped = ns.GetCraftedItemUpgrade(entry.productID)
                 end
-                if not alreadyEquipped and (not item or (item.requiredLevel or 0) <= playerLevel) then
+                if owned or (not alreadyEquipped and (not item or (item.requiredLevel or 0) <= playerLevel)) then
                     local score = source.score - math.max(0, approximateSkill - rank) * 2
                         + (delta and delta > 0 and (300 + delta * 10) or 0)
                     candidates[#candidates + 1] = {
                         entry = entry, source = source, profession = profession,
+                        skill = approximateSkill,
+                        learnableNow = approximateSkill <= rank,
                         score = score, delta = delta, slot = slot,
                     }
                 end
@@ -696,9 +705,9 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
     end
 
     AddCandidateGroup(rows, profession, "ready-to-learn", grouped.owned,
-        "recipe ready to learn", "recipes ready to learn",
-        "The recipe items are already in your bags.",
-        "Expand this list to see the recipe items already in your bags.", "ready")
+        "recipe in bags", "recipes in bags",
+        "Skill requirements are shown for each recipe.",
+        "Expand this list to review every recipe item in your bags, including recipes for later skill levels.", "info")
 
     AddCandidateGroup(rows, profession, "vendor-purchased", grouped.vendor,
         "vendor-purchased recipe", "vendor-purchased recipes",

@@ -1414,10 +1414,10 @@ local function AppendRows(target, source)
 end
 
 local function BuildStableProfessionRows(profession, professions, mapID, zoneName)
-    local beforeRoute, afterRoute = {}, {}
+    local beforeRoute, gearRows, afterRoute = {}, {}, {}
     if CRAFTING_PROFESSIONS[profession.skillLineID] then
         AddRankPlan(beforeRoute, profession, mapID)
-        if ns.Get("showProfessionGear") then AddGearPlan(afterRoute, profession, professions, mapID) end
+        if ns.Get("showProfessionGear") then AddGearPlan(gearRows, profession, professions, mapID) end
     elseif GATHERING_KINDS[profession.skillLineID] then
         AddRankPlan(beforeRoute, profession, mapID)
     end
@@ -1425,7 +1425,7 @@ local function BuildStableProfessionRows(profession, professions, mapID, zoneNam
     if TRAINER_PROFESSIONS[profession.skillLineID] then AddTrainerRecipeRows(afterRoute, profession) end
     if ns.AddRecipeCatalogRows then ns.AddRecipeCatalogRows(afterRoute, profession, professions, mapID) end
     AddLocalOpportunity(afterRoute, profession, mapID, zoneName, true)
-    return { beforeRoute = beforeRoute, afterRoute = afterRoute }
+    return { beforeRoute = beforeRoute, gearRows = gearRows, afterRoute = afterRoute }
 end
 
 local function BuildProfessionRows(profession, professions, mapID, zoneName, inventoryOnly)
@@ -1437,9 +1437,13 @@ local function BuildProfessionRows(profession, professions, mapID, zoneName, inv
     end
     local rows = {}
     AppendRows(rows, stable.beforeRoute)
+    local routeAdded = false
     if CRAFTING_PROFESSIONS[profession.skillLineID] and ns.Get("showProfessionSynergy") then
-        AddRecipePlan(rows, profession, professions, mapID, inventoryOnly)
+        routeAdded = AddRecipePlan(rows, profession, professions, mapID, inventoryOnly) == true
     end
+    -- The gear motivator is a fallback, not a second simultaneous craft plan.
+    -- When a levelling route exists, keep that one method visually authoritative.
+    if not routeAdded then AppendRows(rows, stable.gearRows) end
     AppendRows(rows, stable.afterRoute)
     return rows
 end

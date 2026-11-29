@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.36 - 2026-11-28
+
+- Changed profession recipe-item summaries from `recipes ready to learn` to
+  `recipes in bags` and included every recognized recipe item already owned,
+  even when its skill or character-level requirement is farther ahead.
+- Added each owned recipe's skill requirement to its candidate state so future
+  recipes remain informational instead of appearing immediately learnable.
+- Made the crafted-gear motivator a fallback shown only when no profession
+  levelling route is available, leaving one authoritative skill-up method in a
+  profession section under normal circumstances.
+
 ## 0.9.35 - 2026-11-28
 
 - Added a per-character hide confirmation after newly reporting a quest as a
