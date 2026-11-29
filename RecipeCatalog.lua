@@ -706,22 +706,44 @@ local function RequiredSkillText(candidate)
     local skill = tonumber(candidate.skill)
         or TooltipSkillRequirement(candidate.source.itemID, candidate.profession.name)
     if (skill or 0) > 0 then
-        return string.format("Requires %d %s", skill, candidate.profession.name)
+        return string.format("Requires %d", skill)
     elseif candidate.source.itemID and ns.RequestItemData then
         ns.RequestItemData(candidate.source.itemID, "professions")
     end
     return ""
 end
 
+local PRODUCT_SLOT_LABELS = {
+    INVTYPE_HEAD = "Head", INVTYPE_NECK = "Neck", INVTYPE_SHOULDER = "Shoulders",
+    INVTYPE_BODY = "Shirt", INVTYPE_CHEST = "Chest", INVTYPE_ROBE = "Chest",
+    INVTYPE_WAIST = "Waist", INVTYPE_LEGS = "Legs", INVTYPE_FEET = "Feet",
+    INVTYPE_WRIST = "Wrists", INVTYPE_HAND = "Hands", INVTYPE_FINGER = "Finger",
+    INVTYPE_TRINKET = "Trinket", INVTYPE_CLOAK = "Back", INVTYPE_WEAPON = "One-Hand",
+    INVTYPE_2HWEAPON = "Two-Hand", INVTYPE_WEAPONMAINHAND = "Main Hand",
+    INVTYPE_WEAPONOFFHAND = "Off Hand", INVTYPE_SHIELD = "Shield",
+    INVTYPE_HOLDABLE = "Off Hand", INVTYPE_RANGED = "Ranged",
+    INVTYPE_RANGEDRIGHT = "Ranged", INVTYPE_THROWN = "Ranged",
+}
+
+local function ProductQualityName(quality)
+    return _G["ITEM_QUALITY" .. tostring(tonumber(quality) or 1) .. "_DESC"]
+end
+
 function ns.GetProfessionProductMetadata(itemID)
     itemID = tonumber(itemID)
     local api = C_Item and C_Item.GetItemInfo or GetItemInfo
     if itemID and type(api) == "function" then
-        local ok, name, _, _, itemLevel, _, itemType, itemSubType = pcall(api, itemID)
+        local ok, name, _, quality, itemLevel, _, itemType, itemSubType, _, equipLoc = pcall(api, itemID)
         if ok and name then
             local parts = {}
             itemLevel = tonumber(itemLevel) or 0
+            local slotName = PRODUCT_SLOT_LABELS[equipLoc]
+            if slotName then
+                local qualityName = ProductQualityName(quality)
+                if qualityName then parts[#parts + 1] = qualityName end
+            end
             if itemLevel > 0 then parts[#parts + 1] = string.format("ilvl %d", itemLevel) end
+            if slotName then parts[#parts + 1] = slotName end
             local typeName = type(itemSubType) == "string" and itemSubType ~= "" and itemSubType or itemType
             if type(typeName) == "string" and typeName ~= "" then parts[#parts + 1] = typeName end
             return table.concat(parts, " • ")

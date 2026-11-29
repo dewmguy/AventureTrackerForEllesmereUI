@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.67 - 2026-11-29
+
+- Reworked recommended craftable upgrades to use item level as the primary
+  comparison, with each rarity tier treated as roughly five equivalent item
+  levels and a conservative minimum improvement required.
+- Renamed the group to `Recommended craftable upgrades`, removed equipped-item
+  comparison text from its children, and used `plans` for Blacksmithing.
+- Added rarity and equipment slot to equippable product metadata across
+  collapsible profession lists.
+- Shortened recipe requirements from `Requires 125 Blacksmithing` to
+  `Requires 125`.
+
 ## 0.9.66 - 2026-11-29
 
 - Corrected Plans: Green Iron Gauntlets to require 125 Blacksmithing instead

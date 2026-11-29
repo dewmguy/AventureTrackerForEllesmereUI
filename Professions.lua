@@ -1488,110 +1488,26 @@ local function IsUsableEquippable(itemID, item)
     return true
 end
 
-local function CurrentSpecID()
-    if not (GetSpecialization and GetSpecializationInfo) then return nil end
-    local specialization = GetSpecialization()
-    if not specialization then return nil end
-    local ok, specID = pcall(GetSpecializationInfo, specialization)
-    return ok and tonumber(specID) or nil
+-- Quality changes the stat budget of two items at the same displayed item
+-- level. Treat each quality tier as roughly five equivalent item levels, then
+-- require a small lead before presenting a craft as a recommendation.
+local QUALITY_ITEM_LEVEL_BONUS = {
+    [0] = -10, [1] = -5, [2] = 0, [3] = 5,
+    [4] = 10, [5] = 15, [6] = 15, [7] = 15,
+}
+
+local function AdjustedItemLevel(item)
+    if not item then return nil end
+    local itemLevel = tonumber(item.itemLevel) or 0
+    local quality = tonumber(item.quality) or 1
+    return itemLevel + (QUALITY_ITEM_LEVEL_BONUS[quality] or 0)
 end
 
-local function GearProfile()
-    local _, classToken = UnitClass("player")
-    local specID = CurrentSpecID()
-    local role
-    if GetSpecializationRole and GetSpecialization then
-        local specialization = GetSpecialization()
-        if specialization then
-            local ok, value = pcall(GetSpecializationRole, specialization)
-            if ok then role = value end
-        end
+local function ProfessionRecipeTerms(profession)
+    if tonumber(profession and profession.skillLineID) == 164 then
+        return "plan", "plans", "Plans"
     end
-
-    local primary = "INTELLECT"
-    local physical = false
-    if classToken == "PALADIN" and (specID == 65 or role == "HEALER") then
-        primary, physical = "INTELLECT", false
-    elseif classToken == "WARRIOR" or classToken == "PALADIN" or classToken == "DEATHKNIGHT" then
-        primary, physical = "STRENGTH", true
-    elseif classToken == "HUNTER" or classToken == "ROGUE" then
-        primary, physical = "AGILITY", true
-    elseif classToken == "DRUID" and (specID == 103 or specID == 104) then
-        primary, physical = "AGILITY", true
-    elseif classToken == "SHAMAN" and specID == 263 then
-        primary, physical = "AGILITY", true
-    end
-    return {
-        primary = primary,
-        physical = physical,
-        tank = role == "TANK",
-        healer = role == "HEALER",
-    }
-end
-
-local function ItemStats(link)
-    local getStats = C_Item and C_Item.GetItemStats or GetItemStats
-    if not getStats or not link then return nil end
-    local ok, stats = pcall(getStats, link)
-    return ok and type(stats) == "table" and stats or nil
-end
-
-local function GreatestStat(stats, ...)
-    local greatest = 0
-    for index = 1, select("#", ...) do
-        local value = tonumber(stats[select(index, ...)]) or 0
-        if value > greatest then greatest = value end
-    end
-    return greatest
-end
-
--- This is deliberately a base-gear comparison, not a raw item-level check.
--- GetItemStats returns the item's actual allocated stats, so the extra budget
--- carried by uncommon, rare and epic items is present before the comparison.
--- A larger margin is required when the crafted item is lower quality because
--- unique equip/use effects are not exposed as numeric item stats.
-local function BaseGearScore(item, profile)
-    local stats = ItemStats(item.link)
-    if not stats then return nil end
-    local primary = GreatestStat(stats, "ITEM_MOD_" .. profile.primary .. "_SHORT")
-    local stamina = GreatestStat(stats, "ITEM_MOD_STAMINA_SHORT")
-    local spirit = GreatestStat(stats, "ITEM_MOD_SPIRIT_SHORT")
-    local attackPower = GreatestStat(stats, "ITEM_MOD_ATTACK_POWER_SHORT", "ITEM_MOD_RANGED_ATTACK_POWER_SHORT")
-    local spellPower = GreatestStat(stats, "ITEM_MOD_SPELL_POWER_SHORT", "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT")
-    local healing = GreatestStat(stats, "ITEM_MOD_SPELL_HEALING_DONE_SHORT")
-    local crit = GreatestStat(stats, "ITEM_MOD_CRIT_RATING_SHORT", "ITEM_MOD_CRIT_MELEE_RATING_SHORT",
-        "ITEM_MOD_CRIT_RANGED_RATING_SHORT", "ITEM_MOD_CRIT_SPELL_RATING_SHORT")
-    local hit = GreatestStat(stats, "ITEM_MOD_HIT_RATING_SHORT", "ITEM_MOD_HIT_MELEE_RATING_SHORT",
-        "ITEM_MOD_HIT_RANGED_RATING_SHORT", "ITEM_MOD_HIT_SPELL_RATING_SHORT")
-    local haste = GreatestStat(stats, "ITEM_MOD_HASTE_RATING_SHORT")
-    local manaRegen = GreatestStat(stats, "ITEM_MOD_MANA_REGENERATION_SHORT", "ITEM_MOD_POWER_REGEN0_SHORT")
-    local armor = GreatestStat(stats, "RESISTANCE0_NAME")
-    local dps = GreatestStat(stats, "ITEM_MOD_DAMAGE_PER_SECOND_SHORT")
-
-    local score = primary + stamina * (profile.tank and 0.9 or 0.35)
-        + crit * 0.65 + haste * 0.55
-        + armor * (profile.tank and 0.025 or 0.01)
-    if profile.physical then
-        score = score + attackPower * 0.45 + hit * 0.8 + dps * (profile.tank and 2 or 4)
-    else
-        score = score + spellPower * 0.9 + hit * (profile.healer and 0 or 0.75)
-            + dps * 0.1 + spirit * (profile.healer and 0.6 or 0.3)
-            + manaRegen * (profile.healer and 1.5 or 0.75)
-    end
-    if profile.healer then score = score + healing end
-    if profile.tank then
-        score = score
-            + GreatestStat(stats, "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT")
-            + GreatestStat(stats, "ITEM_MOD_DODGE_RATING_SHORT") * 0.8
-            + GreatestStat(stats, "ITEM_MOD_PARRY_RATING_SHORT") * 0.8
-            + GreatestStat(stats, "ITEM_MOD_BLOCK_RATING_SHORT") * 0.75
-            + GreatestStat(stats, "ITEM_MOD_BLOCK_VALUE_SHORT") * 0.35
-    end
-    return score
-end
-
-local function QualityName(quality)
-    return _G["ITEM_QUALITY" .. tostring(tonumber(quality) or 1) .. "_DESC"] or "Unknown quality"
+    return "recipe", "recipes", "Recipes"
 end
 
 local function ItemTooltip(itemID)
@@ -1610,38 +1526,37 @@ local function ItemTooltip(itemID)
     end
 end
 
-local function EquippedComparison(item, profile)
+local function EquippedComparison(item)
     local slots = EQUIPMENT_SLOTS[item.equipLoc]
     if not slots then return nil end
     local weakest
     for index = 1, #slots do
         local slot = slots[index]
         local link = GetInventoryItemLink and GetInventoryItemLink("player", slot)
-        if not link then return { empty = true, slot = slot, score = 0 } end
+        if not link then return { empty = true, slot = slot, adjustedLevel = 0 } end
         local equipped = ItemInfo(link, false)
-        local score = equipped and BaseGearScore(equipped, profile)
-        if equipped and score and (not weakest or score < weakest.score) then
-            weakest = { item = equipped, slot = slot, score = score }
+        local adjustedLevel = AdjustedItemLevel(equipped)
+        if equipped and adjustedLevel and (not weakest or adjustedLevel < weakest.adjustedLevel) then
+            weakest = { item = equipped, slot = slot, adjustedLevel = adjustedLevel }
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     return weakest
 end
 
-local function IsQualityAwareUpgrade(item, candidateScore, equipped)
+local function IsRecommendedUpgrade(item, equipped)
     if not equipped then return false end
-    if equipped.empty then return candidateScore > 0 end
-    if not equipped.item or not equipped.score or equipped.score <= 0 then return false end
-    local qualityGap = (equipped.item.quality or 1) - (item.quality or 1)
-    local requiredRatio = 1.01
-    if qualityGap > 0 then requiredRatio = 1 + qualityGap * 0.15 end
-    return candidateScore > equipped.score * requiredRatio
+    local candidateLevel = AdjustedItemLevel(item)
+    if not candidateLevel then return false end
+    if equipped.empty then return candidateLevel > 0 end
+    if not equipped.item or not equipped.adjustedLevel then return false end
+    return candidateLevel >= equipped.adjustedLevel + 2
 end
 
 local function GearUpgradeRecipes(profession)
     local cache = RecipeCache(profession.skillLineID, profession.name)
     if not cache or type(cache.recipes) ~= "table" then return {} end
-    local profile, upgrades, seen = GearProfile(), {}, {}
+    local upgrades, seen = {}, {}
     for _, recipe in pairs(cache.recipes) do
         local itemID = tonumber(recipe.resultItemID)
         if itemID and not seen[itemID] then
@@ -1654,12 +1569,12 @@ local function GearUpgradeRecipes(profession)
             if equipLoc and EQUIPMENT_SLOTS[equipLoc] then
                 local item = ItemInfo(itemID)
                 if item and IsUsableEquippable(itemID, item) and not ItemIsEquipped(itemID, item.equipLoc) then
-                    local candidateScore = BaseGearScore(item, profile)
-                    local equipped = candidateScore and EquippedComparison(item, profile)
-                    if candidateScore and IsQualityAwareUpgrade(item, candidateScore, equipped) then
+                    local candidateLevel = AdjustedItemLevel(item)
+                    local equipped = EquippedComparison(item)
+                    if IsRecommendedUpgrade(item, equipped) then
                         upgrades[#upgrades + 1] = {
                             recipe = recipe, item = item, itemID = itemID, equipped = equipped,
-                            gainRatio = equipped.empty and math.huge or candidateScore / equipped.score,
+                            gain = equipped.empty and math.huge or candidateLevel - equipped.adjustedLevel,
                         }
                     end
                 end
@@ -1668,7 +1583,7 @@ local function GearUpgradeRecipes(profession)
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     table.sort(upgrades, function(a, b)
-        if a.gainRatio ~= b.gainRatio then return a.gainRatio > b.gainRatio end
+        if a.gain ~= b.gain then return a.gain > b.gain end
         local aSlot, bSlot = SLOT_LABELS[a.item.equipLoc] or "", SLOT_LABELS[b.item.equipLoc] or ""
         if aSlot ~= bSlot then return aSlot < bSlot end
         return a.item.name < b.item.name
@@ -1701,17 +1616,18 @@ local function AddCraftedGearUpgradeRows(rows, profession)
     local upgrades = GearUpgradeRecipes(profession)
     if #upgrades == 0 then return false end
     local skillLineID = profession.skillLineID
+    local singular, plural = ProfessionRecipeTerms(profession)
     local function ExpandedNow() return CraftedGearExpanded(skillLineID) end
     rows[#rows + 1] = {
         key = "crafted-gear-upgrades-" .. tostring(skillLineID),
         label = function()
-            return string.format("%s Crafted gear upgrades", ExpandedNow() and "−" or "+")
+            return string.format("%s Recommended craftable upgrades", ExpandedNow() and "−" or "+")
         end,
-        detail = string.format("%d learned recipe%s can improve your equipped gear.",
-            #upgrades, #upgrades == 1 and "" or "s"),
-        tooltip = "Compares learned crafted gear with the item worn in the same slot using relevant base stats, armor or weapon damage, and item quality. Lower-quality candidates must clear a larger stat margin. Unique equip and use effects are not scored.",
+        detail = string.format("%d learned %s meet the item level and rarity threshold.",
+            #upgrades, #upgrades == 1 and singular or plural),
+        tooltip = "Compares learned, usable crafted gear with the item worn in the same slot. Item level is primary; each rarity tier is treated as roughly five additional item levels, and the craft must clear a small margin. Unique equip and use effects are not scored.",
         clickHint = function()
-            return ExpandedNow() and "Click to collapse crafted upgrades." or "Click to expand crafted upgrades."
+            return ExpandedNow() and "Click to collapse recommended upgrades." or "Click to expand recommended upgrades."
         end,
         onClick = function() ToggleCraftedGear(skillLineID) end,
         disclosure = true,
@@ -1721,22 +1637,15 @@ local function AddCraftedGearUpgradeRows(rows, profession)
     }
     for index = 1, #upgrades do
         local upgrade = upgrades[index]
-        local item, equipped = upgrade.item, upgrade.equipped
-        local slotName = SLOT_LABELS[item.equipLoc] or "Gear"
-        local detail
-        if equipped.empty then
-            detail = string.format("Fills an empty %s slot.", slotName)
-        else
-            detail = string.format("%s • Upgrade over %s (%s, ilvl %d).", slotName,
-                equipped.item.name, QualityName(equipped.item.quality), equipped.item.itemLevel)
-        end
-        local metadata = ns.GetProfessionProductMetadata and ns.GetProfessionProductMetadata(upgrade.itemID) or ""
-        local quality = QualityName(item.quality)
+        local item = upgrade.item
         rows[#rows + 1] = {
             key = string.format("crafted-gear-upgrade-%s-%s", tostring(skillLineID), tostring(upgrade.itemID)),
             label = item.name,
-            rightText = metadata ~= "" and (quality .. " • " .. metadata) or quality,
-            detail = detail,
+            rightText = function()
+                return ns.GetProfessionProductMetadata
+                    and ns.GetProfessionProductMetadata(upgrade.itemID) or ""
+            end,
+            detail = "",
             tooltipFunc = ItemTooltip(upgrade.itemID),
             state = "ready",
             icon = item.icon or upgrade.recipe.icon or profession.icon,
@@ -1765,7 +1674,8 @@ local function PermanentTrainerServices(profession)
             and (fact.level <= 0 or fact.level <= playerLevel) and not known then
             local name = SpellName(fact.spellID)
             if not name and fact.productID > 0 then name = ItemName(fact.productID) end
-            name = name or ("Recipe " .. tostring(fact.spellID))
+            local singular = ProfessionRecipeTerms(profession)
+            name = name or ((singular == "plan" and "Plan " or "Recipe ") .. tostring(fact.spellID))
             local icon
             if fact.productID > 0 and C_Item and C_Item.GetItemIconByID then
                 local ok, value = pcall(C_Item.GetItemIconByID, fact.productID)
@@ -1807,22 +1717,24 @@ local function AddTrainerRecipeRows(rows, profession)
     end
 
     local skillLineID = profession.skillLineID
+    local singular, plural, pluralTitle = ProfessionRecipeTerms(profession)
     local function ExpandedNow() return ProfessionTrainerExpanded(skillLineID) end
     rows[#rows + 1] = {
         key = "trainer-recipes-total-" .. tostring(profession.skillLineID),
         label = function()
-            return string.format("%s Recipes available at the trainer",
-                ExpandedNow() and "−" or "+")
+            return string.format("%s %s available at the trainer", ExpandedNow() and "−" or "+", pluralTitle)
         end,
-        detail = string.format("%d recipe%s • Total training cost: %s",
-            #services, #services == 1 and "" or "s", FormatMoney(total)),
+        detail = string.format("%d %s • Total training cost: %s",
+            #services, #services == 1 and singular or plural, FormatMoney(total)),
         tooltip = function()
-            return string.format("Permanent WoW Forever trainer catalog at %d %s skill. Learn every listed recipe for %s. %s",
-                profession.rank, profession.name, FormatMoney(total), ExpandedNow()
-                    and "Collapse the individual recipe list." or "Expand the individual recipe list.")
+            return string.format("Permanent WoW Forever trainer catalog at %d %s skill. Learn every listed %s for %s. %s",
+                profession.rank, profession.name, singular, FormatMoney(total), ExpandedNow()
+                    and ("Collapse the individual " .. plural .. " list.")
+                    or ("Expand the individual " .. plural .. " list."))
         end,
         clickHint = function()
-            return ExpandedNow() and "Click to collapse trainer recipes." or "Click to expand trainer recipes."
+            return ExpandedNow() and ("Click to collapse trainer " .. plural .. ".")
+                or ("Click to expand trainer " .. plural .. ".")
         end,
         onClick = function() ToggleProfessionTrainer(profession.skillLineID) end,
         disclosure = true,
