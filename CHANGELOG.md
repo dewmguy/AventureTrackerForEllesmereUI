@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.58 - 2026-11-28
+
+- Cooking recipe opportunities now show the native tooltip for the recipe
+  item itself instead of a generated source-and-skill explanation.
+
 ## 0.9.57 - 2026-11-28
 
 - Prevented learned recipes omitted by an older profession snapshot from

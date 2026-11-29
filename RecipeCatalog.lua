@@ -709,7 +709,10 @@ local function CandidateRow(candidate, indent)
         icon = ItemIcon(entry.productID),
         indentLevel = indent,
     }
-    if source.kind == "owned" then
+    if source.kind == "owned" or (candidate.profession.skillLineID == 185 and source.itemID) then
+        -- Cooking recipe rows should behave like the recipe item itself. The
+        -- vendor/location remains visible in the row detail while the native
+        -- item tooltip supplies the exact taught recipe and requirements.
         row.tooltipFunc = RecipeItemTooltip(source.itemID)
     else
         local skill = candidate.skill or math.max(1, (entry.yellowAt or 0) - 25)
