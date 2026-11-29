@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.78 - 2026-11-29
+
+- Removed `Purchased with ordinary coin` from vendor recipe summaries.
+- Removed `instead of coin` from Merchant's Favor recipe summaries while
+  retaining the character's available Favor when it is known.
+
 ## 0.9.77 - 2026-11-29
 
 - Added active world buffs to the fixed buff strip and placed them before the

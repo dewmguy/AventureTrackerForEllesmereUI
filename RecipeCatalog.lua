@@ -1035,7 +1035,7 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
 
     AddCandidateGroup(rows, profession, "vendor-purchased", grouped.vendor,
         "vendor-purchased " .. singularTerm, "vendor-purchased " .. pluralTerm,
-        RecipeCountText(profession, #grouped.vendor) .. " • Purchased with ordinary coin.",
+        RecipeCountText(profession, #grouped.vendor),
         "Expand this list to see each " .. singularTerm .. ", along with the vendor and location.",
         nil, nil, function() return pluralTitle .. " available from vendors" end)
 
@@ -1043,8 +1043,7 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
         local detail = favorQuantity > 0
             and string.format("%s • You have %d Merchant's Favor.",
                 RecipeCountText(profession, #merchantFavor), favorQuantity)
-            or (RecipeCountText(profession, #merchantFavor)
-                .. " • Purchased with Merchant's Favor instead of coin.")
+            or RecipeCountText(profession, #merchantFavor)
         AddCandidateGroup(rows, profession, "merchant-favor", merchantFavor,
             "Merchant's Favor " .. singularTerm, "Merchant's Favor " .. pluralTerm, detail,
             string.format("You currently have %d Merchant's Favor. Check the vendor for the exact Favor cost and reputation requirement.", favorQuantity),
