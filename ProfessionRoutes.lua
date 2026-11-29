@@ -221,6 +221,13 @@ local function SourceEasy(source)
     return source and source:find("trainer", 1, true) ~= nil
 end
 
+local function InventoryRouteBonus(materials, crafts)
+    local bagCrafts = tonumber(materials and materials.bagCrafts) or 0
+    if bagCrafts >= math.max(1, tonumber(crafts) or 1) then return 6000000 end
+    if bagCrafts > 0 then return 2000000 end
+    return 0
+end
+
 local function CandidateList(profession, mapID)
     local rank = tonumber(profession.rank) or 0
     if rank >= (tonumber(profession.maxRank) or 0) then return {} end
@@ -245,10 +252,18 @@ local function CandidateList(profession, mapID)
             end
             local crafts = ExpectedCrafts(entry, rank, nextTarget)
             local materials = CandidateMaterials(entry, crafts)
-            local tier = orange and 5 or chance >= 0.75 and 4 or chance >= 0.5 and 3 or 2
+            -- Use the same orange/yellow/green bands the profession window
+            -- communicates to the player. A hidden 75% split inside yellow
+            -- previously made a vendor-material route displace an equally
+            -- yellow route whose entire material plan was already in bags.
+            local difficulty = DifficultyAt(entry, rank)
+            local tier = difficulty == "orange" and 5 or difficulty == "yellow" and 4
+                or difficulty == "green" and 3 or 2
             local score = tier * 100000000
                 + (known and 2500000 or easy and 1500000
                     or acquisition.localSource and 1000000 or 400000)
+                + InventoryRouteBonus(materials, crafts)
+                + math.floor(chance * 1000000)
                 + math.min(25, materials.bagCrafts) * 30000
                 + math.min(50, utility[entry.productID] or 0) * 10000
                 - math.min(2000000, (materials.costPerCraft or 0) / math.max(chance, 0.1))

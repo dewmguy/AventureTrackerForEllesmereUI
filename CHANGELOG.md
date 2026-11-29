@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.49 - 2026-11-28
+
+- Aligned profession-route scoring with the orange, yellow, and green
+  difficulty shown in the profession window instead of secretly splitting
+  yellow recipes at 75%.
+- Strongly prefers a same-difficulty route whose full material plan is already
+  in the player's bags, preventing Wool Bandage from being displaced by a
+  vendor-material Simple Poultice route.
+
 ## 0.9.48 - 2026-11-28
 
 - Replaced the generic missing `Apply Blessing` guidance with the exact
