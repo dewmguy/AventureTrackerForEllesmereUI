@@ -13,6 +13,7 @@ local PVP_AREA_IDS = {
     3820, -- Eye of the Storm
     4384, -- Strand of the Ancients
     4710, -- Isle of Conquest
+    16606, -- Darkspear Islands
 }
 local candidateCache = {}
 local candidateIndexOwner
@@ -317,7 +318,7 @@ local function QuestMatchesCharacter(data, questDB, questID, visited, playerLeve
 
     local requiredLevel = tonumber(data.Value(questDB, "requiredLevel", questID)) or 0
     local requiredMaxLevel = tonumber(data.Value(questDB, "requiredMaxLevel", questID)) or 0
-    if requiredLevel > playerLevel + 5 then return false end
+    if requiredLevel > playerLevel then return false end
     if requiredMaxLevel > 0 and playerLevel > requiredMaxLevel then return false end
     if not QuestIsNonTrivial(questDB, questID, playerLevel) then return false end
 

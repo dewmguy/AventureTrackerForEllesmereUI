@@ -19,6 +19,22 @@ local KNOWN_UNAVAILABLE_QUESTS = {
     [81742] = true, [81743] = true, [81744] = true, [81745] = true,
     [81746] = true, [81747] = true,
     [93928] = true, -- Of Mice and Milk
+    -- This Collector's Edition reward remains in client relationship data, but
+    -- has no dependable live-availability signal in Forever. Keep the tracker
+    -- conservative rather than presenting it to every character at an inn.
+    [60860] = true, -- Your Reward has Arrived!
+}
+
+-- QuestieDB's Forever record for this quest omits the restrictions shown by
+-- the live catalogue. Adventure Tracker excludes prerequisite-chain quests,
+-- but retaining the other requirements here also keeps shared consumers from
+-- treating the record as an unrestricted level-1 quest.
+local QUEST_REQUIREMENT_CORRECTIONS = {
+    [97169] = { -- The Darkreaver Menace
+        requiredLevel = 58,
+        requiredClassToken = "SHAMAN",
+        hasChainPrerequisite = true, -- Material Assistance
+    },
 }
 
 local state = {
@@ -300,6 +316,8 @@ local function QuestieEntities()
 end
 
 local function EntityValue(entity, field, id)
+    local correction = entity == _G.QuestDB and QUEST_REQUIREMENT_CORRECTIONS[tonumber(id)]
+    if correction and correction[field] ~= nil then return correction[field] end
     local getter = entity and entity[field]
     if type(getter) ~= "function" then return nil end
     local ok, value = pcall(getter, id)
@@ -334,6 +352,8 @@ local function HasPositiveQuestID(list)
 end
 
 local function QuestHasChainPrerequisite(questDB, questID)
+    local correction = QUEST_REQUIREMENT_CORRECTIONS[tonumber(questID)]
+    if correction and correction.hasChainPrerequisite then return true end
     if (tonumber(EntityValue(questDB, "parentQuest", questID)) or 0) > 0 then return true end
     if (tonumber(EntityValue(questDB, "availableStartingWith", questID)) or 0) > 0 then return true end
     if HasPositiveQuestID(EntityValue(questDB, "preQuestGroup", questID)) then return true end
@@ -436,6 +456,11 @@ local function QuestRequirementsMet(questDB, questID)
 
     local _, classToken
     if UnitClass then _, classToken = UnitClass("player") end
+    local correction = QUEST_REQUIREMENT_CORRECTIONS[tonumber(questID)]
+    if correction and correction.requiredClassToken
+        and correction.requiredClassToken ~= classToken then
+        return false
+    end
     local _, _, raceID
     if UnitRace then _, _, raceID = UnitRace("player") end
     local enums = _G.LibQuestieDB and _G.LibQuestieDB.Enum or {}
