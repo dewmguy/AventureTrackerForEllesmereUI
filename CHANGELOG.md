@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.73 - 2026-11-29
+
+- Added a collapsible Mining progression row that recommends the best common
+  ore node for the character's current skill and ranks useful zones by known
+  node locations.
+- Added the next Mining unlock and remaining skill points to the summary, with
+  later common-node milestones in the tooltip.
+- Kept node-based Mining guidance separate from smelting difficulty so a
+  green smelting recipe no longer leaves the player without a useful route.
+- Kept mining-zone expansion presentation-only so opening or closing the list
+  does not recalculate profession recommendations.
+
 ## 0.9.72 - 2026-11-29
 
 - Fixed the profession provider failure caused by the new upgrade-material

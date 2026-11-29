@@ -117,6 +117,39 @@ local NODE_NAMES = {
     rich_thorium_vein = "Rich Thorium Veins",
 }
 
+-- Silver, Gold and Truesilver are useful milestones, but they are too sparse
+-- to replace the common-node route. Keep the recommended target on the common
+-- ore family while still telling the player when each new option unlocks.
+local MINING_PROGRESS_STAGES = {
+    { skill = 1, key = "copper_vein", name = "Copper Veins" },
+    { skill = 65, key = "tin_vein", name = "Tin Veins" },
+    { skill = 125, key = "iron_deposit", name = "Iron Deposits" },
+    { skill = 175, key = "mithril_deposit", name = "Mithril Deposits" },
+    { skill = 245, key = "small_thorium_vein", name = "Small Thorium Veins" },
+    { skill = 275, key = "rich_thorium_vein", name = "Rich Thorium Veins" },
+}
+
+local MINING_PROGRESS_UNLOCKS = {
+    { skill = 65, name = "Tin Veins and Smelt Tin" },
+    { skill = 75, name = "Silver Veins and Smelt Silver" },
+    { skill = 125, name = "Iron Deposits and Smelt Iron" },
+    { skill = 155, name = "Gold Veins and Smelt Gold" },
+    { skill = 165, name = "Smelt Steel" },
+    { skill = 175, name = "Mithril Deposits and Smelt Mithril" },
+    { skill = 200, name = "Artisan Mining" },
+    { skill = 230, name = "Truesilver Deposits and Smelt Truesilver" },
+    { skill = 245, name = "Small Thorium Veins" },
+    { skill = 250, name = "Smelt Thorium" },
+    { skill = 275, name = "Rich Thorium Veins" },
+}
+
+-- Avoid routing a character into the opposing faction's opening territories
+-- when equally useful mining zones are available elsewhere.
+local OPPOSING_FACTION_MINING_ZONES = {
+    Alliance = { [1411] = true, [1412] = true, [1420] = true, [1421] = true },
+    Horde = { [1426] = true, [1429] = true, [1438] = true, [1439] = true },
+}
+
 local TRAINER_DESTINATIONS = {
     [164] = { Alliance = "a Blacksmithing trainer in Stormwind or Ironforge", Horde = "a Blacksmithing trainer in Orgrimmar" },
     [182] = { Alliance = "an Herbalism trainer in Stormwind or Ironforge", Horde = "an Herbalism trainer in Orgrimmar" },
@@ -508,6 +541,31 @@ local function ToggleCraftedGearMaterials(skillLineID, itemID)
         ns.RequestPresentationRefresh("crafted gear materials")
     elseif ns.RequestRefresh then
         ns.RequestRefresh(false, "crafted gear materials")
+    end
+end
+
+local function MiningProgressExpansionKey()
+    return tostring(ns.CharacterKey()) .. ":186:mining-progression-zones"
+end
+
+local function MiningProgressExpanded()
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    return type(source) == "table" and source[MiningProgressExpansionKey()] == true
+end
+
+local function ToggleMiningProgress()
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    local copy = {}
+    if type(source) == "table" then
+        for key, value in pairs(source) do copy[key] = value end
+    end
+    local key = MiningProgressExpansionKey()
+    copy[key] = not (copy[key] == true)
+    ns.Set("professionRecipeCatalogExpandedByCharacter", copy, true)
+    if ns.RequestPresentationRefresh then
+        ns.RequestPresentationRefresh("mining progression expansion")
+    elseif ns.RequestRefresh then
+        ns.RequestRefresh(false, "mining progression expansion")
     end
 end
 
@@ -913,6 +971,172 @@ local function GatheringSummary(mapID, kind)
     local more = #entries - shown
     local suffix = more > 0 and string.format(" +%d more", more) or ""
     return table.concat(parts, ", ") .. suffix .. " • known locations, most to least."
+end
+
+local miningZoneNameCache = {}
+
+local function MiningZoneName(mapID)
+    mapID = tonumber(mapID)
+    if not mapID then return nil end
+    if miningZoneNameCache[mapID] then return miningZoneNameCache[mapID] end
+    local name
+    if C_Map and C_Map.GetMapInfo then
+        local ok, info = pcall(C_Map.GetMapInfo, mapID)
+        if ok and type(info) == "table" and type(info.name) == "string" and info.name ~= "" then
+            name = info.name
+        end
+    end
+    -- Do not cache a miss during early login; map data may become available
+    -- before the next provider generation.
+    if name then miningZoneNameCache[mapID] = name end
+    return name
+end
+
+local function MiningProgressStage(rank)
+    local selected = MINING_PROGRESS_STAGES[1]
+    for index = 1, #MINING_PROGRESS_STAGES do
+        local stage = MINING_PROGRESS_STAGES[index]
+        if rank < stage.skill then break end
+        selected = stage
+    end
+    return selected
+end
+
+local function NextMiningUnlock(rank)
+    for index = 1, #MINING_PROGRESS_UNLOCKS do
+        local unlock = MINING_PROGRESS_UNLOCKS[index]
+        if unlock.skill > rank then return unlock end
+    end
+end
+
+local function NextCommonMiningStage(rank)
+    for index = 1, #MINING_PROGRESS_STAGES do
+        local stage = MINING_PROGRESS_STAGES[index]
+        if stage.skill > rank then return stage end
+    end
+end
+
+local function MiningZonesForNode(nodeKey)
+    local results = {}
+    local catalog = ns.GatheringCatalog
+    local zones = catalog and catalog.zones
+    if type(zones) ~= "table" then return results end
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+    local excluded = OPPOSING_FACTION_MINING_ZONES[faction] or {}
+    for mapID, zoneData in pairs(zones) do
+        mapID = tonumber(mapID)
+        if mapID and not CITY_MAPS[mapID] and not excluded[mapID] then
+            local ore = type(zoneData) == "table" and zoneData.ore or nil
+            for index = 1, #(type(ore) == "table" and ore or {}) do
+                local node = ore[index]
+                if node.key == nodeKey and (tonumber(node.count) or 0) > 0 then
+                    local name = MiningZoneName(mapID)
+                    if name then
+                        results[#results + 1] = {
+                            mapID = mapID,
+                            name = name,
+                            count = tonumber(node.count) or 0,
+                        }
+                    end
+                    break
+                end
+                if ns.YieldForBudget then ns.YieldForBudget() end
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    ns.BudgetedSort(results, function(a, b)
+        if a.count ~= b.count then return a.count > b.count end
+        return a.name < b.name
+    end)
+    return results
+end
+
+local function AddMiningProgression(rows, profession, mapID)
+    if not ns.Get("showProfessionProgress") then return end
+    local rank = tonumber(profession.rank) or 0
+    local maxRank = tonumber(profession.maxRank) or 0
+    -- The rank-plan row is the useful action at a hard cap. Resume mining
+    -- guidance after the player learns the next profession rank.
+    if maxRank > 0 and rank >= maxRank then return end
+
+    local stage = MiningProgressStage(rank)
+    local zones = stage and MiningZonesForNode(stage.key) or {}
+    if not stage or #zones == 0 then return end
+
+    local nextUnlock = NextMiningUnlock(rank)
+    local nextCommon = NextCommonMiningStage(rank)
+    local topZone = zones[1]
+    local currentZone
+    for index = 1, #zones do
+        if zones[index].mapID == tonumber(mapID) then
+            currentZone = zones[index]
+            break
+        end
+    end
+
+    local milestone
+    if nextUnlock and maxRank > 0 and nextUnlock.skill > maxRank then
+        milestone = string.format("Learn the next Mining rank before %d", maxRank)
+    elseif nextUnlock then
+        local remaining = nextUnlock.skill - rank
+        milestone = string.format("Next: %s in %d point%s", nextUnlock.name,
+            remaining, remaining == 1 and "" or "s")
+    end
+
+    local detail = string.format("%s: %d known locations", topZone.name, topZone.count)
+    if milestone then detail = milestone .. " • " .. detail end
+
+    local tooltip = string.format(
+        "Mine %s for the most practical node-based skill-up route at %d Mining. Smelting difficulty is separate; a low chance from smelting the ore does not make this node obsolete.",
+        stage.name, rank)
+    if nextUnlock then
+        tooltip = tooltip .. string.format("\nNext unlock: %s at %d Mining.", nextUnlock.name, nextUnlock.skill)
+    end
+    if nextCommon and (not nextUnlock or nextCommon.skill ~= nextUnlock.skill) then
+        tooltip = tooltip .. string.format("\nNext common ore: %s at %d Mining.", nextCommon.name, nextCommon.skill)
+    end
+    if currentZone then
+        tooltip = tooltip .. string.format("\nThis zone has %d known %s location%s.",
+            currentZone.count, stage.name:gsub("s$", ""), currentZone.count == 1 and "" or "s")
+    end
+    tooltip = tooltip .. "\nLocation totals are recorded node positions, not guaranteed live spawns."
+
+    local function ExpandedNow() return MiningProgressExpanded() end
+    rows[#rows + 1] = {
+        key = "mining-progression",
+        label = function()
+            return string.format("%s Mine %s for skill-ups", ExpandedNow() and "−" or "+", stage.name)
+        end,
+        detail = detail,
+        tooltip = tooltip,
+        clickHint = function()
+            return ExpandedNow() and "Click to collapse recommended mining zones."
+                or "Click to show recommended mining zones."
+        end,
+        onClick = ToggleMiningProgress,
+        disclosure = true,
+        expanded = ExpandedNow,
+        state = currentZone and "ready" or "info",
+        icon = profession.icon,
+    }
+
+    local nodeName = stage.name:gsub("s$", "")
+    for index = 1, math.min(5, #zones) do
+        local zone = zones[index]
+        rows[#rows + 1] = {
+            key = string.format("mining-progression-zone-%d", zone.mapID),
+            label = zone.name,
+            detail = string.format("%d known %s location%s", zone.count,
+                nodeName, zone.count == 1 and "" or "s"),
+            tooltip = string.format("%s has %d recorded %s location%s. These are known node positions, not guaranteed live spawns.",
+                zone.name, zone.count, nodeName, zone.count == 1 and "" or "s"),
+            state = zone.mapID == tonumber(mapID) and "ready" or "info",
+            icon = profession.icon,
+            indentLevel = 1,
+            visible = ExpandedNow,
+        }
+    end
 end
 
 local function ObservedGatheringSummary(mapID, kind, zoneName)
@@ -1883,6 +2107,9 @@ local function BuildStableProfessionRows(profession, professions, mapID, zoneNam
         if ns.Get("showProfessionGear") then AddCraftedGearUpgradeRows(gearRows, profession) end
     elseif GATHERING_KINDS[profession.skillLineID] then
         AddRankPlan(beforeRoute, profession, mapID)
+        if profession.skillLineID == 186 then
+            AddMiningProgression(beforeRoute, profession, mapID)
+        end
     end
 
     if TRAINER_PROFESSIONS[profession.skillLineID] then AddTrainerRecipeRows(afterRoute, profession) end
@@ -1915,6 +2142,7 @@ local function BuildQuickProfessionRows(profession, mapID, zoneName)
     if CRAFTING_PROFESSIONS[profession.skillLineID] or GATHERING_KINDS[profession.skillLineID] then
         AddRankPlan(rows, profession, mapID)
     end
+    if profession.skillLineID == 186 then AddMiningProgression(rows, profession, mapID) end
     if TRAINER_PROFESSIONS[profession.skillLineID] then AddTrainerRecipeRows(rows, profession) end
     AddLocalOpportunity(rows, profession, mapID, zoneName, false)
     return rows
