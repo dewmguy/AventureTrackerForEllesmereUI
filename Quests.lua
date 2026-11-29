@@ -206,7 +206,7 @@ local function ContinentForMap(mapID)
         end
         mapID = tonumber(info.parentMapID)
     end
-    return "other", "Other Areas"
+    return "other", "Quests in other zones"
 end
 
 local function BitSet(mask, flag)
@@ -1197,7 +1197,19 @@ local function Build()
 
     if currentZone then AppendZoneRows(rows, currentZone) end
     if #pvpCandidates > 0 then
-        AppendZoneRows(rows, {
+        local otherKey = "other"
+        local other = continentsByID[otherKey]
+        if not other then
+            other = {
+                id = otherKey,
+                name = "Quests in other zones",
+                zones = {},
+                questCount = 0,
+            }
+            continentsByID[otherKey] = other
+            continents[#continents + 1] = other
+        end
+        other.zones[#other.zones + 1] = {
             areaID = PVP_GROUP_KEY,
             name = "PvP",
             candidates = pvpCandidates,
@@ -1205,7 +1217,10 @@ local function Build()
             totalMoney = pvpMoney,
             moneyKnown = pvpMoneyKnown,
             summaryIcon = PvPIcon(),
-        })
+            isPvP = true,
+            lastVisited = 0,
+        }
+        other.questCount = other.questCount + #pvpCandidates
     end
 
     local continentSortMode = ns.Get("questContinentSortMode")
@@ -1234,21 +1249,34 @@ local function Build()
         local continentName = continent.name
         local continentZones = continent.zones
         local continentQuestCount = continent.questCount
+        local otherGroup = tostring(continentID) == "other"
         local function ContinentExpanded() return IsContinentExpanded(continentID) end
         rows[#rows + 1] = {
             key = "zone-quests-continent-" .. tostring(continentID),
             label = function()
                 return string.format("%s %s", ContinentExpanded() and "−" or "+", continentName)
             end,
-            detail = string.format("%d visited zone%s • %d quest%s available.", #continentZones,
-                #continentZones == 1 and "" or "s", continentQuestCount,
-                continentQuestCount == 1 and "" or "s"),
+            detail = otherGroup
+                and string.format("%d quest%s available.", continentQuestCount,
+                    continentQuestCount == 1 and "" or "s")
+                or string.format("%d visited zone%s • %d quest%s available.", #continentZones,
+                    #continentZones == 1 and "" or "s", continentQuestCount,
+                    continentQuestCount == 1 and "" or "s"),
             tooltip = function()
+                if otherGroup then
+                    return ContinentExpanded()
+                        and "Collapse quests in other zones."
+                        or "Expand quests in other zones."
+                end
                 return ContinentExpanded()
                     and string.format("Collapse visited zones in %s.", continentName)
                     or string.format("Expand visited zones in %s.", continentName)
             end,
             clickHint = function()
+                if otherGroup then
+                    return ContinentExpanded() and "Click to collapse this quest group."
+                        or "Click to expand this quest group."
+                end
                 return ContinentExpanded() and "Click to collapse this continent." or "Click to expand this continent."
             end,
             state = "info",

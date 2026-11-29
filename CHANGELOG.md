@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.45 - 2026-11-28
+
+- Moved the expandable PvP quest summary beneath `Quests in other zones`
+  instead of displaying it at the top level.
+- Renamed `Other Areas` to `Quests in other zones` and adjusted its detail and
+  tooltip language so PvP is not described as a visited zone.
+
+## 0.9.44 - 2026-11-28
+
+- Applied the queued quest-availability corrections for exact minimum levels,
+  unavailable records, and class- or chain-restricted quests.
+- Added Darkspear Islands to PvP quest classification.
+
 ## 0.9.43 - 2026-11-28
 
 - Renamed the Character trainer disclosure to `<Class> trainer skills
