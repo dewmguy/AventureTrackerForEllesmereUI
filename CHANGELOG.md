@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.77 - 2026-11-29
+
+- Added active world buffs to the fixed buff strip and placed them before the
+  existing camp, food and class-buff icons.
+- Added the active world-buff spell tooltip and retained readiness icon size,
+  spacing, border, state-color and expiring-soon behavior.
+
 ## 0.9.76 - 2026-11-29
 
 - Replaced the technical over-target Fishing message with the immersive

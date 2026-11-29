@@ -1069,9 +1069,22 @@ local function AppendProviderResult(snapshot, result)
             snapshot.sections[#snapshot.sections + 1] = section
             if section.forceVisible then snapshot.forceVisible = true end
             if type(section.statuses) == "table" then
-                for k = 1, #section.statuses do
-                    if ns.YieldForBudget then ns.YieldForBudget() end
-                    snapshot.statuses[#snapshot.statuses + 1] = section.statuses[k]
+                if section.prependStatuses and #section.statuses > 0 then
+                    local ordered = {}
+                    for k = 1, #section.statuses do
+                        ordered[#ordered + 1] = section.statuses[k]
+                        if ns.YieldForBudget then ns.YieldForBudget() end
+                    end
+                    for k = 1, #snapshot.statuses do
+                        ordered[#ordered + 1] = snapshot.statuses[k]
+                        if ns.YieldForBudget then ns.YieldForBudget() end
+                    end
+                    snapshot.statuses = ordered
+                else
+                    for k = 1, #section.statuses do
+                        if ns.YieldForBudget then ns.YieldForBudget() end
+                        snapshot.statuses[#snapshot.statuses + 1] = section.statuses[k]
+                    end
                 end
             end
             if type(section.rows) == "table" then

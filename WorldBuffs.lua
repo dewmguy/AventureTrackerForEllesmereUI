@@ -87,13 +87,13 @@ local function Texture(id)
 end
 
 local function FindAura(spells)
-    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil, false end
+    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil, nil, false end
     for i = 1, #spells do
         local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, spells[i])
-        if not ok or IsSecret(aura) then return nil, false end
-        if aura then return aura, true end
+        if not ok or IsSecret(aura) then return nil, nil, false end
+        if aura then return aura, spells[i], true end
     end
-    return nil, true
+    return nil, nil, true
 end
 
 local function AppliesToFaction(buff)
@@ -111,25 +111,29 @@ end
 
 local function Build()
     if not ns.Get("showWorldBuffs") then return {} end
-    local rows = {}
+    local rows, statuses = {}, {}
     local zone = ns.GetZoneName()
     local warnSeconds = math.max(0, tonumber(ns.Get("worldBuffWarnMinutes")) or 10) * 60
     for i = 1, #WORLD_BUFFS do
         local buff = WORLD_BUFFS[i]
         if AppliesToFaction(buff) then
-            local aura, readable = FindAura(buff.spells)
+            local aura, activeSpellID, readable = FindAura(buff.spells)
             if aura and ns.Get("showActiveWorldBuffs") then
                 local left = Remaining(aura)
                 if left and left > warnSeconds and ns.ScheduleTimedProviderRefresh then
                     ns.ScheduleTimedProviderRefresh(left - warnSeconds)
                 end
-                rows[#rows + 1] = {
+                local status = {
                     key = "world-active-" .. buff.key,
                     label = buff.label,
                     detail = left and (ns.FormatDuration(left) .. " remaining") or "Active",
                     state = left and left <= warnSeconds and "warning" or "ready",
-                    icon = Texture(buff.spells[1]),
+                    icon = Texture(activeSpellID or buff.spells[1]),
+                    spellID = activeSpellID or buff.spells[1],
+                    worldBuff = true,
                 }
+                statuses[#statuses + 1] = status
+                rows[#rows + 1] = status
             elseif not readable then
                 rows[#rows + 1] = {
                     key = "world-unknown-" .. buff.key,
@@ -150,7 +154,13 @@ local function Build()
             end
         end
     end
-    return { id = "world-buffs", title = "World Buffs", rows = rows }
+    return {
+        id = "world-buffs",
+        title = "World Buffs",
+        statuses = statuses,
+        prependStatuses = true,
+        rows = rows,
+    }
 end
 
 ns.RegisterProvider("world-buffs", 15, Build)

@@ -586,7 +586,7 @@ local function BuildWorldBuffs(pageName, parent, yOffset)
         _, h = W:SectionHeader(parent, "WORLD-BUFF STATUS", y); y = y - h
         _, h = W:DualRow(parent, y,
             Toggle("showWorldBuffs", "Enable World Buffs", "Shows active and optionally missing world buffs in their own tracker section.", true),
-            Toggle("showActiveWorldBuffs", "Show Active Buffs", "Shows known world buffs currently active on this character."))
+            Toggle("showActiveWorldBuffs", "Show Active Buffs", "Shows known world buffs currently active on this character and prepends them to the fixed buff strip."))
         y = y - h
         _, h = W:DualRow(parent, y,
             Toggle("showMissingWorldBuffs", "Show Additional Missing Buffs", "Shows other known world buffs you do not have, including where to obtain them. Your faction's Rend buff is always tracked."),
