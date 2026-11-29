@@ -1115,14 +1115,12 @@ local function AddMiningProgression(rows, profession, mapID)
 
     local detail = string.format("%s: %d known locations", topZone.name, topZone.count)
 
-    local tooltip = string.format(
-        "Mine %s for the most practical node-based skill-up route at %d Mining. Smelting difficulty is separate; a low chance from smelting the ore does not make this node obsolete.",
-        stage.name, rank)
+    local tooltip = string.format("Mine %s to improve Mining.", stage.name)
     if currentZone then
-        tooltip = tooltip .. string.format("\nThis zone has %d known %s location%s.",
-            currentZone.count, stage.name:gsub("s$", ""), currentZone.count == 1 and "" or "s")
+        tooltip = tooltip .. string.format("\n%s has %d known %s location%s.",
+            currentZone.name, currentZone.count, stage.name:gsub("s$", ""),
+            currentZone.count == 1 and "" or "s")
     end
-    tooltip = tooltip .. "\nLocation totals are recorded node positions, not guaranteed live spawns."
 
     local function ExpandedNow() return MiningProgressExpanded() end
     rows[#rows + 1] = {

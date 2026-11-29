@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.85 - 2026-11-29
+
+- Shortened the Mining skill-up tooltip to the recommended deposit and the
+  current zone's recorded location count.
+- Removed the smelting comparison, generic `this zone` wording and location
+  totals disclaimer.
+
 ## 0.9.84 - 2026-11-29
 
 - Renamed the Cooking seasonal-vendor group to `Holiday and event recipes`.
