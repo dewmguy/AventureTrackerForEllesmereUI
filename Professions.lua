@@ -130,17 +130,16 @@ local MINING_PROGRESS_STAGES = {
 }
 
 local MINING_PROGRESS_UNLOCKS = {
-    { skill = 65, name = "Tin Veins and Smelt Tin" },
-    { skill = 75, name = "Silver Veins and Smelt Silver" },
-    { skill = 125, name = "Iron Deposits and Smelt Iron" },
-    { skill = 155, name = "Gold Veins and Smelt Gold" },
-    { skill = 165, name = "Smelt Steel" },
-    { skill = 175, name = "Mithril Deposits and Smelt Mithril" },
-    { skill = 200, name = "Artisan Mining" },
-    { skill = 230, name = "Truesilver Deposits and Smelt Truesilver" },
-    { skill = 245, name = "Small Thorium Veins" },
-    { skill = 250, name = "Smelt Thorium" },
-    { skill = 275, name = "Rich Thorium Veins" },
+    { skill = 65, label = "Learn to smelt Tin next", spellID = 3304 },
+    { skill = 75, label = "Learn to smelt Silver next", spellID = 2658 },
+    { skill = 125, label = "Learn to smelt Iron next", spellID = 3307 },
+    { skill = 155, label = "Learn to smelt Gold next", spellID = 3308 },
+    { skill = 165, label = "Learn to smelt Steel next", spellID = 3569 },
+    { skill = 175, label = "Learn to smelt Mithril next", spellID = 10097 },
+    { skill = 230, label = "Learn to smelt Truesilver next", spellID = 10098 },
+    { skill = 245, label = "Mine Small Thorium Veins next", node = true },
+    { skill = 250, label = "Learn to smelt Thorium next", spellID = 16153 },
+    { skill = 275, label = "Mine Rich Thorium Veins next", node = true },
 }
 
 -- Avoid routing a character into the opposing faction's opening territories
@@ -1009,13 +1008,6 @@ local function NextMiningUnlock(rank)
     end
 end
 
-local function NextCommonMiningStage(rank)
-    for index = 1, #MINING_PROGRESS_STAGES do
-        local stage = MINING_PROGRESS_STAGES[index]
-        if stage.skill > rank then return stage end
-    end
-end
-
 local function MiningZonesForNode(nodeKey)
     local results = {}
     local catalog = ns.GatheringCatalog
@@ -1065,7 +1057,6 @@ local function AddMiningProgression(rows, profession, mapID)
     if not stage or #zones == 0 then return end
 
     local nextUnlock = NextMiningUnlock(rank)
-    local nextCommon = NextCommonMiningStage(rank)
     local topZone = zones[1]
     local currentZone
     for index = 1, #zones do
@@ -1075,27 +1066,11 @@ local function AddMiningProgression(rows, profession, mapID)
         end
     end
 
-    local milestone
-    if nextUnlock and maxRank > 0 and nextUnlock.skill > maxRank then
-        milestone = string.format("Learn the next Mining rank before %d", maxRank)
-    elseif nextUnlock then
-        local remaining = nextUnlock.skill - rank
-        milestone = string.format("Next: %s in %d point%s", nextUnlock.name,
-            remaining, remaining == 1 and "" or "s")
-    end
-
     local detail = string.format("%s: %d known locations", topZone.name, topZone.count)
-    if milestone then detail = milestone .. " • " .. detail end
 
     local tooltip = string.format(
         "Mine %s for the most practical node-based skill-up route at %d Mining. Smelting difficulty is separate; a low chance from smelting the ore does not make this node obsolete.",
         stage.name, rank)
-    if nextUnlock then
-        tooltip = tooltip .. string.format("\nNext unlock: %s at %d Mining.", nextUnlock.name, nextUnlock.skill)
-    end
-    if nextCommon and (not nextUnlock or nextCommon.skill ~= nextUnlock.skill) then
-        tooltip = tooltip .. string.format("\nNext common ore: %s at %d Mining.", nextCommon.name, nextCommon.skill)
-    end
     if currentZone then
         tooltip = tooltip .. string.format("\nThis zone has %d known %s location%s.",
             currentZone.count, stage.name:gsub("s$", ""), currentZone.count == 1 and "" or "s")
@@ -1135,6 +1110,20 @@ local function AddMiningProgression(rows, profession, mapID)
             icon = profession.icon,
             indentLevel = 1,
             visible = ExpandedNow,
+        }
+    end
+
+    if nextUnlock and (maxRank <= 0 or nextUnlock.skill <= maxRank) then
+        local remaining = nextUnlock.skill - rank
+        rows[#rows + 1] = {
+            key = string.format("mining-next-unlock-%d", nextUnlock.skill),
+            label = nextUnlock.label,
+            detail = string.format("Requires %d Mining • %d skill point%s away.",
+                nextUnlock.skill, remaining, remaining == 1 and "" or "s"),
+            tooltip = nextUnlock.node and string.format("Available at %d Mining.", nextUnlock.skill) or nil,
+            spellID = nextUnlock.spellID,
+            state = remaining <= 10 and "warning" or "info",
+            icon = nextUnlock.spellID and SpellIcon(nextUnlock.spellID) or profession.icon,
         }
     end
 end

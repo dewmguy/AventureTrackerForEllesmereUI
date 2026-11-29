@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.79 - 2026-11-29
+
+- Split Mining progression into a collapsible current-node row and a separate
+  next-unlock row.
+- Added the required Mining skill and exact points remaining beneath the next
+  smelting or node unlock, with the native smelting spell tooltip when one is
+  available.
+
 ## 0.9.78 - 2026-11-29
 
 - Removed `Purchased with ordinary coin` from vendor recipe summaries.
