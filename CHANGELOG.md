@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.83 - 2026-11-29
+
+- Changed the Mining progression row from the profession pickaxe to the ore
+  produced by its recommended deposit.
+- Changed the Mining loot-recipe summary from the profession pickaxe to the
+  generic recipe icon.
+
 ## 0.9.82 - 2026-11-29
 
 - Replaced generic Warcraft placeholder icons on unlearned smelting milestones

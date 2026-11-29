@@ -1120,7 +1120,8 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
         "lootable " .. singularTerm, "lootable " .. pluralTerm,
         RecipeCountText(profession, #grouped.loot) .. " • Found as loot from a creature or chest.",
         "Expand this list to see each " .. singularTerm .. " and its recorded loot source.",
-        nil, nil, function() return pluralTitle .. " available as loot" end)
+        nil, tonumber(profession.skillLineID) == 186 and RECIPE_ICON or nil,
+        function() return pluralTitle .. " available as loot" end)
 
     AddCandidateGroup(rows, profession, "other-sources", grouped.other,
         "attainable " .. singularTerm, "attainable " .. pluralTerm,

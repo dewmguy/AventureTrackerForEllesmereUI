@@ -121,12 +121,12 @@ local NODE_NAMES = {
 -- to replace the common-node route. Keep the recommended target on the common
 -- ore family while still telling the player when each new option unlocks.
 local MINING_PROGRESS_STAGES = {
-    { skill = 1, key = "copper_vein", name = "Copper Veins" },
-    { skill = 65, key = "tin_vein", name = "Tin Veins" },
-    { skill = 125, key = "iron_deposit", name = "Iron Deposits" },
-    { skill = 175, key = "mithril_deposit", name = "Mithril Deposits" },
-    { skill = 245, key = "small_thorium_vein", name = "Small Thorium Veins" },
-    { skill = 275, key = "rich_thorium_vein", name = "Rich Thorium Veins" },
+    { skill = 1, key = "copper_vein", name = "Copper Veins", itemID = 2770 },
+    { skill = 65, key = "tin_vein", name = "Tin Veins", itemID = 2771 },
+    { skill = 125, key = "iron_deposit", name = "Iron Deposits", itemID = 2772 },
+    { skill = 175, key = "mithril_deposit", name = "Mithril Deposits", itemID = 3858 },
+    { skill = 245, key = "small_thorium_vein", name = "Small Thorium Veins", itemID = 10620 },
+    { skill = 275, key = "rich_thorium_vein", name = "Rich Thorium Veins", itemID = 10620 },
 }
 
 local MINING_PROGRESS_UNLOCKS = {
@@ -308,8 +308,8 @@ local function SpellIcon(spellID)
     end
 end
 
-local function MiningUnlockIcon(unlock, fallback)
-    local itemID = unlock and tonumber(unlock.itemID)
+local function MiningItemIcon(entry, fallback)
+    local itemID = entry and tonumber(entry.itemID)
     if itemID and C_Item and C_Item.GetItemIconByID then
         local ok, icon = pcall(C_Item.GetItemIconByID, itemID)
         if ok and icon then return icon end
@@ -1141,7 +1141,7 @@ local function AddMiningProgression(rows, profession, mapID)
         disclosure = true,
         expanded = ExpandedNow,
         state = currentZone and "ready" or "info",
-        icon = profession.icon,
+        icon = MiningItemIcon(stage, profession.icon),
     }
 
     local nodeName = stage.name:gsub("s$", "")
@@ -1171,7 +1171,7 @@ local function AddMiningProgression(rows, profession, mapID)
             tooltip = nextUnlock.node and string.format("Available at %d Mining.", nextUnlock.skill) or nil,
             spellID = nextUnlock.spellID,
             state = remaining <= 10 and "warning" or "info",
-            icon = MiningUnlockIcon(nextUnlock, profession.icon),
+            icon = MiningItemIcon(nextUnlock, profession.icon),
         }
     end
 end
