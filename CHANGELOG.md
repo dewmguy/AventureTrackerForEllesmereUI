@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.52 - 2026-11-28
+
+- Renamed profession recipe summaries to describe where recipes are available:
+  at the trainer, from vendors, or as loot.
+- Moved recipe counts into the detail line, placing the trainer count beside
+  its total cost to match the class-trainer summary structure.
+
 ## 0.9.51 - 2026-11-28
 
 - Profession routes now prefer the character's cached live trainer price,

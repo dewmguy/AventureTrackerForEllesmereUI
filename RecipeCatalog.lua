@@ -847,8 +847,10 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
 
     AddCandidateGroup(rows, profession, "vendor-purchased", grouped.vendor,
         "vendor-purchased recipe", "vendor-purchased recipes",
-        "Available from vendors for ordinary coin.",
-        "Expand this list to see each vendor-purchased recipe, along with the vendor and location.")
+        string.format("%d recipe%s • Purchased with ordinary coin.",
+            #grouped.vendor, #grouped.vendor == 1 and "" or "s"),
+        "Expand this list to see each recipe, along with the vendor and location.",
+        nil, nil, function() return "Recipes available from vendors" end)
 
     if #merchantFavor > 0 then
         local bestName = ItemName(merchantFavor[1].entry.productID)
@@ -873,8 +875,10 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
 
     AddCandidateGroup(rows, profession, "mob-drops", grouped.drop,
         "world-drop recipe", "world-drop recipes",
-        "Dropped by enemies suitable for your current level.",
-        "Expand this list to see which enemies drop these recipes and where those enemies are found.")
+        string.format("%d recipe%s • Dropped by enemies suitable for your current level.",
+            #grouped.drop, #grouped.drop == 1 and "" or "s"),
+        "Expand this list to see each lootable recipe, the enemies that drop it, and where they are found.",
+        nil, nil, function() return "Recipes available as loot" end)
 
     AddCandidateGroup(rows, profession, "other-sources", grouped.other,
         "attainable recipe", "attainable recipes",

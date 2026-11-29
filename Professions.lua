@@ -1508,10 +1508,11 @@ local function AddTrainerRecipeRows(rows, profession)
     rows[#rows + 1] = {
         key = "trainer-recipes-total-" .. tostring(profession.skillLineID),
         label = function()
-            return string.format("%s %d trainer recipe%s available",
-                ExpandedNow() and "−" or "+", #services, #services == 1 and "" or "s")
+            return string.format("%s Recipes available at the trainer",
+                ExpandedNow() and "−" or "+")
         end,
-        detail = string.format("Total training cost: %s", FormatMoney(total)),
+        detail = string.format("%d recipe%s • Total training cost: %s",
+            #services, #services == 1 and "" or "s", FormatMoney(total)),
         tooltip = function()
             return string.format("Permanent WoW Forever trainer catalog at %d %s skill. Learn every listed recipe for %s. %s",
                 profession.rank, profession.name, FormatMoney(total), ExpandedNow()
