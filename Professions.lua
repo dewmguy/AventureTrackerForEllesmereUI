@@ -1181,8 +1181,14 @@ local function ObservedGatheringSummary(mapID, kind, zoneName)
         local catchLines = {}
         for index = 1, #items do
             local item = items[index]
-            catchLines[#catchLines + 1] = string.format("%dx %s",
-                tonumber(item.count) or 0, DisplayName(item))
+            local observedWindows = tonumber(item.windows)
+            if not observedWindows or observedWindows <= 0 then
+                observedWindows = tonumber(item.count) or 0
+            end
+            observedWindows = math.min(windows, math.max(0, observedWindows))
+            local percentage = windows > 0 and observedWindows / windows * 100 or 0
+            catchLines[#catchLines + 1] = string.format("%dx %s • %.1f%%",
+                tonumber(item.count) or 0, DisplayName(item), percentage)
             if ns.YieldForBudget then ns.YieldForBudget() end
         end
         tooltip = table.concat(catchLines, "\n")

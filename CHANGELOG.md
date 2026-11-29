@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.74 - 2026-11-29
+
+- Added the percentage of recorded fishing catches containing each item to
+  the observed-catches tooltip while retaining the raw item count.
+
 ## 0.9.73 - 2026-11-29
 
 - Added a collapsible Mining progression row that recommends the best common
