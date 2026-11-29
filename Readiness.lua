@@ -29,13 +29,30 @@ local WELL_FED = 19705
 local NUTRITIOUS_FOOD = 1248377
 local FOOD_BUFFS = { 19705, 18192, 18194, 22730, 25661, 18125, 18141 }
 
-local PALADIN_WISDOM = { 19742, 19850, 19852, 19853, 19854, 25290 }
+local PALADIN_WISDOM = { 19742, 19850, 19852, 19853, 19854, 25290, 27142 }
 local PALADIN_KINGS = { 20217 }
-local PALADIN_MIGHT = { 19740, 19834, 19835, 19836, 19837, 19838, 25291 }
-local PALADIN_SANCTUARY = { 20911, 20912, 20913, 20914 }
+local PALADIN_MIGHT = { 19740, 19834, 19835, 19836, 19837, 19838, 25291, 27140 }
+local PALADIN_SANCTUARY = { 20911, 20912, 20913, 20914, 27168 }
 local PALADIN_CONCENTRATION = { 19746 }
 local PALADIN_RETRIBUTION = { 7294, 10298, 10299, 10300, 10301 }
 local PALADIN_DEVOTION = { 465, 10290, 643, 10291, 1032, 10292, 10293 }
+local PALADIN_BLESSING_GROUPS = {
+    { key = "wisdom", spells = PALADIN_WISDOM,
+        auras = { 19742, 19850, 19852, 19853, 19854, 25290, 27142, 25894, 25918 } },
+    { key = "might", spells = PALADIN_MIGHT,
+        auras = { 19740, 19834, 19835, 19836, 19837, 19838, 25291, 27140, 25782, 25916 } },
+    { key = "kings", spells = PALADIN_KINGS,
+        auras = { 20217, 25898 } },
+    { key = "sanctuary", spells = PALADIN_SANCTUARY,
+        auras = { 20911, 20912, 20913, 20914, 27168, 25899 } },
+}
+local PALADIN_BLESSING_KEY_BY_SPELL = {}
+for groupIndex = 1, #PALADIN_BLESSING_GROUPS do
+    local group = PALADIN_BLESSING_GROUPS[groupIndex]
+    for spellIndex = 1, #group.auras do
+        PALADIN_BLESSING_KEY_BY_SPELL[group.auras[spellIndex]] = group.key
+    end
+end
 
 local CLASS_REQUIREMENTS = {
     WARRIOR = {
@@ -54,7 +71,7 @@ local CLASS_REQUIREMENTS = {
     },
     PALADIN = {
         { key = "blessing", label = "Blessing", scope = "party", expectedMinutes = 5,
-            spells = { 19742, 19850, 19852, 19853, 19854, 25290, 20217, 19740, 19834, 19835, 19836, 19837, 19838, 25291, 20911, 20912, 20913, 20914, 25894, 25918, 25898, 25782, 25916, 25899 },
+            spells = { 19742, 19850, 19852, 19853, 19854, 25290, 27142, 20217, 19740, 19834, 19835, 19836, 19837, 19838, 25291, 27140, 20911, 20912, 20913, 20914, 27168, 25894, 25918, 25898, 25782, 25916, 25899 },
             preferredByRole = {
                 TANK = { PALADIN_SANCTUARY, PALADIN_KINGS, PALADIN_MIGHT },
                 HEALER = { PALADIN_WISDOM, PALADIN_KINGS },
@@ -185,6 +202,52 @@ local function FirstPreferred(groups)
     end
 end
 
+local function PreferenceGroups(requirement, role)
+    if role == "SOLO" and requirement.preferredBySpec then
+        local groups = requirement.preferredBySpec[CurrentSpecKey()]
+        if groups then return groups end
+    end
+    return requirement.preferredByRole and requirement.preferredByRole[role]
+end
+
+local function FirstPreferredWithout(groups, excluded)
+    if type(groups) ~= "table" then return nil end
+    for index = 1, #groups do
+        local known = FirstKnown(groups[index])
+        local key = known and PALADIN_BLESSING_KEY_BY_SPELL[known]
+        if known and not excluded[key] then return known end
+    end
+end
+
+local function FirstBlessingWithout(excluded)
+    for index = 1, #PALADIN_BLESSING_GROUPS do
+        local group = PALADIN_BLESSING_GROUPS[index]
+        if not excluded[group.key] then
+            local known = FirstKnown(group.spells)
+            if known then return known end
+        end
+    end
+end
+
+local function PallyPowerAssignedBlessing()
+    local pp = _G.PallyPower
+    if type(pp) ~= "table" or type(pp.GetSpellID) ~= "function"
+        or type(pp.ClassToID) ~= "table" or type(pp.Spells) ~= "table" then
+        return nil
+    end
+    local _, classToken = UnitClass("player")
+    local classID = classToken and pp.ClassToID[classToken]
+    if not classID then return nil end
+    local ok, assignmentID = pcall(pp.GetSpellID, pp, classID, pp.player)
+    assignmentID = ok and tonumber(assignmentID) or nil
+    local assignedName = assignmentID and assignmentID > 0 and pp.Spells[assignmentID]
+    if type(assignedName) ~= "string" or assignedName == "" then return nil end
+    for index = 1, #PALADIN_BLESSING_GROUPS do
+        local known = FirstKnown(PALADIN_BLESSING_GROUPS[index].spells)
+        if known and SpellName(known) == assignedName then return known end
+    end
+end
+
 local function RecentSpell(requirement, role)
     local root = ns.DB().lastClassBuffSpellsByCharacter
     local character = type(root) == "table" and root[ns.CharacterKey()]
@@ -213,12 +276,17 @@ local function SelectRequirementSpell(requirement, role, activeSpellID)
     end
     local recent = RecentSpell(requirement, role)
     if recent then return recent end
-    local groups
-    if role == "SOLO" and requirement.preferredBySpec then
-        groups = requirement.preferredBySpec[CurrentSpecKey()]
-    end
-    groups = groups or (requirement.preferredByRole and requirement.preferredByRole[role])
+    local groups = PreferenceGroups(requirement, role)
     return FirstPreferred(groups) or FirstKnown(requirement.spells or {})
+end
+
+local function SelectPaladinBlessing(requirement, role, activeBlessings)
+    if next(activeBlessings) then
+        return FirstPreferredWithout(PreferenceGroups(requirement, role), activeBlessings)
+            or FirstBlessingWithout(activeBlessings)
+            or SelectRequirementSpell(requirement, role)
+    end
+    return PallyPowerAssignedBlessing() or SelectRequirementSpell(requirement, role)
 end
 
 local function FindAura(spells, unit)
@@ -255,6 +323,51 @@ local function FindAura(spells, unit)
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     return nil, nil, true
+end
+
+local function FindPaladinBlessings(unit)
+    unit = unit or "player"
+    local active, firstAura, firstSpellID = {}, nil, nil
+    if unit == "player" then
+        local readable = true
+        for groupIndex = 1, #PALADIN_BLESSING_GROUPS do
+            local group = PALADIN_BLESSING_GROUPS[groupIndex]
+            local aura, spellID, auraReadable = FindAura(group.auras, unit)
+            if not auraReadable then readable = false end
+            if aura then
+                active[group.key] = true
+                if not firstAura then firstAura, firstSpellID = aura, spellID end
+            end
+        end
+        return firstAura, firstSpellID, readable, active
+    end
+
+    if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then
+        return nil, nil, false, active
+    end
+    local names = {}
+    for groupIndex = 1, #PALADIN_BLESSING_GROUPS do
+        local group = PALADIN_BLESSING_GROUPS[groupIndex]
+        for spellIndex = 1, #group.auras do
+            local name = SpellName(group.auras[spellIndex])
+            if type(name) == "string" and not IsSecret(name) then names[name] = group.key end
+        end
+    end
+    for index = 1, 255 do
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, index, "HELPFUL")
+        if not ok or IsSecret(aura) then return nil, nil, false, active end
+        if not aura then break end
+        local spellID = aura.spellId or aura.spellID
+        local name = aura.name
+        if IsSecret(spellID) or IsSecret(name) then return nil, nil, false, active end
+        local key = PALADIN_BLESSING_KEY_BY_SPELL[spellID] or names[name]
+        if key then
+            active[key] = true
+            if not firstAura then firstAura, firstSpellID = aura, spellID end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return firstAura, firstSpellID, true, active
 end
 
 local function UnitLabel(unit)
@@ -1061,6 +1174,7 @@ local function BuildClass(statuses, rows, warnSeconds, coverage)
                 icon = req.kind == "weapon" and 134850 or SpellTexture(knownSpell or req.spells[1]),
             }
             local activeSpellID
+            local units, missing, activeBlessings
             if req.kind == "weapon" then
                 local active, remaining = WeaponState()
                 if active == nil then
@@ -1076,8 +1190,9 @@ local function BuildClass(statuses, rows, warnSeconds, coverage)
                     status.state, status.detail = "missing", "Apply a suitable " .. req.label:lower() .. "."
                 end
             else
-                local units = BuffUnits(req, role)
-                local missing, expiring = {}, {}
+                units = BuffUnits(req, role)
+                missing, activeBlessings = {}, {}
+                local expiring = {}
                 local shortest, readable, campCovered = nil, true, false
                 for unitIndex = 1, #units do
                     local target = units[unitIndex]
@@ -1085,12 +1200,22 @@ local function BuildClass(statuses, rows, warnSeconds, coverage)
                     if covered then
                         campCovered = true
                     else
-                        local aura, auraSpellID, auraReadable = FindAura(req.spells, target.unit)
+                        local aura, auraSpellID, auraReadable, unitBlessings
+                        if req.key == "blessing" then
+                            aura, auraSpellID, auraReadable, unitBlessings = FindPaladinBlessings(target.unit)
+                        else
+                            aura, auraSpellID, auraReadable = FindAura(req.spells, target.unit)
+                        end
                         if not auraReadable then
                             readable = false
                         elseif not aura then
                             missing[#missing + 1] = target.label
                         else
+                            if req.key == "blessing" then
+                                for blessingKey in pairs(unitBlessings or {}) do
+                                    activeBlessings[blessingKey] = true
+                                end
+                            end
                             if target.unit == "player" and auraSpellID then activeSpellID = auraSpellID end
                             local remaining = AuraRemaining(aura)
                             if remaining then shortest = math.min(shortest or remaining, remaining) end
@@ -1126,9 +1251,16 @@ local function BuildClass(statuses, rows, warnSeconds, coverage)
                 end
             end
             if req.kind ~= "weapon" then
-                local selectedSpellID = SelectRequirementSpell(req, role, activeSpellID)
+                local selectedSpellID = req.key == "blessing"
+                    and SelectPaladinBlessing(req, role, activeBlessings or {})
+                    or SelectRequirementSpell(req, role, activeSpellID)
                 if selectedSpellID then
                     local selectedName = SpellName(selectedSpellID) or req.label
+                    if req.key == "blessing" and status.state == "missing" then
+                        status.detail = #units > 1
+                            and string.format("Apply %s to %s.", selectedName, UnitList(missing))
+                            or "Apply " .. selectedName .. "."
+                    end
                     status.icon = SpellTexture(selectedSpellID) or status.icon
                     status.spellID = selectedSpellID
                     status.castSpellID = selectedSpellID

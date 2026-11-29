@@ -2341,9 +2341,12 @@ events:SetScript("OnEvent", function(_, event, ...)
             if ns.RequestRefresh then ns.RequestRefresh(false, "initial geometry settled") end
         end)
     elseif event == "ADDON_LOADED" then
-        if (...) == "EllesmereUIDamageMeters" then
+        local loadedAddon = ...
+        if loadedAddon == "EllesmereUIDamageMeters" then
             UpdateLockIcon()
             ns.RequestRefresh(false, "damage meter loaded")
+        elseif loadedAddon == "PallyPower" then
+            ns.RequestRefresh({ "readiness" }, "PallyPower loaded")
         end
     else
         local providers = ProvidersForTrackerEvent(event, ...)

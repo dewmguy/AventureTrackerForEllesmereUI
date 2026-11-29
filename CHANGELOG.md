@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.48 - 2026-11-28
+
+- Replaced the generic missing `Apply Blessing` guidance with the exact
+  recommended blessing and matching secure-cast action.
+- Avoids Kings, Wisdom, Might, or Sanctuary already active in the party when
+  choosing an alternative; otherwise honors the effective PallyPower personal
+  or class assignment when available.
+
 ## 0.9.47 - 2026-11-28
 
 - Removed the redundant protected spell cast after profession rows open a
