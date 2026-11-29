@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.60 - 2026-11-28
+
+- Renamed the owned-recipe summary to `Recipes available in your bags`.
+- Added an independent `Recipes available in your bank` summary and expansion
+  state, including recipes that have copies in both locations.
+
 ## 0.9.59 - 2026-11-28
 
 - Crafting-material rows now show the native item tooltip, allowing installed

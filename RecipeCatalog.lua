@@ -798,20 +798,6 @@ local function AddCandidateGroup(rows, profession, group, candidates, singular, 
     end
 end
 
-local function OwnedInventoryLabel(candidates)
-    local hasBags, hasBank = false, false
-    for index = 1, #candidates do
-        local source = candidates[index].source
-        hasBags = hasBags or (tonumber(source.bagCount) or 0) > 0
-        hasBank = hasBank or (tonumber(source.bankCount) or 0) > 0
-    end
-    local location = hasBags and hasBank and "your bags and bank"
-        or hasBank and "your bank"
-        or "your bags"
-    return string.format("You have %d recipe%s in %s",
-        #candidates, #candidates == 1 and "" or "s", location)
-end
-
 local function BestOwnedUpgradeDetail(candidates)
     local best
     for index = 1, #candidates do
@@ -826,6 +812,12 @@ local function BestOwnedUpgradeDetail(candidates)
         or "Upgrade"
     return string.format("%s for %s • +%d item levels",
         quality, best.slot or "gear", best.delta)
+end
+
+local function OwnedRecipeDetail(candidates)
+    local detail = string.format("%d recipe%s", #candidates, #candidates == 1 and "" or "s")
+    local upgrade = BestOwnedUpgradeDetail(candidates)
+    return upgrade ~= "" and (detail .. " • " .. upgrade) or detail
 end
 
 local function MerchantFavorCandidates(profession, mapID, learned)
@@ -907,7 +899,8 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
     if #candidates == 0 and #merchantFavor == 0 then return end
 
     local grouped = {
-        owned = {},
+        ownedBags = {},
+        ownedBank = {},
         vendor = {},
         quest = {},
         object = {},
@@ -916,15 +909,31 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
     }
     for index = 1, #candidates do
         local candidate = candidates[index]
-        local target = grouped[candidate.source.kind] or grouped.other
-        target[#target + 1] = candidate
+        if candidate.source.kind == "owned" then
+            if (tonumber(candidate.source.bagCount) or 0) > 0 then
+                grouped.ownedBags[#grouped.ownedBags + 1] = candidate
+            end
+            if (tonumber(candidate.source.bankCount) or 0) > 0 then
+                grouped.ownedBank[#grouped.ownedBank + 1] = candidate
+            end
+        else
+            local target = grouped[candidate.source.kind] or grouped.other
+            target[#target + 1] = candidate
+        end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
 
-    AddCandidateGroup(rows, profession, "ready-to-learn", grouped.owned,
+    AddCandidateGroup(rows, profession, "ready-to-learn-bags", grouped.ownedBags,
         "recipe in bags", "recipes in bags",
-        BestOwnedUpgradeDetail(grouped.owned),
-        "Expand this list to review the recipe items you own.", "info", nil, OwnedInventoryLabel)
+        OwnedRecipeDetail(grouped.ownedBags),
+        "Expand this list to review the recipe items in your bags.", "info", nil,
+        function() return "Recipes available in your bags" end)
+
+    AddCandidateGroup(rows, profession, "ready-to-learn-bank", grouped.ownedBank,
+        "recipe in bank", "recipes in bank",
+        OwnedRecipeDetail(grouped.ownedBank),
+        "Expand this list to review the recipe items in your bank.", "info", nil,
+        function() return "Recipes available in your bank" end)
 
     AddCandidateGroup(rows, profession, "vendor-purchased", grouped.vendor,
         "vendor-purchased recipe", "vendor-purchased recipes",
