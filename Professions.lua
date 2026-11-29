@@ -558,6 +558,31 @@ local function ToggleCraftedGearMaterials(skillLineID, itemID)
     end
 end
 
+local function CookingFoodExpansionKey()
+    return tostring(ns.CharacterKey()) .. ":185:best-well-fed-food"
+end
+
+local function CookingFoodExpanded()
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    return type(source) == "table" and source[CookingFoodExpansionKey()] == true
+end
+
+local function ToggleCookingFood()
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    local copy = {}
+    if type(source) == "table" then
+        for key, value in pairs(source) do copy[key] = value end
+    end
+    local key = CookingFoodExpansionKey()
+    copy[key] = not (copy[key] == true)
+    ns.Set("professionRecipeCatalogExpandedByCharacter", copy, true)
+    if ns.RequestPresentationRefresh then
+        ns.RequestPresentationRefresh("best cooking food expansion")
+    elseif ns.RequestRefresh then
+        ns.RequestRefresh(false, "best cooking food expansion")
+    end
+end
+
 local function MiningProgressExpansionKey()
     return tostring(ns.CharacterKey()) .. ":186:mining-progression-zones"
 end
@@ -1845,7 +1870,7 @@ local function ProfessionRecipeTerms(profession)
     return "recipe", "recipes", "Recipes"
 end
 
-local function ItemTooltip(itemID)
+local function ItemTooltip(itemID, clickHint)
     return function(owner)
         GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
         local handled = false
@@ -1856,6 +1881,7 @@ local function ItemTooltip(itemID)
             handled = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(itemID))
         end
         if not handled then return false end
+        if clickHint then GameTooltip:AddLine(clickHint, 0.55, 0.82, 1, true) end
         GameTooltip:Show()
         return true
     end
@@ -1945,6 +1971,84 @@ local function AddRecipePlan(rows, profession, professions, mapID, reuseSelected
         return true
     end
     return false
+end
+
+local function AddBestCookingFoodRow(rows, profession)
+    if tonumber(profession.skillLineID) ~= 185 or not ns.GetBestCraftedCombatFood then return false end
+    local food = ns.GetBestCraftedCombatFood("professions")
+    if not food then return false end
+
+    local materials, materialByItem = {}, {}
+    for _, reagent in ipairs(food.reagents or {}) do
+        local itemID = tonumber(reagent.itemID)
+        local quantity = math.max(1, tonumber(reagent.quantity) or 1)
+        if itemID then
+            local material = materialByItem[itemID]
+            if material then
+                material.required = material.required + quantity
+            else
+                material = {
+                    itemID = itemID,
+                    name = reagent.name or ItemName(itemID),
+                    required = quantity,
+                }
+                materialByItem[itemID] = material
+                materials[#materials + 1] = material
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+
+    local function ExpandedNow() return CookingFoodExpanded() end
+    local function MaterialsReady()
+        if #materials == 0 then return false end
+        for index = 1, #materials do
+            if GetItemCount(materials[index].itemID) < materials[index].required then return false end
+        end
+        return true
+    end
+    local role = food.role or (ns.GetCombatFoodRole and ns.GetCombatFoodRole()) or ns.GetRole()
+    local roleLabel = ns.ROLE_LABELS[role] or role or "current role"
+    rows[#rows + 1] = {
+        key = "best-cooking-food-" .. tostring(food.itemID),
+        label = function()
+            return string.format("%s Best Well Fed food: %s", ExpandedNow() and "−" or "+", food.name)
+        end,
+        detail = string.format("%s • Recommended for %s • %d ingredient%s",
+            food.effect, roleLabel, #materials, #materials == 1 and "" or "s"),
+        tooltipFunc = ItemTooltip(food.itemID, "Click to show or hide the required ingredients."),
+        state = function() return MaterialsReady() and "ready" or "warning" end,
+        icon = food.icon or profession.icon,
+        onClick = function() ToggleCookingFood() end,
+        clickHint = function()
+            return ExpandedNow() and "Click to hide the required ingredients."
+                or "Click to show the required ingredients."
+        end,
+        disclosure = true,
+        expanded = ExpandedNow,
+    }
+    for index = 1, #materials do
+        local material = materials[index]
+        rows[#rows + 1] = {
+            key = string.format("best-cooking-food-material-%s-%s",
+                tostring(food.itemID), tostring(material.itemID)),
+            label = string.format("%dx %s", material.required, material.name),
+            detail = function()
+                local have = GetItemCount(material.itemID)
+                local need = math.max(0, material.required - have)
+                return need > 0 and string.format("%d in bags • %d more needed", have, need)
+                    or string.format("%d in bags • ready", have)
+            end,
+            tooltipFunc = ItemTooltip(material.itemID),
+            state = function()
+                return GetItemCount(material.itemID) >= material.required and "ready" or "warning"
+            end,
+            icon = RankItemIcon(material.itemID, profession.icon),
+            indentLevel = 1,
+            visible = ExpandedNow,
+        }
+    end
+    return true
 end
 
 local function AddCraftedGearUpgradeRows(rows, profession)
@@ -2185,7 +2289,7 @@ local function AppendRows(target, source)
 end
 
 local function BuildStableProfessionRows(profession, professions, mapID, zoneName)
-    local beforeRoute, gearRows, afterRoute = {}, {}, {}
+    local beforeRoute, foodRows, gearRows, afterRoute = {}, {}, {}, {}
     if CRAFTING_PROFESSIONS[profession.skillLineID] then
         AddRankPlan(beforeRoute, profession, mapID)
         if ns.Get("showProfessionGear") then AddCraftedGearUpgradeRows(gearRows, profession) end
@@ -2196,10 +2300,12 @@ local function BuildStableProfessionRows(profession, professions, mapID, zoneNam
         end
     end
 
+    if profession.skillLineID == 185 then AddBestCookingFoodRow(foodRows, profession) end
+
     if TRAINER_PROFESSIONS[profession.skillLineID] then AddTrainerRecipeRows(afterRoute, profession) end
     if ns.AddRecipeCatalogRows then ns.AddRecipeCatalogRows(afterRoute, profession, professions, mapID) end
     AddLocalOpportunity(afterRoute, profession, mapID, zoneName, true)
-    return { beforeRoute = beforeRoute, gearRows = gearRows, afterRoute = afterRoute }
+    return { beforeRoute = beforeRoute, foodRows = foodRows, gearRows = gearRows, afterRoute = afterRoute }
 end
 
 local function BuildProfessionRows(profession, professions, mapID, zoneName, inventoryOnly)
@@ -2214,6 +2320,7 @@ local function BuildProfessionRows(profession, professions, mapID, zoneName, inv
     if CRAFTING_PROFESSIONS[profession.skillLineID] and ns.Get("showProfessionSynergy") then
         AddRecipePlan(rows, profession, professions, mapID, inventoryOnly)
     end
+    AppendRows(rows, stable.foodRows)
     -- Gear upgrades are a separate equipment recommendation and never replace
     -- or alter the single authoritative profession-levelling route above.
     AppendRows(rows, stable.gearRows)

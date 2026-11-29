@@ -577,6 +577,37 @@ local FOOD_WEIGHTS = {
     CASTER = { strength = 0, agility = 0, intellect = 6, stamina = 1, spirit = 2, attackPower = 0, spellPower = 5, healing = 2, crit = 3, mana5 = 2 },
 }
 
+local FOOD_SPEC_ROLES = {
+    ARMS = "PHYSICAL", FURY = "PHYSICAL", PROTECTION = "TANK",
+    HOLY = "HEALER", RETRIBUTION = "PHYSICAL",
+    ["BEAST MASTERY"] = "PHYSICAL", MARKSMANSHIP = "PHYSICAL", SURVIVAL = "PHYSICAL",
+    ASSASSINATION = "PHYSICAL", COMBAT = "PHYSICAL", SUBTLETY = "PHYSICAL",
+    DISCIPLINE = "HEALER", SHADOW = "CASTER",
+    ELEMENTAL = "CASTER", ENHANCEMENT = "PHYSICAL", RESTORATION = "HEALER",
+    ARCANE = "CASTER", FIRE = "CASTER", FROST = "CASTER",
+    AFFLICTION = "CASTER", DEMONOLOGY = "CASTER", DESTRUCTION = "CASTER",
+    BALANCE = "CASTER", ["FERAL COMBAT"] = "PHYSICAL", FERAL = "PHYSICAL",
+}
+
+local FOOD_CLASS_ROLES = {
+    WARRIOR = "PHYSICAL", HUNTER = "PHYSICAL", ROGUE = "PHYSICAL",
+    MAGE = "CASTER", WARLOCK = "CASTER",
+}
+
+function ns.GetCombatFoodRole()
+    local selected = ns.GetRole()
+    if selected and selected ~= "SOLO" then return selected end
+    local spec = ns.GetCurrentSpecializationName and ns.GetCurrentSpecializationName()
+    local inferred = spec and FOOD_SPEC_ROLES[tostring(spec):upper()]
+    if inferred then return inferred end
+    local classToken
+    if UnitClass then
+        local _, token = UnitClass("player")
+        classToken = token
+    end
+    return FOOD_CLASS_ROLES[classToken] or "SOLO"
+end
+
 local FOOD_STAT_DEFS = {
     { key = "strength", label = "Strength", phrases = { "strength" } },
     { key = "agility", label = "Agility", phrases = { "agility" } },
@@ -736,7 +767,7 @@ function ns.GetReadinessInventorySignature()
         for bag in pairs(foodBagDirty) do ScanFoodBag(bag) end
     end
 
-    local role = ns.GetRole()
+    local role = ns.GetCombatFoodRole()
     local classificationRevision = foodCacheRevision[role] or 0
     local cachedSignature = foodSignatureCache[role]
     if cachedSignature and cachedSignature.inventoryRevision == foodInventoryRevision
@@ -771,21 +802,21 @@ function ns.GetReadinessInventorySignature()
     return sleepingSignature .. "|" .. signature
 end
 
-local function EvaluateCombatFood(itemID)
-    local role = ns.GetRole()
+local function EvaluateCombatFood(itemID, dataProvider)
+    local role = ns.GetCombatFoodRole()
     foodCache[role] = foodCache[role] or {}
     local cached = foodCache[role][itemID]
     if cached ~= nil then return cached or nil end
 
     local ok, name, _, _, itemLevel, requiredLevel, _, _, _, _, icon = pcall(C_Item.GetItemInfo, itemID)
     if not ok or not name or IsSecret(name) then
-        if ns.RequestItemData then ns.RequestItemData(itemID, "readiness") end
+        if ns.RequestItemData then ns.RequestItemData(itemID, dataProvider or "readiness") end
         return nil
     end
     if C_Item and C_Item.IsItemDataCachedByID then
         local cacheOK, ready = pcall(C_Item.IsItemDataCachedByID, itemID)
         if cacheOK and ready ~= true then
-            if ns.RequestItemData then ns.RequestItemData(itemID, "readiness") end
+            if ns.RequestItemData then ns.RequestItemData(itemID, dataProvider or "readiness") end
             return nil
         end
     end
@@ -903,19 +934,39 @@ local function RecipeOutput(recipeID)
     end
 end
 
-local function BestCraftedCombatFood()
+local cookingCatalogBySpell
+
+local function CookingCatalogBySpell()
+    if cookingCatalogBySpell then return cookingCatalogBySpell end
+    cookingCatalogBySpell = {}
+    for _, entry in ipairs(ns.GetRecipeCatalogForProfession
+        and ns.GetRecipeCatalogForProfession(185) or {}) do
+        cookingCatalogBySpell[tonumber(entry.spellID)] = entry
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return cookingCatalogBySpell
+end
+
+local function BestCraftedCombatFood(dataProvider)
     local recipes = {}
+    local recipeDetails = {}
+    local knownFromCache = {}
     for recipeID, itemID in pairs(ns.CookingFoodRecipes or {}) do
         recipes[recipeID] = itemID
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
+    local catalog = CookingCatalogBySpell()
+    for recipeID in pairs(recipes) do recipeDetails[recipeID] = catalog[recipeID] end
     -- The durable profession snapshot and shipped seed replace the broad live
     -- GetAllRecipeIDs call. Readiness must never enumerate a profession merely
     -- because an aura changed.
     local cookingCache = ns.GetProfessionRecipeCache and ns.GetProfessionRecipeCache(185, "Cooking")
     for _, recipe in pairs(cookingCache and cookingCache.recipes or {}) do
         if recipe.recipeID and recipe.resultItemID then
-            recipes[tonumber(recipe.recipeID)] = tonumber(recipe.resultItemID)
+            local recipeID = tonumber(recipe.recipeID)
+            recipes[recipeID] = tonumber(recipe.resultItemID)
+            recipeDetails[recipeID] = recipe
+            knownFromCache[recipeID] = true
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
@@ -927,18 +978,27 @@ local function BestCraftedCombatFood()
             local ok, value = pcall(C_TradeSkillUI.GetRecipeInfo, recipeID)
             if ok and type(value) == "table" then info = value end
         end
-        if itemID and RecipeKnown(recipeID, info) then
-            local food = EvaluateCombatFood(itemID)
+        if itemID and (knownFromCache[recipeID] or RecipeKnown(recipeID, info)) then
+            local food = EvaluateCombatFood(itemID, dataProvider)
             if food then
-                food.recipeID = recipeID
-                food.recipeName = (info and info.name) or SpellName(recipeID) or food.name
-                best = BetterFood(food, best)
+                local candidate = {}
+                for key, value in pairs(food) do candidate[key] = value end
+                local recipe = recipeDetails[recipeID]
+                candidate.count = nil
+                candidate.recipeID = recipeID
+                candidate.recipeName = (info and info.name) or (recipe and recipe.name)
+                    or SpellName(recipeID) or food.name
+                candidate.reagents = recipe and recipe.reagents or {}
+                candidate.role = ns.GetCombatFoodRole()
+                best = BetterFood(candidate, best)
             end
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     return best
 end
+
+ns.GetBestCraftedCombatFood = BestCraftedCombatFood
 
 local function IsAtMaxLevel()
     local level = UnitLevel("player") or 0

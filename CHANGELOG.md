@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.88 - 2026-11-29
+
+- Added a collapsible Cooking recommendation for the best learned Well Fed
+  food for the character's active role and unambiguous class specialization.
+- Expanded recommendations list the ingredients for one craft with live bag
+  counts and missing quantities.
+
 ## 0.9.87 - 2026-11-29
 
 - Hidden Recipe: Thistle Tea from Cooking recommendations for characters that
