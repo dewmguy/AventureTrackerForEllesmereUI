@@ -2065,10 +2065,13 @@ local function QueueProfessionLoginRecovery()
 end
 
 local professionScanTimer
+local professionAuditPending = false
 local function EnqueueProfessionCacheScan()
     if not ns.QueueBudgetedWork then return end
+    local auditExisting = professionAuditPending
+    professionAuditPending = false
     ns.QueueBudgetedWork("profession-recipe-scan", function()
-        return ns.ScanProfessionRecipes and ns.ScanProfessionRecipes() or false
+        return ns.ScanProfessionRecipes and ns.ScanProfessionRecipes(auditExisting) or false
     end, function(changed)
         if changed then ns.RequestRefresh("professions", "profession recipe cache changed") end
     end, function()
@@ -2076,7 +2079,8 @@ local function EnqueueProfessionCacheScan()
     end)
 end
 
-local function QueueProfessionCacheScan()
+local function QueueProfessionCacheScan(auditExisting)
+    if auditExisting then professionAuditPending = true end
     if professionScanTimer and professionScanTimer.Cancel then professionScanTimer:Cancel() end
     if not (C_Timer and C_Timer.NewTimer) then
         EnqueueProfessionCacheScan()
@@ -2280,7 +2284,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         return
     end
     if event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" then
-        QueueProfessionCacheScan()
+        QueueProfessionCacheScan(event == "TRADE_SKILL_SHOW")
         return
     elseif event == "TRADE_SKILL_CLOSE" then
         if professionScanTimer and professionScanTimer.Cancel then professionScanTimer:Cancel() end

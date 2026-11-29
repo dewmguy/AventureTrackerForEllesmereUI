@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.57 - 2026-11-28
+
+- Prevented learned recipes omitted by an older profession snapshot from
+  appearing under vendor, loot, quest-reward, or Merchant's Favor recipes.
+- Added one lightweight learned-recipe audit per opened profession per login;
+  a full schematic refresh runs only when that audit finds missing recipes.
+
 ## 0.9.56 - 2026-11-28
 
 - Replaced long enemy lists for broadly dropped recipes with concise source

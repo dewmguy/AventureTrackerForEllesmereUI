@@ -579,6 +579,15 @@ local function LearnedSpells(profession)
     return learned, cache
 end
 
+local function RecipeIsKnown(spellID, learned)
+    spellID = tonumber(spellID)
+    if not spellID then return false end
+    if learned and learned[spellID] then return true end
+    -- The persistent profession snapshot is the fast path, but the spellbook
+    -- remains authoritative when an older snapshot omitted a learned recipe.
+    return ns.IsProfessionRecipeKnown and ns.IsProfessionRecipeKnown(spellID) == true
+end
+
 local function ExpansionKey(profession, group)
     local key = tostring(ns.CharacterKey()) .. ":" .. tostring(profession.skillLineID)
     return group and (key .. ":" .. group) or key
@@ -724,7 +733,7 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
     for _, entry in ipairs(ns.GetRecipeCatalogForProfession(profession.skillLineID)) do
         local approximateSkill = math.max(1, (entry.yellowAt or 0) - 25)
         local requiredLevel = ItemRequiredLevel(entry.productID)
-        if not learned[entry.spellID] and not (excludedSpells and excludedSpells[entry.spellID])
+        if not RecipeIsKnown(entry.spellID, learned) and not (excludedSpells and excludedSpells[entry.spellID])
             and not hidden[entry.productID] then
             local source = RecipeSource(entry, areaID)
             local owned = source and source.kind == "owned"
@@ -831,7 +840,7 @@ local function MerchantFavorCandidates(profession, mapID, learned)
         local teachingItemID = tonumber(fact.teachingItemID) or 0
         local displayItemID = productID > 0 and productID or teachingItemID
         if fact.favor and fact.spellID and displayItemID > 0 and teachingItemID > 0
-            and not learned[fact.spellID]
+            and not RecipeIsKnown(fact.spellID, learned)
             and skill <= rank + 15
             and (requiredLevel <= 0 or requiredLevel <= playerLevel + 5) then
             local source = BestSourceForItem(teachingItemID, areaID, true)

@@ -185,6 +185,7 @@ local SLOT_LABELS = {
 -- recipes into Blacksmithing or First Aid caches.
 local RECIPE_CACHE_VERSION = 3
 local TRAINER_CACHE_VERSION = 2
+local auditedRecipeCaches = {}
 
 local function ProfessionList()
     if not GetProfessions or not GetProfessionInfo then return {} end
@@ -699,7 +700,7 @@ local function RecipeBelongsToProfession(recipeID, skillLineID)
     return recipeSkillLine == skillLineID or rootSkillLine == skillLineID
 end
 
-function ns.ScanProfessionRecipes()
+function ns.ScanProfessionRecipes(auditExisting)
     if ns.IsCombatRestricted() or not (C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo
         and (C_TradeSkillUI.GetAllRecipeIDs or C_TradeSkillUI.GetFilteredRecipeIDs) and C_TradeSkillUI.GetRecipeInfo
         and C_TradeSkillUI.GetRecipeSchematic) then return false end
@@ -723,7 +724,9 @@ function ns.ScanProfessionRecipes()
     skillLineID = profession.skillLineID
 
     local existing = RecipeCache(skillLineID, profession.name)
-    if existing and existing.dirty ~= true then
+    local auditKey = tostring(ns.CharacterKey()) .. ":" .. tostring(skillLineID)
+    local shouldAudit = auditExisting == true and auditedRecipeCaches[auditKey] ~= true
+    if existing and existing.dirty ~= true and not shouldAudit then
         -- The recipe snapshot is already durable SavedVariables data. Opening
         -- the same profession is not evidence that its learned recipes changed.
         existing.rank = profession.rank
@@ -740,6 +743,30 @@ function ns.ScanProfessionRecipes()
     if not gotIDs then return false end
     if type(returned) == "table" then recipeIDs = returned end
     if #recipeIDs == 0 then return false end
+
+    if existing and existing.dirty ~= true and shouldAudit then
+        -- Persistent snapshots avoid repeating the expensive schematic scan on
+        -- every profession-window event. Once per login, compare only the
+        -- authoritative learned flags and repair the snapshot if it is missing
+        -- a recipe learned before the cache/event tracking was introduced.
+        local missingLearnedRecipe = false
+        for i = 1, #recipeIDs do
+            local recipeID = recipeIDs[i]
+            local infoOK, info = pcall(C_TradeSkillUI.GetRecipeInfo, recipeID)
+            if infoOK and type(info) == "table" and info.learned
+                and RecipeBelongsToProfession(recipeID, skillLineID)
+                and not (existing.recipes and existing.recipes[tostring(recipeID)]) then
+                missingLearnedRecipe = true
+                break
+            end
+            if ns.YieldForBudget then ns.YieldForBudget() end
+        end
+        auditedRecipeCaches[auditKey] = true
+        if not missingLearnedRecipe then
+            existing.rank = profession.rank
+            return false
+        end
+    end
 
     local db = ns.DB()
     if type(db.professionRecipeCache) ~= "table" then db.professionRecipeCache = {} end
@@ -814,6 +841,7 @@ function ns.ScanProfessionRecipes()
     cache.learnedCount = learnedCount
     cache.dirty = nil
     character[cacheKey] = cache
+    auditedRecipeCaches[auditKey] = true
     return learnedCount > 0
 end
 
