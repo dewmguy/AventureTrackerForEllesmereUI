@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.91 - 2026-11-29
+
+- Made `Observed catches in <zone>` expandable without rescanning gathering
+  history.
+- Added one indented row per observed item showing its total count and the
+  percentage of recorded fishing catches in which it appeared.
+
 ## 0.9.90 - 2026-11-29
 
 - Made the 5% Nutritious-food kill-XP bonus the first Well Fed recommendation

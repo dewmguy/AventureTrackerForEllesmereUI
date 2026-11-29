@@ -649,6 +649,32 @@ local function ToggleLocalMining(mapID)
     end
 end
 
+local function ObservedFishingExpansionKey(mapID)
+    return string.format("%s:356:observed-catches:%s",
+        tostring(ns.CharacterKey()), tostring(mapID or 0))
+end
+
+local function ObservedFishingExpanded(mapID)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    return type(source) == "table" and source[ObservedFishingExpansionKey(mapID)] == true
+end
+
+local function ToggleObservedFishing(mapID)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    local copy = {}
+    if type(source) == "table" then
+        for key, value in pairs(source) do copy[key] = value end
+    end
+    local key = ObservedFishingExpansionKey(mapID)
+    copy[key] = not (copy[key] == true)
+    ns.Set("professionRecipeCatalogExpandedByCharacter", copy, true)
+    if ns.RequestPresentationRefresh then
+        ns.RequestPresentationRefresh("observed fishing expansion")
+    elseif ns.RequestRefresh then
+        ns.RequestRefresh(false, "observed fishing expansion")
+    end
+end
+
 local function CleanTrainerTooltipText(value)
     if type(value) ~= "string" or (_G.issecretvalue and _G.issecretvalue(value)) then return "" end
     return value:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
@@ -1214,7 +1240,7 @@ local function AddMiningProgression(rows, profession, mapID)
     end
 end
 
-local function ObservedGatheringSummary(mapID, kind, zoneName)
+local function ObservedGatheringSummary(mapID, kind, zoneName, fallbackIcon)
     if not ns.Get("showObservedGathering") or not ns.GetObservedGathering then return nil end
     local bucketKind = kind == "fish" and "fishing" or kind == "skin" and "skinning" or nil
     if not bucketKind then return nil end
@@ -1252,8 +1278,11 @@ local function ObservedGatheringSummary(mapID, kind, zoneName)
         and string.format("%d local %s recorded.", windows, sampleLabel)
         or string.format("%s • %d local %s recorded.", itemSummary, windows, sampleLabel)
     local tooltip
+    local childRows
     if bucketKind == "fishing" then
         local catchLines = {}
+        local function ExpandedNow() return ObservedFishingExpanded(mapID) end
+        childRows = {}
         for index = 1, #items do
             local item = items[index]
             local observedWindows = tonumber(item.windows)
@@ -1264,6 +1293,16 @@ local function ObservedGatheringSummary(mapID, kind, zoneName)
             local percentage = windows > 0 and observedWindows / windows * 100 or 0
             catchLines[#catchLines + 1] = string.format("%dx %s • %.1f%%",
                 tonumber(item.count) or 0, DisplayName(item), percentage)
+            childRows[#childRows + 1] = {
+                key = string.format("observed-356-%s-%s", tostring(mapID or 0), tostring(item.itemID)),
+                label = DisplayName(item),
+                detail = string.format("%d caught • %.1f%% of catches",
+                    tonumber(item.count) or 0, percentage),
+                state = "info",
+                icon = MiningItemIcon(item, fallbackIcon),
+                indentLevel = 1,
+                visible = ExpandedNow,
+            }
             if ns.YieldForBudget then ns.YieldForBudget() end
         end
         tooltip = table.concat(catchLines, "\n")
@@ -1272,11 +1311,25 @@ local function ObservedGatheringSummary(mapID, kind, zoneName)
             windows, sampleLabel)
     end
     local zoneLabel = type(zoneName) == "string" and zoneName ~= "" and zoneName or "this zone"
-    return {
-        label = bucketKind == "fishing" and ("Observed catches in " .. zoneLabel) or "Observed skinning materials",
+    local summary = {
+        label = bucketKind == "fishing" and function()
+            return string.format("%s Observed catches in %s",
+                ObservedFishingExpanded(mapID) and "−" or "+", zoneLabel)
+        end or "Observed skinning materials",
         detail = detail,
         tooltip = tooltip,
     }
+    if bucketKind == "fishing" then
+        local function ExpandedNow() return ObservedFishingExpanded(mapID) end
+        summary.onClick = function() ToggleObservedFishing(mapID) end
+        summary.clickHint = function()
+            return ExpandedNow() and "Click to hide observed catches."
+                or "Click to show observed catches."
+        end
+        summary.disclosure = true
+        summary.expanded = ExpandedNow
+    end
+    return summary, childRows
 end
 
 local function FishingOpportunityRow(profession, zoneName, summary)
@@ -1404,12 +1457,13 @@ local function AddLocalOpportunity(rows, profession, mapID, zoneName, includeObs
     if row then rows[#rows + 1] = row end
     for index = 1, #(childRows or {}) do rows[#rows + 1] = childRows[index] end
     if includeObserved then
-        local observed = ObservedGatheringSummary(mapID, kind, zoneName)
+        local observed, observedRows = ObservedGatheringSummary(mapID, kind, zoneName, profession.icon)
         if observed then
             observed.key = "observed-" .. tostring(profession.skillLineID)
             observed.state = "info"
             observed.icon = profession.icon
             rows[#rows + 1] = observed
+            for index = 1, #(observedRows or {}) do rows[#rows + 1] = observedRows[index] end
         end
     end
 end
