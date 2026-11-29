@@ -482,11 +482,18 @@ local function AcquisitionText(material, mapID, zoneName, professions)
     return string.format("%s %dx %s%s%s", SourceVerb(fact.kind), material.need, material.name, names, where), fact
 end
 
-local function RecipeLearnText(candidate, mapID)
+local function RecipeLearnText(candidate, profession, recipeName, mapID)
     local fact = candidate.training
     local source = fact and fact.source or ""
     if source:find("trainer", 1, true) then
-        local price = fact.cost > 0 and (" for " .. FormatMoney(fact.cost)) or ""
+        local actualCost = ns.GetProfessionTrainerPrice
+            and ns.GetProfessionTrainerPrice(profession.skillLineID, recipeName, fact.cost)
+        local price = ""
+        if actualCost ~= nil then
+            price = actualCost > 0 and (" for " .. FormatMoney(actualCost)) or ""
+        elseif fact.cost > 0 then
+            price = " (base price " .. FormatMoney(fact.cost) .. ")"
+        end
         return "Learn it from a profession trainer" .. price
     end
     local acquisition = ns.GetRecipeAcquisitionFact and ns.GetRecipeAcquisitionFact(candidate.entry, mapID)
@@ -538,7 +545,8 @@ function ns.AddProfessionRouteRow(rows, profession, professions, mapID, zoneName
     local state = "ready"
     if not candidate.learned then
         label = "Learn " .. recipeName
-        detail = RecipeLearnText(candidate, mapID) .. string.format("; then craft to %d.", candidate.target)
+        detail = RecipeLearnText(candidate, profession, recipeName, mapID)
+            .. string.format("; then craft to %d.", candidate.target)
         state = "warning"
     else
         local missing = MissingMaterials(candidate)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.51 - 2026-11-28
+
+- Profession routes now prefer the character's cached live trainer price,
+  including reputation discounts such as `8s` becoming `7s 20c`.
+- Expanded trainer scans to retain visible future recipes, allowing their
+  exact discounted prices to remain available after the trainer closes.
+- Labels catalogue-only costs as base prices instead of presenting them as the
+  exact amount the current character will pay.
+
 ## 0.9.50 - 2026-11-28
 
 - Omitted a trailing zero-copper denomination from formatted costs, so a

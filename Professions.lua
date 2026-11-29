@@ -143,7 +143,7 @@ local SLOT_LABELS = {
 -- is not the open profession's skill-line ID on Forever and could merge Cooking
 -- recipes into Blacksmithing or First Aid caches.
 local RECIPE_CACHE_VERSION = 3
-local TRAINER_CACHE_VERSION = 1
+local TRAINER_CACHE_VERSION = 2
 
 local function ProfessionList()
     if not GetProfessions or not GetProfessionInfo then return {} end
@@ -336,6 +336,62 @@ local function ProfessionTrainerCache(skillLineID)
     return type(character) == "table" and character[tostring(skillLineID)] or nil
 end
 
+local NormalizeProfessionName
+
+-- Trainer APIs return the price this character actually pays, including any
+-- faction discount.  The permanent catalogue deliberately stores the neutral
+-- base price, so use a cached exact price when possible and otherwise apply a
+-- discount observed from another service at the same profession trainer.
+function ns.GetProfessionTrainerPrice(skillLineID, recipeName, baseCost)
+    baseCost = math.max(0, math.floor(tonumber(baseCost) or 0))
+    if baseCost == 0 then return 0, "base" end
+
+    local cache = ProfessionTrainerCache(skillLineID)
+    local cachedServices = type(cache) == "table" and cache.services or nil
+    if type(cachedServices) ~= "table" or #cachedServices == 0 then return nil end
+
+    local liveByName = {}
+    for _, service in ipairs(cachedServices) do
+        local key = NormalizeProfessionName(service.name)
+        if key then liveByName[key] = service end
+    end
+
+    local wanted = NormalizeProfessionName(recipeName)
+    local exact = wanted and liveByName[wanted]
+    if exact and tonumber(exact.cost) and tonumber(exact.cost) > 0 then
+        return math.floor(tonumber(exact.cost) + 0.5), "live"
+    end
+
+    local ratios = {}
+    for _, fact in ipairs(ns.GetPermanentProfessionTraining
+        and ns.GetPermanentProfessionTraining(skillLineID) or {}) do
+        local catalogueCost = tonumber(fact.cost) or 0
+        if catalogueCost > 0 then
+            local name = SpellName(fact.spellID)
+            if not name and (tonumber(fact.productID) or 0) > 0 then
+                name = ItemName(fact.productID)
+            end
+            local live = name and liveByName[NormalizeProfessionName(name)]
+            local liveCost = live and tonumber(live.cost)
+            if liveCost and liveCost > 0 then
+                local ratio = liveCost / catalogueCost
+                if ratio >= 0.5 and ratio <= 1.05 then
+                    ratios[#ratios + 1] = ratio
+                end
+            end
+        end
+    end
+    if #ratios == 0 then return nil end
+
+    table.sort(ratios)
+    local middle = math.floor((#ratios + 1) / 2)
+    local ratio = ratios[middle]
+    if #ratios % 2 == 0 then
+        ratio = (ratio + ratios[middle + 1]) / 2
+    end
+    return math.max(1, math.floor(baseCost * ratio + 0.5)), "inferred"
+end
+
 local function ProfessionTrainerExpanded(skillLineID)
     local root = ns.DB().professionTrainerExpandedByCharacter
     local character = type(root) == "table" and root[ns.CharacterKey()]
@@ -395,7 +451,7 @@ local function TrainerTooltipText(index, serviceName)
     return #parts > 0 and table.concat(parts, "\n") or nil
 end
 
-local function NormalizeProfessionName(value)
+NormalizeProfessionName = function(value)
     if type(value) ~= "string" or (_G.issecretvalue and _G.issecretvalue(value)) then return nil end
     return value:lower():gsub("^%s+", ""):gsub("%s+$", "")
 end
@@ -512,7 +568,8 @@ function ns.ScanProfessionTrainer()
                     bucket = { profession = profession, services = {}, total = 0 }
                     buckets[cacheKey] = bucket
                 end
-                if service.serviceType == "available" and not IsProfessionRankService(service, profession, stepIndex) then
+                if (service.serviceType == "available" or service.serviceType == "unavailable")
+                    and not IsProfessionRankService(service, profession, stepIndex) then
                     service.requiredSkill = requiredSkill
                     service.icon = service.icon or profession.icon
                     bucket.services[#bucket.services + 1] = service
