@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.37 - 2026-11-28
+
+- Hid profession-rank trainer directions until the character meets both the
+  required level and skill; eligible rank upgrades still name the trainer.
+- Replaced Mining's generic minimap reminder with the zone's recorded ore
+  types, ordered by known node prevalence, and hid the row in capital cities
+  or zones without useful node data.
+
 ## 0.9.36 - 2026-11-28
 
 - Changed profession recipe-item summaries from `recipes ready to learn` to

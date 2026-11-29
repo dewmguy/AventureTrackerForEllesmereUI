@@ -35,6 +35,25 @@ local GATHERING_KINDS = {
     [356] = "fish", -- Fishing
 }
 
+local CITY_MAPS = {
+    [1453] = true, -- Stormwind City
+    [1454] = true, -- Orgrimmar
+    [1455] = true, -- Ironforge
+    [1456] = true, -- Thunder Bluff
+    [1457] = true, -- Darnassus
+    [1458] = true, -- Undercity
+}
+
+local CITY_NAMES = {
+    ["Stormwind City"] = true,
+    ["Orgrimmar"] = true,
+    ["Ironforge"] = true,
+    ["Thunder Bluff"] = true,
+    ["Darnassus"] = true,
+    ["Undercity"] = true,
+    ["City of Dalaran"] = true,
+}
+
 -- A profession rank becomes trainable before the previous rank is capped.
 local RANK_GOALS = {
     [75] = { skill = 50, level = 10, name = "Journeyman", nextCap = 150 },
@@ -805,13 +824,29 @@ local function AddLocalOpportunity(rows, profession, mapID, zoneName, includeObs
     if not ns.Get("showProfessionZoneHints") or not GATHERING_HINTS[profession.skillLineID] then return end
     local kind = GATHERING_KINDS[profession.skillLineID]
     local summary = GatheringSummary(mapID, kind)
-    local row = profession.skillLineID == 356 and FishingOpportunityRow(profession, zoneName, summary) or {
-        key = "local-" .. tostring(profession.skillLineID),
-        label = summary and "Available here" or "Local opportunities",
-        detail = summary or GATHERING_HINTS[profession.skillLineID],
-        state = "info",
-        icon = profession.icon,
-    }
+    local row
+    if profession.skillLineID == 356 then
+        row = FishingOpportunityRow(profession, zoneName, summary)
+    elseif profession.skillLineID == 186 then
+        -- City node records are usually incidental or unreachable, and a
+        -- generic reminder to watch the minimap does not help a miner.
+        if CITY_MAPS[tonumber(mapID)] or CITY_NAMES[zoneName] or not summary then return end
+        row = {
+            key = "local-186",
+            label = "Ore found here",
+            detail = summary,
+            state = "info",
+            icon = profession.icon,
+        }
+    else
+        row = {
+            key = "local-" .. tostring(profession.skillLineID),
+            label = summary and "Available here" or "Local opportunities",
+            detail = summary or GATHERING_HINTS[profession.skillLineID],
+            state = "info",
+            icon = profession.icon,
+        }
+    end
     if row then rows[#rows + 1] = row end
     if includeObserved then
         local observed = ObservedGatheringSummary(mapID, kind)
@@ -878,9 +913,10 @@ local function AddRankPlan(rows, profession, mapID)
         rows[#rows + 1] = {
             key = "rank-goal-" .. tostring(profession.skillLineID),
             label = label,
-            detail = levelNeeded > 0
-                and string.format("Requires level %d and %d skill; learn it from %s.", goal.level, goal.skill, source)
-                or string.format("At %d skill, learn it from %s.", goal.skill, source),
+            detail = levelNeeded > 0 and remaining > 0
+                and string.format("Requires level %d and %d skill.", goal.level, goal.skill)
+                or levelNeeded > 0 and string.format("Requires level %d.", goal.level)
+                or string.format("Requires %d skill.", goal.skill),
             state = (remaining <= 10 or remaining == 0) and "warning" or "info",
             icon = profession.icon,
             onClick = function() OpenProfession(profession.name) end,
