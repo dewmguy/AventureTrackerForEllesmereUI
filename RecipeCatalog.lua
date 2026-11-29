@@ -28,7 +28,9 @@ local recipeItemsBySpell
 local sourceIndexState
 local RecipeSource
 local areaNameCache = {}
+local areaMapIDCache = {}
 local dungeonAreaSetCache
+local vendorLocationCache = {}
 local recipeItemLookup
 local recipeItemsByBag = {}
 local dirtyRecipeBags = {}
@@ -119,7 +121,7 @@ function ns.GetRecipeItemInventorySignature()
     return table.concat(values, ";")
 end
 
-local function RecipeItemTooltip(itemID)
+local function RecipeItemTooltip(itemID, clickHint)
     return function(owner)
         GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
         local handled = false
@@ -130,6 +132,7 @@ local function RecipeItemTooltip(itemID)
             handled = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(itemID))
         end
         if not handled then return false end
+        if clickHint then GameTooltip:AddLine(clickHint, 0.55, 0.82, 1, true) end
         GameTooltip:Show()
         return true
     end
@@ -390,6 +393,25 @@ AreaName = function(areaID)
     return name
 end
 
+local function AreaMapID(areaID)
+    areaID = tonumber(areaID)
+    if not areaID then return nil end
+    local cached = areaMapIDCache[areaID]
+    if cached ~= nil then return cached or nil end
+
+    local library = _G.LibQuestieDB
+    if not (library and library.Support and type(library.Support.Get) == "function") then
+        return nil
+    end
+    local ok, zones = pcall(library.Support.Get, "ZoneDB")
+    if not ok or type(zones) ~= "table" then return nil end
+    local private = type(zones.private) == "table" and zones.private or {}
+    local reverse = Materialize(zones.areaIdToUiMapId or private.areaIdToUiMapId)
+    local mapID = reverse and tonumber(reverse[areaID])
+    areaMapIDCache[areaID] = mapID or false
+    return mapID
+end
+
 local function SpawnZoneName(entity, ids, preferredAreaID)
     if AnySpawnHere(entity, ids, preferredAreaID) then return AreaName(preferredAreaID) end
     local names = {}
@@ -411,6 +433,64 @@ local function SpawnZoneName(entity, ids, preferredAreaID)
     end
     ns.BudgetedSort(ordered, function(a, b) return a < b end)
     return ordered[1]
+end
+
+local function BetterVendorLocation(candidate, current)
+    if not current then return true end
+    if candidate.localSource ~= current.localSource then return candidate.localSource end
+    if candidate.zoneName ~= current.zoneName then return candidate.zoneName < current.zoneName end
+    if candidate.vendorName ~= current.vendorName then return candidate.vendorName < current.vendorName end
+    if candidate.x ~= current.x then return candidate.x < current.x end
+    return candidate.y < current.y
+end
+
+local function NpcVendorLocation(npcDB, npcID, preferredAreaID)
+    npcID = tonumber(npcID)
+    if not npcID then return nil end
+    local cacheKey = string.format("%d:%s", npcID, tostring(preferredAreaID or 0))
+    if vendorLocationCache[cacheKey] then return vendorLocationCache[cacheKey] end
+
+    local vendorName = ns.QuestData.Value(npcDB, "name", npcID)
+    local spawns = ns.QuestData.Value(npcDB, "spawns", npcID)
+    if not vendorName or type(spawns) ~= "table" then return nil end
+
+    local best
+    for areaID, coordinates in pairs(spawns) do
+        areaID = tonumber(areaID)
+        local zoneName = areaID and AreaName(areaID)
+        if zoneName and type(coordinates) == "table" then
+            for _, coordinate in pairs(coordinates) do
+                local x = type(coordinate) == "table" and tonumber(coordinate[1]) or nil
+                local y = type(coordinate) == "table" and tonumber(coordinate[2]) or nil
+                if x and y and x >= 0 and y >= 0 then
+                    local candidate = {
+                        vendorName = vendorName,
+                        zoneName = zoneName,
+                        coordinateText = string.format("%.1f, %.1f", x, y),
+                        localSource = tonumber(areaID) == tonumber(preferredAreaID),
+                        areaID = areaID,
+                        x = x,
+                        y = y,
+                    }
+                    if BetterVendorLocation(candidate, best) then best = candidate end
+                end
+                if ns.YieldForBudget then ns.YieldForBudget() end
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    if best then vendorLocationCache[cacheKey] = best end
+    return best
+end
+
+local function PreferredVendorLocation(npcDB, ids, preferredAreaID)
+    local best
+    for _, npcID in pairs(type(ids) == "table" and ids or {}) do
+        local candidate = NpcVendorLocation(npcDB, npcID, preferredAreaID)
+        if candidate and BetterVendorLocation(candidate, best) then best = candidate end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return best
 end
 
 local function DungeonAreaSet()
@@ -505,7 +585,8 @@ local function BestSourceForItem(itemID, areaID, ignoreInventory)
     end
 
     local best
-    local function Consider(score, localSource, detail, kind, zoneName, names, note)
+    local function Consider(score, localSource, detail, kind, zoneName, names, note,
+        vendorName, coordinateText, vendorAreaID, vendorX, vendorY)
         score = score + (localSource and 30 or 0)
         if not best or score > best.score then
             if zoneName then detail = detail .. " in " .. zoneName end
@@ -514,6 +595,8 @@ local function BestSourceForItem(itemID, areaID, ignoreInventory)
                 detail = detail,
                 tooltip = detail .. "." .. (note and (" " .. note) or ""),
                 kind = kind, zoneName = zoneName, names = names,
+                vendorName = vendorName, coordinateText = coordinateText,
+                vendorAreaID = vendorAreaID, vendorX = vendorX, vendorY = vendorY,
             }
         end
     end
@@ -522,9 +605,12 @@ local function BestSourceForItem(itemID, areaID, ignoreInventory)
     local vendorNames, vendorCount = Names(npcDB, vendors, 3)
     if vendorCount > 0 then
         local localSource = AnySpawnHere(npcDB, vendors, areaID)
+        local location = PreferredVendorLocation(npcDB, vendors, areaID)
         Consider(120, localSource, "Sold by " .. vendorNames,
-            "vendor", SpawnZoneName(npcDB, vendors, areaID), vendorNames,
-            "Stock and price may vary.")
+            "vendor", location and location.zoneName or SpawnZoneName(npcDB, vendors, areaID),
+            vendorNames, "Stock and price may vary.", location and location.vendorName,
+            location and location.coordinateText, location and location.areaID,
+            location and location.x, location and location.y)
     end
 
     local drops = ReasonableDrops(npcDB, ns.QuestData.Value(itemDB, "npcDrops", itemID))
@@ -841,14 +927,40 @@ local function CandidateDetail(candidate, sourceDetail)
     return requirement ~= "" and requirement or classification
 end
 
+local function PrintVendorMapLink(source)
+    if InCombatLockdown and InCombatLockdown() then
+        print("|cff0cd29fAdventure Tracker:|r Vendor map links are available after combat.")
+        return
+    end
+    local mapID = AreaMapID(source.vendorAreaID)
+    if not (mapID and source.vendorX and source.vendorY) then
+        print("|cff0cd29fAdventure Tracker:|r A native map pin is not available for this vendor location.")
+        return
+    end
+    if C_Map and C_Map.CanSetUserWaypointOnMap
+        and not C_Map.CanSetUserWaypointOnMap(mapID) then
+        print("|cff0cd29fAdventure Tracker:|r A native map pin cannot be placed on this map.")
+        return
+    end
+    local label = string.format("%s — %s", source.vendorName or "Recipe vendor",
+        source.zoneName or "Vendor location")
+    local link = string.format("|cffffff00|Hworldmap:%d:%d:%d|h[%s]|h|r", mapID,
+        math.floor(source.vendorX * 100 + 0.5), math.floor(source.vendorY * 100 + 0.5),
+        _G.MAP_PIN_HYPERLINK or "Map Pin")
+    print(string.format("|cff0cd29fAdventure Tracker:|r %s %s |cff9ca3af(%.1f, %.1f)|r",
+        link, label, source.vendorX, source.vendorY))
+    print("|cff0cd29fAdventure Tracker:|r Click the link to place Blizzard's map pin.")
+end
+
 local function CandidateRow(candidate, indent, group)
     local entry, source = candidate.entry, candidate.source
     local productName = ItemName(entry.productID)
     local _, _, term = RecipeTerms(candidate.profession)
     local sourceDetail = source.detail or ""
     if source.kind == "vendor" and source.names then
-        sourceDetail = "Sold by " .. source.names
+        sourceDetail = "Sold by " .. (source.vendorName or source.names)
         if source.zoneName then sourceDetail = sourceDetail .. " • " .. source.zoneName end
+        if source.coordinateText then sourceDetail = sourceDetail .. " (" .. source.coordinateText .. ")" end
     elseif source.kind == "owned" then
         sourceDetail = ""
     end
@@ -868,9 +980,14 @@ local function CandidateRow(candidate, indent, group)
         -- Every item-taught profession recipe should behave like the recipe
         -- item itself. Source information remains in the row detail while the
         -- native tooltip supplies the exact taught recipe and requirements.
-        row.tooltipFunc = RecipeItemTooltip(source.itemID)
+        row.tooltipFunc = RecipeItemTooltip(source.itemID, source.vendorAreaID
+            and "Click to send this vendor's map-pin link to chat." or nil)
     else
         row.tooltip = source.tooltip
+    end
+    if source.vendorAreaID and source.vendorX and source.vendorY then
+        row.onClick = function() PrintVendorMapLink(source) end
+        row.clickHint = "Click to send this vendor's map-pin link to chat."
     end
     return row
 end
@@ -1144,7 +1261,8 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(_, _, addonName)
     if addonName == "QuestieDB" then
-        sourceIndexState, recipeItemsBySpell, areaNameCache, dungeonAreaSetCache = nil, nil, {}, nil
+        sourceIndexState, recipeItemsBySpell, areaNameCache, areaMapIDCache, dungeonAreaSetCache = nil, nil, {}, {}, nil
+        vendorLocationCache = {}
         if ns.RequestRefresh then ns.RequestRefresh("professions", "QuestieDB loaded") end
     end
 end)

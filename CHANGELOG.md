@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.86 - 2026-11-29
+
+- Added QuestieDB coordinates to vendor-sourced recipe rows for every
+  profession.
+- Prefer a faction-eligible vendor in the player's current zone, then fall back
+  to a deterministic recorded vendor location elsewhere.
+- Clicking a vendor recipe row now sends its safe, native map-pin link to chat.
+
 ## 0.9.85 - 2026-11-29
 
 - Shortened the Mining skill-up tooltip to the recommended deposit and the
