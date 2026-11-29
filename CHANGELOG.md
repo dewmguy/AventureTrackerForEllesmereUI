@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.80 - 2026-11-29
+
+- Corrected Cracked Blacksmith Hammer so its plan appears only under Merchant's
+  Favor vendors.
+- Refined the current and next Mining progression labels.
+- Separated Feast of Winter Veil Cooking recipes from ordinary vendor recipes.
+- Added the quest location to quest-reward recipe sources and clarified the
+  shared loot-source wording.
+- Shortened item-based profession-rank guidance so exact vendor coordinates no
+  longer run into a redundant cap explanation.
+
 ## 0.9.79 - 2026-11-29
 
 - Split Mining progression into a collapsible current-node row and a separate

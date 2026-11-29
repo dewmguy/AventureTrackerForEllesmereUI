@@ -121,25 +121,25 @@ local NODE_NAMES = {
 -- to replace the common-node route. Keep the recommended target on the common
 -- ore family while still telling the player when each new option unlocks.
 local MINING_PROGRESS_STAGES = {
-    { skill = 1, key = "copper_vein", name = "Copper Veins" },
-    { skill = 65, key = "tin_vein", name = "Tin Veins" },
-    { skill = 125, key = "iron_deposit", name = "Iron Deposits" },
-    { skill = 175, key = "mithril_deposit", name = "Mithril Deposits" },
-    { skill = 245, key = "small_thorium_vein", name = "Small Thorium Veins" },
-    { skill = 275, key = "rich_thorium_vein", name = "Rich Thorium Veins" },
+    { skill = 1, key = "copper_vein", name = "Copper Veins", ore = "Copper" },
+    { skill = 65, key = "tin_vein", name = "Tin Veins", ore = "Tin" },
+    { skill = 125, key = "iron_deposit", name = "Iron Deposits", ore = "Iron" },
+    { skill = 175, key = "mithril_deposit", name = "Mithril Deposits", ore = "Mithril" },
+    { skill = 245, key = "small_thorium_vein", name = "Small Thorium Veins", ore = "Thorium" },
+    { skill = 275, key = "rich_thorium_vein", name = "Rich Thorium Veins", ore = "Thorium" },
 }
 
 local MINING_PROGRESS_UNLOCKS = {
-    { skill = 65, label = "Learn to smelt Tin next", spellID = 3304 },
-    { skill = 75, label = "Learn to smelt Silver next", spellID = 2658 },
-    { skill = 125, label = "Learn to smelt Iron next", spellID = 3307 },
-    { skill = 155, label = "Learn to smelt Gold next", spellID = 3308 },
-    { skill = 165, label = "Learn to smelt Steel next", spellID = 3569 },
-    { skill = 175, label = "Learn to smelt Mithril next", spellID = 10097 },
-    { skill = 230, label = "Learn to smelt Truesilver next", spellID = 10098 },
-    { skill = 245, label = "Mine Small Thorium Veins next", node = true },
-    { skill = 250, label = "Learn to smelt Thorium next", spellID = 16153 },
-    { skill = 275, label = "Mine Rich Thorium Veins next", node = true },
+    { skill = 65, label = "Next up: learn to smelt Tin", spellID = 3304 },
+    { skill = 75, label = "Next up: learn to smelt Silver", spellID = 2658 },
+    { skill = 125, label = "Next up: learn to smelt Iron", spellID = 3307 },
+    { skill = 155, label = "Next up: learn to smelt Gold", spellID = 3308 },
+    { skill = 165, label = "Next up: learn to smelt Steel", spellID = 3569 },
+    { skill = 175, label = "Next up: learn to smelt Mithril", spellID = 10097 },
+    { skill = 230, label = "Next up: learn to smelt Truesilver", spellID = 10098 },
+    { skill = 245, label = "Next up: mine Small Thorium Veins", node = true },
+    { skill = 250, label = "Next up: learn to smelt Thorium", spellID = 16153 },
+    { skill = 275, label = "Next up: mine Rich Thorium Veins", node = true },
 }
 
 -- Avoid routing a character into the opposing faction's opening territories
@@ -1081,7 +1081,8 @@ local function AddMiningProgression(rows, profession, mapID)
     rows[#rows + 1] = {
         key = "mining-progression",
         label = function()
-            return string.format("%s Mine %s for skill-ups", ExpandedNow() and "−" or "+", stage.name)
+            return string.format("%s Mine and smelt %s to improve skill",
+                ExpandedNow() and "−" or "+", stage.ore)
         end,
         detail = detail,
         tooltip = tooltip,
@@ -1361,9 +1362,9 @@ local function RankAction(profession, goal, source, ready)
         end or string.format("%s usable in %%d point%%s", itemName)
         local detail = ready and function()
             return RankItemCount(goal.itemID) > 0
-                and string.format("In your bags • raises the cap to %d.", goal.nextCap)
-                or string.format("Sold by %s • raises the cap to %d.", source, goal.nextCap)
-        end or string.format("Sold by %s • raises the cap to %d.", source, goal.nextCap)
+                and "In your bags."
+                or string.format("Sold by %s.", source)
+        end or string.format("Sold by %s.", source)
         local tooltip = guidance.tooltip and (source .. "\n" .. guidance.tooltip) or source
         return label, detail, nil, RankItemIcon(goal.itemID, profession.icon), tooltip
     end

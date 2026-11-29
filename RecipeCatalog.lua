@@ -19,6 +19,10 @@ local PROFESSION_INDEX = {
 }
 local MERCHANT_FAVOR_CURRENCY_ID = 3402
 local RECIPE_ICON = 134939
+local EVENT_VENDOR_RECIPE_SPELLS = {
+    [21143] = "Feast of Winter Veil", -- Gingerbread Cookie
+    [21144] = "Feast of Winter Veil", -- Egg Nog
+}
 local catalogByProfession
 local recipeItemsBySpell
 local sourceIndexState
@@ -31,6 +35,7 @@ local dirtyRecipeBags = {}
 local recipeBagsInitialized = false
 local productMetadataCache = {}
 local productMetadataPending = {}
+local AreaName
 
 local function Materialize(value)
     if type(value) == "table" then return value end
@@ -266,6 +271,34 @@ local function Names(entity, ids, limit)
     return text, total
 end
 
+local function QuestRewardNames(questDB, ids, limit)
+    local values, seen = {}, {}
+    if type(ids) == "table" then
+        for _, id in pairs(ids) do
+            id = tonumber(id)
+            local name = id and ns.QuestData.Value(questDB, "name", id)
+            if name then
+                local zoneName = AreaName(ns.QuestData.Value(questDB, "zoneOrSort", id))
+                local value = zoneName and (name .. " in " .. zoneName) or name
+                if not seen[value] then
+                    seen[value] = true
+                    values[#values + 1] = value
+                end
+            end
+            if ns.YieldForBudget then ns.YieldForBudget() end
+        end
+    end
+    ns.BudgetedSort(values, function(a, b) return a < b end)
+    local total = #values
+    while #values > (limit or 2) do
+        values[#values] = nil
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    local text = table.concat(values, ", ")
+    if total > #values then text = text .. string.format(" +%d more", total - #values) end
+    return text, total
+end
+
 local function FactionEligibleVendors(npcDB, ids)
     if type(ids) ~= "table" then return nil end
     local playerFaction = UnitFactionGroup and UnitFactionGroup("player")
@@ -315,7 +348,7 @@ local function LocalSpawnIDs(entity, ids, areaID)
     return #localIDs > 0 and localIDs or ids
 end
 
-local function AreaName(areaID)
+AreaName = function(areaID)
     areaID = tonumber(areaID)
     if not areaID then return nil end
     local cached = areaNameCache[areaID]
@@ -530,7 +563,7 @@ local function BestSourceForItem(itemID, areaID, ignoreInventory)
             end
             if ns.YieldForBudget then ns.YieldForBudget() end
         end
-        local questNames, questCount = Names(questDB, available, 2)
+        local questNames, questCount = QuestRewardNames(questDB, available, 2)
         if questCount > 0 then
             Consider(100, false, "Reward from " .. questNames,
                 "quest", nil, questNames)
@@ -928,6 +961,20 @@ local function OwnedRecipeDetail(profession, candidates)
     return RecipeCountText(profession, #candidates)
 end
 
+local function EventVendorDetail(profession, candidates)
+    local events = {}
+    for index = 1, #candidates do
+        local eventName = candidates[index].eventName
+        if eventName then events[eventName] = true end
+    end
+    local names = {}
+    for eventName in pairs(events) do names[#names + 1] = eventName end
+    ns.BudgetedSort(names, function(a, b) return a < b end)
+    local suffix = #names == 1 and (" • Available during " .. names[1] .. ".")
+        or " • Available during a holiday or event."
+    return RecipeCountText(profession, #candidates) .. suffix
+end
+
 local function MerchantFavorCandidates(profession, mapID, learned)
     local areaID = ns.ResolveQuestieAreaID and ns.ResolveQuestieAreaID(mapID)
     local candidates = {}
@@ -999,6 +1046,7 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
         ownedBags = {},
         ownedBank = {},
         vendor = {},
+        eventVendor = {},
         quest = {},
         loot = {},
         other = {},
@@ -1014,6 +1062,10 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
             end
         elseif candidate.source.kind == "drop" or candidate.source.kind == "object" then
             grouped.loot[#grouped.loot + 1] = candidate
+        elseif candidate.source.kind == "vendor" and tonumber(profession.skillLineID) == 185
+            and EVENT_VENDOR_RECIPE_SPELLS[tonumber(candidate.entry.spellID)] then
+            candidate.eventName = EVENT_VENDOR_RECIPE_SPELLS[tonumber(candidate.entry.spellID)]
+            grouped.eventVendor[#grouped.eventVendor + 1] = candidate
         else
             local target = grouped[candidate.source.kind] or grouped.other
             target[#target + 1] = candidate
@@ -1039,6 +1091,12 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
         "Expand this list to see each " .. singularTerm .. ", along with the vendor and location.",
         nil, nil, function() return pluralTitle .. " available from vendors" end)
 
+    AddCandidateGroup(rows, profession, "event-vendors", grouped.eventVendor,
+        "event vendor " .. singularTerm, "event vendor " .. pluralTerm,
+        EventVendorDetail(profession, grouped.eventVendor),
+        "These vendors are available only while their holiday or event is active.",
+        nil, nil, function() return pluralTitle .. " available during holidays and events" end)
+
     if #merchantFavor > 0 then
         local detail = favorQuantity > 0
             and string.format("%s • You have %d Merchant's Favor.",
@@ -1060,7 +1118,7 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
 
     AddCandidateGroup(rows, profession, "mob-drops", grouped.loot,
         "lootable " .. singularTerm, "lootable " .. pluralTerm,
-        RecipeCountText(profession, #grouped.loot) .. " • Found as creature or world-object loot.",
+        RecipeCountText(profession, #grouped.loot) .. " • Found as loot from a creature or chest.",
         "Expand this list to see each " .. singularTerm .. " and its recorded loot source.",
         nil, nil, function() return pluralTitle .. " available as loot" end)
 
