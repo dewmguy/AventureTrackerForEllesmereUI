@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.43 - 2026-11-28
+
+- Renamed the Character trainer disclosure to `<Class> trainer skills
+  available` and moved its skill count beside the total training cost on the
+  detail line.
+
 ## 0.9.42 - 2026-11-28
 
 - Added `PvP quest` to the quest right-click report menu and batch report

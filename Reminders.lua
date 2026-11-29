@@ -550,12 +550,14 @@ local function Build()
     end
 
     if ns.Get("showClassTrainerSkills") then
+        local cache = TrainerCache()
         local services = StaticTrainerServices and StaticTrainerServices()
         if type(services) ~= "table" then
-            local cache = TrainerCache()
             services = type(cache) == "table" and type(cache.services) == "table" and cache.services or {}
         end
         if #services > 0 then
+            local className = UnitClass and UnitClass("player")
+            className = className or (type(cache) == "table" and cache.className) or "Class"
             local total = 0
             for _, service in ipairs(services) do
                 total = total + math.max(0, tonumber(service.cost) or 0)
@@ -568,12 +570,13 @@ local function Build()
             rows[#rows + 1] = {
                 key = "class-training-total",
                 label = function()
-                    return string.format("%s %d class-trainer skill%s available",
-                        ExpandedNow() and "−" or "+", #services, #services == 1 and "" or "s")
+                    return string.format("%s %s trainer skills available",
+                        ExpandedNow() and "−" or "+", className)
                 end,
                 detail = function()
                     local newServiceCount = NewServiceCount()
-                    return string.format("Total training cost: %s%s", FormatMoney(total),
+                    return string.format("%d skill%s • Total training cost: %s%s",
+                        #services, #services == 1 and "" or "s", FormatMoney(total),
                         newServiceCount > 0 and string.format(" • %d newly available", newServiceCount) or "")
                 end,
                 tooltip = function()
@@ -582,8 +585,8 @@ local function Build()
                             or "Expand the individual skill list.")
                 end,
                 clickHint = function()
-                    return ExpandedNow() and "Click to collapse class-trainer skills."
-                        or "Click to expand class-trainer skills."
+                    return ExpandedNow() and ("Click to collapse " .. className .. " trainer skills.")
+                        or ("Click to expand " .. className .. " trainer skills.")
                 end,
                 onClick = ToggleTrainerSkills,
                 disclosure = true,
