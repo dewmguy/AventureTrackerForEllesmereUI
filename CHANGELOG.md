@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.59 - 2026-11-28
+
+- Crafting-material rows now show the native item tooltip, allowing installed
+  auction-house addons to append their own data without duplicate tracker text.
+
 ## 0.9.58 - 2026-11-28
 
 - Cooking recipe opportunities now show the native tooltip for the recipe

@@ -45,6 +45,22 @@ local function ItemIcon(itemID)
     return 134939
 end
 
+local function ItemTooltip(itemID)
+    return function(owner)
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+        local handled = false
+        if GameTooltip.SetItemByID then
+            handled = pcall(GameTooltip.SetItemByID, GameTooltip, itemID)
+        end
+        if not handled and GameTooltip.SetHyperlink then
+            handled = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(itemID))
+        end
+        if not handled then return false end
+        GameTooltip:Show()
+        return true
+    end
+end
+
 local function SpellName(spellID, productID)
     if C_Spell and C_Spell.GetSpellName then
         local ok, value = pcall(C_Spell.GetSpellName, spellID)
@@ -466,28 +482,6 @@ local function RouteMaterials(candidate)
     return materials
 end
 
-local function MaterialTooltip(material, mapID)
-    local lines = {
-        string.format("%d needed for this plan • %d in your bags.",
-            material.required, material.have),
-    }
-    local source = ns.GetItemAcquisitionFact and ns.GetItemAcquisitionFact(material.itemID, mapID)
-    if source and source.detail and source.detail ~= "" then
-        lines[#lines + 1] = source.detail .. "."
-    end
-    local unitPrice, provider, basis = ns.GetMarketPrice and ns.GetMarketPrice(material.itemID)
-    if unitPrice then
-        local market = string.format("Auction house: %s each", FormatMoney(unitPrice))
-        if material.need > 0 then
-            market = market .. string.format(" • %s for %d missing",
-                FormatMoney(unitPrice * material.need), material.need)
-        end
-        lines[#lines + 1] = string.format("%s (%s%s).", market,
-            provider or "market data", basis and (" " .. basis) or "")
-    end
-    return table.concat(lines, "\n")
-end
-
 local function PluralCraftName(name, count)
     if count == 1 then return name end
     local lower = name:lower()
@@ -586,7 +580,7 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
             detail = material.need > 0
                 and string.format("%d in bags • %d more needed", material.have, material.need)
                 or string.format("%d in bags • ready", material.have),
-            tooltip = function() return MaterialTooltip(material, mapID) end,
+            tooltipFunc = ItemTooltip(material.itemID),
             state = material.need > 0 and "warning" or "ready",
             icon = ItemIcon(material.itemID),
             indentLevel = 1,
