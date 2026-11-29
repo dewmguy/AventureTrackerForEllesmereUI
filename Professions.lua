@@ -484,6 +484,33 @@ local function ToggleCraftedGear(skillLineID)
     end
 end
 
+local function CraftedGearMaterialsExpansionKey(skillLineID, itemID)
+    return string.format("%s:%s:crafted-gear-materials:%s",
+        tostring(ns.CharacterKey()), tostring(skillLineID), tostring(itemID))
+end
+
+local function CraftedGearMaterialsExpanded(skillLineID, itemID)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    return type(source) == "table"
+        and source[CraftedGearMaterialsExpansionKey(skillLineID, itemID)] == true
+end
+
+local function ToggleCraftedGearMaterials(skillLineID, itemID)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    local copy = {}
+    if type(source) == "table" then
+        for key, value in pairs(source) do copy[key] = value end
+    end
+    local key = CraftedGearMaterialsExpansionKey(skillLineID, itemID)
+    copy[key] = not (copy[key] == true)
+    ns.Set("professionRecipeCatalogExpandedByCharacter", copy, true)
+    if ns.RequestPresentationRefresh then
+        ns.RequestPresentationRefresh("crafted gear materials")
+    elseif ns.RequestRefresh then
+        ns.RequestRefresh(false, "crafted gear materials")
+    end
+end
+
 local function CleanTrainerTooltipText(value)
     if type(value) ~= "string" or (_G.issecretvalue and _G.issecretvalue(value)) then return "" end
     return value:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
@@ -1638,9 +1665,24 @@ local function AddCraftedGearUpgradeRows(rows, profession)
     for index = 1, #upgrades do
         local upgrade = upgrades[index]
         local item = upgrade.item
+        local materials = upgrade.recipe.reagents or {}
+        local hasMaterials = #materials > 0
+        local function MaterialsExpandedNow()
+            return hasMaterials and CraftedGearMaterialsExpanded(skillLineID, upgrade.itemID)
+        end
+        local function MaterialsReady()
+            for materialIndex = 1, #materials do
+                local material = materials[materialIndex]
+                if GetItemCount(material.itemID) < (tonumber(material.quantity) or 0) then return false end
+            end
+            return hasMaterials
+        end
         rows[#rows + 1] = {
             key = string.format("crafted-gear-upgrade-%s-%s", tostring(skillLineID), tostring(upgrade.itemID)),
-            label = item.name,
+            label = function()
+                if not hasMaterials then return item.name end
+                return string.format("%s %s", MaterialsExpandedNow() and "−" or "+", item.name)
+            end,
             rightText = function()
                 return ns.GetProfessionProductMetadata
                     and ns.GetProfessionProductMetadata(upgrade.itemID, "headline") or ""
@@ -1654,11 +1696,45 @@ local function AddCraftedGearUpgradeRows(rows, profession)
                     and ns.GetProfessionProductMetadata(upgrade.itemID, "classification") or ""
             end,
             tooltipFunc = ItemTooltip(upgrade.itemID),
-            state = "ready",
+            state = function()
+                if not hasMaterials then return "info" end
+                return MaterialsReady() and "ready" or "warning"
+            end,
             icon = item.icon or upgrade.recipe.icon or profession.icon,
             indentLevel = 1,
             visible = ExpandedNow,
+            onClick = hasMaterials and function()
+                ToggleCraftedGearMaterials(skillLineID, upgrade.itemID)
+            end or nil,
+            clickHint = hasMaterials and function()
+                return MaterialsExpandedNow() and "Click to collapse required materials."
+                    or "Click to expand required materials."
+            end or nil,
+            disclosure = hasMaterials,
+            expanded = MaterialsExpandedNow,
         }
+        for materialIndex = 1, #materials do
+            local material = materials[materialIndex]
+            local required = tonumber(material.quantity) or 0
+            rows[#rows + 1] = {
+                key = string.format("crafted-gear-upgrade-material-%s-%s-%s",
+                    tostring(skillLineID), tostring(upgrade.itemID), tostring(material.itemID)),
+                label = string.format("%dx %s", required, material.name or ItemName(material.itemID)),
+                detail = function()
+                    local have = GetItemCount(material.itemID)
+                    local need = math.max(0, required - have)
+                    return need > 0 and string.format("%d in bags • %d more needed", have, need)
+                        or string.format("%d in bags • ready", have)
+                end,
+                tooltipFunc = ItemTooltip(material.itemID),
+                state = function()
+                    return GetItemCount(material.itemID) >= required and "ready" or "warning"
+                end,
+                icon = ItemIcon(material.itemID),
+                indentLevel = 2,
+                visible = function() return ExpandedNow() and MaterialsExpandedNow() end,
+            }
+        end
     end
     return true
 end

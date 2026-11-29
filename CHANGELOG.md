@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.71 - 2026-11-29
+
+- Made each recommended craftable upgrade expandable to show its required
+  materials, matching the profession skill-up recommendation structure.
+- Added live bag counts, missing quantities, readiness colors and native item
+  tooltips to each upgrade material.
+- Kept upgrade and material expansion presentation-only so opening either list
+  does not recalculate profession recommendations.
+
 ## 0.9.70 - 2026-11-29
 
 - Fixed a refresh storm where hiding already-met profession requirements

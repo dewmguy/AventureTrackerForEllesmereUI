@@ -1255,7 +1255,7 @@ local function TryPatchProviderResult(previous, current)
                     local textLeft = data.hideIcon and 7 or 38
                     local textRight = (data.onDismiss or data.disclosure) and 26 or 7
                     LayoutRowText(row, data, rowWidth, labelSize, detailSize, textLeft, textRight)
-                    row.stripe:SetColorTexture(StateColor(data.state))
+                    row.stripe:SetColorTexture(StateColor(DataValue(data, "state")))
                     ApplyProgress(row, data, rowWidth)
                     ApplyDataTypography(row, data)
                     SetAttention(row, DataValue(data, "attention"), 2)
@@ -1888,7 +1888,7 @@ local function RenderBody(snapshot)
                         end
                         SetDisclosureActivity(row, data.key and pendingDisclosuresByKey[data.key] ~= nil)
                         LayoutRowText(row, data, rowContentWidth, labelSize, detailSize, textLeft, textRight)
-                        row.stripe:SetColorTexture(StateColor(data.state))
+                        row.stripe:SetColorTexture(StateColor(DataValue(data, "state")))
                         ApplyProgress(row, data, rowContentWidth)
                         SetAttention(row, DataValue(data, "attention"), 2)
                         row:EnableMouse(true)
