@@ -737,7 +737,7 @@ local function GatheringSummary(mapID, kind)
     return table.concat(parts, ", ") .. suffix .. " • known locations, most to least."
 end
 
-local function ObservedGatheringSummary(mapID, kind)
+local function ObservedGatheringSummary(mapID, kind, zoneName)
     if not ns.Get("showObservedGathering") or not ns.GetObservedGathering then return nil end
     local bucketKind = kind == "fish" and "fishing" or kind == "skin" and "skinning" or nil
     if not bucketKind then return nil end
@@ -788,8 +788,9 @@ local function ObservedGatheringSummary(mapID, kind)
         tooltip = string.format("Account-wide observations recorded by Adventure Tracker in this zone. Sample: %d %s. This history stays local and is never uploaded.",
             windows, sampleLabel)
     end
+    local zoneLabel = type(zoneName) == "string" and zoneName ~= "" and zoneName or "this zone"
     return {
-        label = bucketKind == "fishing" and "Observed catches" or "Observed skinning materials",
+        label = bucketKind == "fishing" and ("Observed catches in " .. zoneLabel) or "Observed skinning materials",
         detail = detail,
         tooltip = tooltip,
     }
@@ -828,7 +829,7 @@ local function FishingOpportunityRow(profession, zoneName, summary)
             or "Fishing is possible here"
         state = "warning"
     else
-        label = recommendedWater and ("Fish at " .. recommendedWater) or "Fishing is ready here"
+        label = recommendedWater and ("Fish at " .. recommendedWater) or ("Fishing in " .. zoneLabel)
         state = "ready"
     end
     local minimumLabel = minimum and (minimumSource == "forever"
@@ -839,7 +840,7 @@ local function FishingOpportunityRow(profession, zoneName, summary)
     return {
         key = "local-356",
         label = label,
-        detail = string.format("Fishing skill recommended %d in %s.", target, zoneLabel),
+        detail = string.format("%d Fishing skill is recommended in %s.", target, zoneLabel),
         tooltip = string.format("%s%s Your current Fishing total is %d, including trained skill plus pole, lure, racial and equipment bonuses. The recommended skill is %d (%s).%s",
             minimumLabel, recommendation, current, target, sourceLabel,
             summary and ("\nLocal fish catalogue: " .. summary) or ""),
@@ -877,7 +878,7 @@ local function AddLocalOpportunity(rows, profession, mapID, zoneName, includeObs
     end
     if row then rows[#rows + 1] = row end
     if includeObserved then
-        local observed = ObservedGatheringSummary(mapID, kind)
+        local observed = ObservedGatheringSummary(mapID, kind, zoneName)
         if observed then
             observed.key = "observed-" .. tostring(profession.skillLineID)
             observed.state = "info"

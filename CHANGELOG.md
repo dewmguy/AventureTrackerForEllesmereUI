@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.46 - 2026-11-28
+
+- Changed the ready-state fishing summary to `Fishing in <Zone>` and rewrote
+  its detail as `<skill> Fishing skill is recommended in <zone>`.
+- Changed the fishing-history summary to `Observed catches in <Zone>`.
+
 ## 0.9.45 - 2026-11-28
 
 - Moved the expandable PvP quest summary beneath `Quests in other zones`
