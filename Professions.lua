@@ -121,12 +121,12 @@ local NODE_NAMES = {
 -- to replace the common-node route. Keep the recommended target on the common
 -- ore family while still telling the player when each new option unlocks.
 local MINING_PROGRESS_STAGES = {
-    { skill = 1, key = "copper_vein", name = "Copper Veins", ore = "Copper" },
-    { skill = 65, key = "tin_vein", name = "Tin Veins", ore = "Tin" },
-    { skill = 125, key = "iron_deposit", name = "Iron Deposits", ore = "Iron" },
-    { skill = 175, key = "mithril_deposit", name = "Mithril Deposits", ore = "Mithril" },
-    { skill = 245, key = "small_thorium_vein", name = "Small Thorium Veins", ore = "Thorium" },
-    { skill = 275, key = "rich_thorium_vein", name = "Rich Thorium Veins", ore = "Thorium" },
+    { skill = 1, key = "copper_vein", name = "Copper Veins" },
+    { skill = 65, key = "tin_vein", name = "Tin Veins" },
+    { skill = 125, key = "iron_deposit", name = "Iron Deposits" },
+    { skill = 175, key = "mithril_deposit", name = "Mithril Deposits" },
+    { skill = 245, key = "small_thorium_vein", name = "Small Thorium Veins" },
+    { skill = 275, key = "rich_thorium_vein", name = "Rich Thorium Veins" },
 }
 
 local MINING_PROGRESS_UNLOCKS = {
@@ -568,6 +568,32 @@ local function ToggleMiningProgress()
     end
 end
 
+local function LocalMiningExpansionKey(mapID)
+    return string.format("%s:186:mining-deposits:%s",
+        tostring(ns.CharacterKey()), tostring(mapID or 0))
+end
+
+local function LocalMiningExpanded(mapID)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    return type(source) == "table" and source[LocalMiningExpansionKey(mapID)] == true
+end
+
+local function ToggleLocalMining(mapID)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    local copy = {}
+    if type(source) == "table" then
+        for key, value in pairs(source) do copy[key] = value end
+    end
+    local key = LocalMiningExpansionKey(mapID)
+    copy[key] = not (copy[key] == true)
+    ns.Set("professionRecipeCatalogExpandedByCharacter", copy, true)
+    if ns.RequestPresentationRefresh then
+        ns.RequestPresentationRefresh("local mining expansion")
+    elseif ns.RequestRefresh then
+        ns.RequestRefresh(false, "local mining expansion")
+    end
+end
+
 local function CleanTrainerTooltipText(value)
     if type(value) ~= "string" or (_G.issecretvalue and _G.issecretvalue(value)) then return "" end
     return value:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
@@ -954,12 +980,18 @@ function ns.ScanProfessionRecipes(auditExisting)
     return learnedCount > 0
 end
 
-local function GatheringSummary(mapID, kind)
+local function GatheringEntries(mapID, kind)
     if kind ~= "herb" and kind ~= "ore" and kind ~= "fish" then return nil end
     local catalog = ns.GatheringCatalog
     local zoneData = catalog and catalog.zones and mapID and catalog.zones[mapID]
     local entries = zoneData and zoneData[kind]
     if type(entries) ~= "table" or #entries == 0 then return nil end
+    return entries
+end
+
+local function GatheringSummary(mapID, kind)
+    local entries = GatheringEntries(mapID, kind)
+    if not entries then return nil end
     local parts = {}
     local shown = math.min(3, #entries)
     for i = 1, shown do
@@ -1081,8 +1113,8 @@ local function AddMiningProgression(rows, profession, mapID)
     rows[#rows + 1] = {
         key = "mining-progression",
         label = function()
-            return string.format("%s Mine and smelt %s to improve skill",
-                ExpandedNow() and "−" or "+", stage.ore)
+            return string.format("%s Mine %s to improve skill",
+                ExpandedNow() and "−" or "+", stage.name)
         end,
         detail = detail,
         tooltip = tooltip,
@@ -1242,21 +1274,71 @@ end
 local function AddLocalOpportunity(rows, profession, mapID, zoneName, includeObserved)
     if not ns.Get("showProfessionZoneHints") or not GATHERING_HINTS[profession.skillLineID] then return end
     local kind = GATHERING_KINDS[profession.skillLineID]
-    local summary = GatheringSummary(mapID, kind)
+    local summary = profession.skillLineID ~= 186 and GatheringSummary(mapID, kind) or nil
     local row
+    local childRows
     if profession.skillLineID == 356 then
         row = FishingOpportunityRow(profession, zoneName, summary)
     elseif profession.skillLineID == 186 then
         -- City node records are usually incidental or unreachable, and a
         -- generic reminder to watch the minimap does not help a miner.
-        if CITY_MAPS[tonumber(mapID)] or CITY_NAMES[zoneName] or not summary then return end
+        local sourceDeposits = GatheringEntries(mapID, "ore")
+        if CITY_MAPS[tonumber(mapID)] or CITY_NAMES[zoneName] or not sourceDeposits then return end
+        local deposits = {}
+        for index = 1, #sourceDeposits do deposits[index] = sourceDeposits[index] end
+        ns.BudgetedSort(deposits, function(a, b)
+            local aCount, bCount = tonumber(a.count) or 0, tonumber(b.count) or 0
+            if aCount ~= bCount then return aCount > bCount end
+            return tostring(a.name or a.key) < tostring(b.name or b.key)
+        end)
+        local displayZone = zoneName or MiningZoneName(mapID) or "this zone"
+        local function ExpandedNow() return LocalMiningExpanded(mapID) end
         row = {
             key = "local-186",
-            label = "Ore found here",
-            detail = summary,
+            label = function()
+                return string.format("%s Mining Deposits in %s",
+                    ExpandedNow() and "−" or "+", displayZone)
+            end,
+            detail = string.format("%d deposit type%s recorded.",
+                #deposits, #deposits == 1 and "" or "s"),
+            tooltip = "Expand to see local deposits ordered from most to least common.",
+            clickHint = function()
+                return ExpandedNow() and "Click to collapse local Mining deposits."
+                    or "Click to show local Mining deposits."
+            end,
+            onClick = function() ToggleLocalMining(mapID) end,
+            disclosure = true,
+            expanded = ExpandedNow,
             state = "info",
             icon = profession.icon,
         }
+        childRows = {}
+        for index = 1, #deposits do
+            local deposit = deposits[index]
+            local rarity
+            if #deposits == 1 then
+                rarity = "Only deposit"
+            elseif index == 1 then
+                rarity = "Most common"
+            elseif index == #deposits then
+                rarity = "Rarest"
+            elseif index <= math.ceil(#deposits / 2) then
+                rarity = "Common"
+            else
+                rarity = "Less common"
+            end
+            childRows[#childRows + 1] = {
+                key = string.format("local-186-%s", tostring(deposit.key or index)),
+                label = deposit.name,
+                detail = string.format("%s • %d known location%s", rarity,
+                    tonumber(deposit.count) or 0, tonumber(deposit.count) == 1 and "" or "s"),
+                tooltip = string.format("Relative rarity is based on recorded deposit locations in %s.", displayZone),
+                state = "info",
+                icon = profession.icon,
+                indentLevel = 1,
+                visible = ExpandedNow,
+            }
+        end
     else
         row = {
             key = "local-" .. tostring(profession.skillLineID),
@@ -1267,6 +1349,7 @@ local function AddLocalOpportunity(rows, profession, mapID, zoneName, includeObs
         }
     end
     if row then rows[#rows + 1] = row end
+    for index = 1, #(childRows or {}) do rows[#rows + 1] = childRows[index] end
     if includeObserved then
         local observed = ObservedGatheringSummary(mapID, kind, zoneName)
         if observed then

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.81 - 2026-11-29
+
+- Changed Mining progression guidance back to mining the recommended deposit
+  instead of combining mining and smelting in the title.
+- Replaced the packed local-ore summary with a collapsible zone-specific list
+  of deposits ordered and labelled by relative rarity.
+
 ## 0.9.80 - 2026-11-29
 
 - Corrected Cracked Blacksmith Hammer so its plan appears only under Merchant's
