@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.75 - 2026-11-29
+
+- Added an over-target Fishing state that shows how far effective skill is
+  above the local no-escape requirement.
+- Clarified that the local recommendation is not a skill-up cap: harder water
+  does not accelerate Fishing skill gains, while escaped catches slow them.
+
 ## 0.9.74 - 2026-11-29
 
 - Added the percentage of recorded fishing catches containing each item to
