@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.56 - 2026-11-28
+
+- Replaced long enemy lists for broadly dropped recipes with concise source
+  categories: `World drop`, `Dungeon-only drop`, `Dungeon drop`, or
+  `World and dungeon drop`.
+- Keeps named enemies for focused source pools of six or fewer creatures.
+
 ## 0.9.55 - 2026-11-28
 
 - Rank reminders now honor the permanent profession catalogue's trainer,
