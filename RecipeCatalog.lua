@@ -705,7 +705,8 @@ end
 local function RequiredSkillText(candidate)
     local skill = tonumber(candidate.skill)
         or TooltipSkillRequirement(candidate.source.itemID, candidate.profession.name)
-    if (skill or 0) > 0 then
+    local currentSkill = tonumber(candidate.profession and candidate.profession.rank) or 0
+    if (skill or 0) > currentSkill then
         return string.format("Requires %d", skill)
     elseif candidate.source.itemID and ns.RequestItemData then
         ns.RequestItemData(candidate.source.itemID, "professions")
@@ -729,24 +730,28 @@ local function ProductQualityName(quality)
     return _G["ITEM_QUALITY" .. tostring(tonumber(quality) or 1) .. "_DESC"]
 end
 
-function ns.GetProfessionProductMetadata(itemID)
+function ns.GetProfessionProductMetadata(itemID, part)
     itemID = tonumber(itemID)
     local api = C_Item and C_Item.GetItemInfo or GetItemInfo
     if itemID and type(api) == "function" then
         local ok, name, _, quality, itemLevel, _, itemType, itemSubType, _, equipLoc = pcall(api, itemID)
         if ok and name then
-            local parts = {}
+            local headline, classification = {}, {}
             itemLevel = tonumber(itemLevel) or 0
             local slotName = PRODUCT_SLOT_LABELS[equipLoc]
-            if slotName then
+            local qualityColor = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[tonumber(quality)]
+            if slotName and not qualityColor then
                 local qualityName = ProductQualityName(quality)
-                if qualityName then parts[#parts + 1] = qualityName end
+                if qualityName then headline[#headline + 1] = qualityName end
             end
-            if itemLevel > 0 then parts[#parts + 1] = string.format("ilvl %d", itemLevel) end
-            if slotName then parts[#parts + 1] = slotName end
+            if itemLevel > 0 then headline[#headline + 1] = string.format("ilvl %d", itemLevel) end
+            if slotName then classification[#classification + 1] = slotName end
             local typeName = type(itemSubType) == "string" and itemSubType ~= "" and itemSubType or itemType
-            if type(typeName) == "string" and typeName ~= "" then parts[#parts + 1] = typeName end
-            return table.concat(parts, " • ")
+            if type(typeName) == "string" and typeName ~= "" then classification[#classification + 1] = typeName end
+            if part == "headline" then return table.concat(headline, " • ") end
+            if part == "classification" then return table.concat(classification, " • ") end
+            for index = 1, #classification do headline[#headline + 1] = classification[index] end
+            return table.concat(headline, " • ")
         elseif ns.RequestItemData then
             -- Rows call this only while visible, so collapsed worldwide lists
             -- never cause a bulk product-item load.
@@ -754,6 +759,17 @@ function ns.GetProfessionProductMetadata(itemID)
         end
     end
     return ""
+end
+
+function ns.GetProfessionProductQuality(itemID)
+    itemID = tonumber(itemID)
+    local api = C_Item and C_Item.GetItemInfo or GetItemInfo
+    if itemID and type(api) == "function" then
+        local ok, name, _, quality = pcall(api, itemID)
+        if ok and name then return tonumber(quality) end
+        if ns.RequestItemData then ns.RequestItemData(itemID, "professions") end
+    end
+    return nil
 end
 
 local function CandidateDetail(candidate, sourceDetail)
@@ -764,8 +780,9 @@ local function CandidateDetail(candidate, sourceDetail)
         return sourceDetail
     end
     local requirement = RequiredSkillText(candidate)
-    if sourceDetail ~= "" and requirement ~= "" then return requirement .. " • " .. sourceDetail end
-    return sourceDetail ~= "" and sourceDetail or requirement
+    local classification = ns.GetProfessionProductMetadata(candidate.craftedItemID, "classification")
+    if requirement ~= "" and classification ~= "" then return requirement .. " • " .. classification end
+    return requirement ~= "" and requirement or classification
 end
 
 local function CandidateRow(candidate, indent, group)
@@ -774,7 +791,7 @@ local function CandidateRow(candidate, indent, group)
     local _, _, term = RecipeTerms(candidate.profession)
     local sourceDetail = source.detail or ""
     if source.kind == "vendor" and source.names then
-        sourceDetail = source.names
+        sourceDetail = "Sold by " .. source.names
         if source.zoneName then sourceDetail = sourceDetail .. " • " .. source.zoneName end
     elseif source.kind == "owned" then
         sourceDetail = ""
@@ -782,8 +799,10 @@ local function CandidateRow(candidate, indent, group)
     local row = {
         key = string.format("catalog-recipe-%s-%d", tostring(candidate.profession.skillLineID), entry.spellID),
         label = term .. ": " .. productName,
-        rightText = function() return ns.GetProfessionProductMetadata(candidate.craftedItemID) end,
+        rightText = function() return ns.GetProfessionProductMetadata(candidate.craftedItemID, "headline") end,
+        itemQuality = function() return ns.GetProfessionProductQuality(candidate.craftedItemID) end,
         detail = function() return CandidateDetail(candidate, sourceDetail) end,
+        sourceText = tonumber(candidate.profession.skillLineID) ~= 185 and sourceDetail or "",
         state = group == "ready-to-learn-bags"
             and (candidate.canLearn and "ready" or "missing") or "info",
         icon = ItemIcon(entry.productID),

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.69 - 2026-11-29
+
+- Balanced profession item rows into a consistent three-level hierarchy:
+  item level on the title line, requirements and item type on the second line,
+  and acquisition source on an optional third line.
+- Added WoW rarity-colored borders to profession item icons, preserving rarity
+  at a glance without spending title-line space on its written name.
+- Added slot and armor/weapon type context beneath recommended craftable
+  upgrades instead of leaving those rows visually empty.
+- Moved vendor names and locations onto their own source line so longer plan
+  entries no longer crowd or truncate the item metadata.
+- Applied the same hierarchy to trainer entries, with training cost on the
+  acquisition line rather than competing with item classification.
+- Hid profession-skill requirements that the character already meets.
+
 ## 0.9.68 - 2026-11-29
 
 - Stopped profession-trainer entries from appending a captured copy of the

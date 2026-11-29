@@ -1643,9 +1643,16 @@ local function AddCraftedGearUpgradeRows(rows, profession)
             label = item.name,
             rightText = function()
                 return ns.GetProfessionProductMetadata
-                    and ns.GetProfessionProductMetadata(upgrade.itemID) or ""
+                    and ns.GetProfessionProductMetadata(upgrade.itemID, "headline") or ""
             end,
-            detail = "",
+            itemQuality = function()
+                return ns.GetProfessionProductQuality
+                    and ns.GetProfessionProductQuality(upgrade.itemID) or nil
+            end,
+            detail = function()
+                return ns.GetProfessionProductMetadata
+                    and ns.GetProfessionProductMetadata(upgrade.itemID, "classification") or ""
+            end,
             tooltipFunc = ItemTooltip(upgrade.itemID),
             state = "ready",
             icon = item.icon or upgrade.recipe.icon or profession.icon,
@@ -1752,9 +1759,24 @@ local function AddTrainerRecipeRows(rows, profession)
             label = label,
             rightText = function()
                 return ns.GetProfessionProductMetadata
-                    and ns.GetProfessionProductMetadata(service.productID) or ""
+                    and ns.GetProfessionProductMetadata(service.productID, "headline") or ""
             end,
-            detail = "Cost: " .. FormatMoney(service.cost),
+            itemQuality = function()
+                return ns.GetProfessionProductQuality
+                    and ns.GetProfessionProductQuality(service.productID) or nil
+            end,
+            detail = function()
+                local classification = ns.GetProfessionProductMetadata
+                    and ns.GetProfessionProductMetadata(service.productID, "classification") or ""
+                local requiredSkill = tonumber(service.requiredSkill) or 0
+                local requirement = requiredSkill > (tonumber(profession.rank) or 0)
+                    and string.format("Requires %d", requiredSkill) or ""
+                if requirement ~= "" and classification ~= "" then
+                    return requirement .. " • " .. classification
+                end
+                return requirement ~= "" and requirement or classification
+            end,
+            sourceText = "Training cost: " .. FormatMoney(service.cost),
             -- SetSpellByID already renders the complete live recipe tooltip.
             -- Appending the captured trainer text would duplicate the recipe,
             -- reagents and crafted-item block underneath it.

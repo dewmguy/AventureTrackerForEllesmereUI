@@ -698,6 +698,13 @@ local function AcquireRow(index)
     row.icon:SetSize(23, 23)
     row.icon:SetPoint("LEFT", 8, 0)
     row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    row.iconQualityBorder = CreateFrame("Frame", nil, row, "BackdropTemplate")
+    row.iconQualityBorder:SetPoint("TOPLEFT", row.icon, "TOPLEFT", -1, 1)
+    row.iconQualityBorder:SetPoint("BOTTOMRIGHT", row.icon, "BOTTOMRIGHT", 1, -1)
+    row.iconQualityBorder:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    row.iconQualityBorder:SetFrameLevel(row:GetFrameLevel() + 2)
+    row.iconQualityBorder:EnableMouse(false)
+    row.iconQualityBorder:Hide()
     row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.label:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 7, -2)
     row.label:SetPoint("TOPRIGHT", -7, -2)
@@ -710,6 +717,9 @@ local function AcquireRow(index)
     row.detail:SetPoint("TOPRIGHT", -7, -18)
     row.detail:SetJustifyH("LEFT")
     row.detail:SetTextColor(0.62, 0.66, 0.69)
+    row.sourceText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    row.sourceText:SetJustifyH("LEFT")
+    row.sourceText:SetTextColor(0.62, 0.66, 0.69)
     row.dismiss = CreateFrame("Button", nil, row)
     row.dismiss:SetSize(18, 18)
     row.dismiss:SetPoint("TOPRIGHT", -3, -3)
@@ -797,6 +807,7 @@ local function AcquireRow(index)
     if skin then
         skin.Font(row.label)
         skin.Font(row.detail)
+        skin.Font(row.sourceText)
         skin.Font(row.dismiss.text)
         skin.SquareIcon(row.icon)
     end
@@ -921,6 +932,7 @@ local function ApplyTextAppearance(iconCount, sectionCount, rowCount)
         StyleFontString(row.label, "entryLabelFontSize", 12, "entryLabelTextColor", "entryLabelTextColorMode")
         StyleFontString(row.rightText, "entryDetailFontSize", 10, "entryDetailTextColor", "entryDetailTextColorMode")
         StyleFontString(row.detail, "entryDetailFontSize", 10, "entryDetailTextColor", "entryDetailTextColorMode")
+        StyleFontString(row.sourceText, "entryDetailFontSize", 10, "entryDetailTextColor", "entryDetailTextColorMode")
         SetSurfaceBackground(row, row:IsMouseOver() and "entryHoverBackgroundColor" or "entryBackgroundColor")
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
@@ -978,16 +990,26 @@ local function ApplyDataTypography(row, data)
         pcall(EUI.SetFontFamily, row.label, path, labelSize, flags, flags == "")
         pcall(EUI.SetFontFamily, row.rightText, path, detailSize, flags, flags == "")
         pcall(EUI.SetFontFamily, row.detail, path, detailSize, flags, flags == "")
+        pcall(EUI.SetFontFamily, row.sourceText, path, detailSize, flags, flags == "")
     else
         pcall(row.label.SetFont, row.label, path, labelSize, flags)
         pcall(row.rightText.SetFont, row.rightText, path, detailSize, flags)
         pcall(row.detail.SetFont, row.detail, path, detailSize, flags)
+        pcall(row.sourceText.SetFont, row.sourceText, path, detailSize, flags)
     end
     if data.labelColor then row.label:SetTextColor(DataColor(data.labelColor, "entryLabelTextColor")) end
     if data.detailColor then
         row.detail:SetTextColor(DataColor(data.detailColor, "entryDetailTextColor"))
         row.rightText:SetTextColor(DataColor(data.detailColor, "entryDetailTextColor"))
+        row.sourceText:SetTextColor(DataColor(data.detailColor, "entryDetailTextColor"))
     end
+end
+
+local function RowHeight(data, labelSize, detailSize, progressHeight)
+    local sourceText = DataValue(data, "sourceText") or ""
+    local sourceHeight = sourceText ~= "" and (detailSize + 4) or 0
+    return math.max(37, labelSize + detailSize + sourceHeight + 12
+        + (progressHeight > 0 and progressHeight + 6 or 0))
 end
 
 local function LayoutRowText(row, data, rowContentWidth, labelSize, detailSize, textLeft, textRight)
@@ -1011,6 +1033,26 @@ local function LayoutRowText(row, data, rowContentWidth, labelSize, detailSize, 
     row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", textLeft, -(labelSize + 9))
     row.detail:SetSize(available, detailSize + 3)
     row.detail:SetText(DataValue(data, "detail") or "")
+
+    local sourceText = DataValue(data, "sourceText") or ""
+    row.sourceText:ClearAllPoints()
+    row.sourceText:SetPoint("TOPLEFT", row, "TOPLEFT", textLeft, -(labelSize + detailSize + 13))
+    row.sourceText:SetSize(available, detailSize + 3)
+    row.sourceText:SetText(sourceText)
+    row.sourceText:SetShown(sourceText ~= "")
+
+    local quality = tonumber(DataValue(data, "itemQuality"))
+    local qualityColor = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    if qualityColor then
+        row.iconQualityBorder:SetBackdropBorderColor(
+            qualityColor.r or qualityColor[1] or 1,
+            qualityColor.g or qualityColor[2] or 1,
+            qualityColor.b or qualityColor[3] or 1,
+            1)
+        row.iconQualityBorder:SetShown(not data.hideIcon)
+    else
+        row.iconQualityBorder:Hide()
+    end
 end
 
 local barTextureLookup
@@ -1206,6 +1248,9 @@ local function TryPatchProviderResult(previous, current)
                         Clamp(ns.Get("entryLabelFontSize"), 8, 24, 12))
                     local detailSize = Clamp(data.detailFontSize, 8, 24,
                         Clamp(ns.Get("entryDetailFontSize"), 8, 24, 10))
+                    local progressHeight = type(data.progress) == "table" and Clamp(data.progress.height, 2, 24, 8) or 0
+                    local expectedHeight = RowHeight(data, labelSize, detailSize, progressHeight)
+                    if math.abs((row:GetHeight() or 0) - expectedHeight) > 0.5 then return false end
                     local rowWidth = row:GetWidth() or content:GetWidth() or 1
                     local textLeft = data.hideIcon and 7 or 38
                     local textRight = (data.onDismiss or data.disclosure) and 26 or 7
@@ -1824,7 +1869,7 @@ local function RenderBody(snapshot)
                         local labelSize = Clamp(data.labelFontSize, 8, 24, Clamp(ns.Get("entryLabelFontSize"), 8, 24, 12))
                         local detailSize = Clamp(data.detailFontSize, 8, 24, Clamp(ns.Get("entryDetailFontSize"), 8, 24, 10))
                         local progressHeight = type(data.progress) == "table" and Clamp(data.progress.height, 2, 24, 8) or 0
-                        local rowHeight = math.max(37, labelSize + detailSize + 12 + (progressHeight > 0 and progressHeight + 6 or 0))
+                        local rowHeight = RowHeight(data, labelSize, detailSize, progressHeight)
                         local rowIndent = Clamp(data.indentLevel, 0, 4, 0) * 18
                         local rowContentWidth = math.max(1, contentWidth - rowIndent)
                         row.data = data
@@ -2405,6 +2450,7 @@ if EUI.RegisterSkin then
         for i = 1, #rowPool do
             S.Font(rowPool[i].label)
             S.Font(rowPool[i].detail)
+            S.Font(rowPool[i].sourceText)
             S.SquareIcon(rowPool[i].icon)
         end
         ApplyWindowStyle()
