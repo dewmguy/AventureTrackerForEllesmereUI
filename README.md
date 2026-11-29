@@ -1,4 +1,4 @@
-# EllesmereUI Adventure Tracker
+# Adventure Tracker for Ellesmere UI
 
 Adventure Tracker is an EllesmereUI companion addon for World of Warcraft:
 Forever. It answers two questions in one small window:
