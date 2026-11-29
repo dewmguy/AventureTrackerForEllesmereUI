@@ -487,7 +487,6 @@ local function OpenProfession(profession)
     if C_TradeSkillUI and C_TradeSkillUI.OpenTradeSkill then
         pcall(C_TradeSkillUI.OpenTradeSkill, profession.skillLineID)
     end
-    if CastSpellByName then pcall(CastSpellByName, profession.name) end
 end
 
 function ns.AddProfessionRouteRow(rows, profession, professions, mapID, zoneName, reuseSelected)

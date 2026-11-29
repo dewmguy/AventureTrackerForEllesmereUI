@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.47 - 2026-11-28
+
+- Removed the redundant protected spell cast after profession rows open a
+  learned profession, preventing Blizzard's blocked-action dialog.
+- Documented the safe profession-panel API pattern in the API restrictions.
+
 ## 0.9.46 - 2026-11-28
 
 - Changed the ready-state fishing summary to `Fishing in <Zone>` and rewrote

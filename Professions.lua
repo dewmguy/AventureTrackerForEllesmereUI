@@ -894,7 +894,6 @@ local function OpenProfession(name)
     if profession and C_TradeSkillUI and C_TradeSkillUI.OpenTradeSkill then
         pcall(C_TradeSkillUI.OpenTradeSkill, profession.skillLineID)
     end
-    if CastSpellByName then pcall(CastSpellByName, name) end
 end
 
 local function RankSource(profession, goal, mapID)
