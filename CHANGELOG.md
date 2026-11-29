@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.72 - 2026-11-29
+
+- Fixed the profession provider failure caused by the new upgrade-material
+  rows referencing an icon helper outside their module.
+
 ## 0.9.71 - 2026-11-29
 
 - Made each recommended craftable upgrade expandable to show its required

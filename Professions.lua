@@ -1730,7 +1730,7 @@ local function AddCraftedGearUpgradeRows(rows, profession)
                 state = function()
                     return GetItemCount(material.itemID) >= required and "ready" or "warning"
                 end,
-                icon = ItemIcon(material.itemID),
+                icon = RankItemIcon(material.itemID, profession.icon),
                 indentLevel = 2,
                 visible = function() return ExpandedNow() and MaterialsExpandedNow() end,
             }
