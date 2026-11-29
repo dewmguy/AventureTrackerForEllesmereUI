@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.62 - 2026-11-28
+
+- Removed subjective `Good upgrade`, `Great upgrade`, and `Unlearned crafted
+  upgrade` language and stopped equipment comparisons from ordering attainable
+  recipe lists.
+- Added required profession skill, crafted item level, and native item subtype
+  to expanded non-Cooking recipe rows; missing catalog requirements fall back
+  to the actual recipe item's tooltip.
+- Renamed Blacksmithing recipe terminology to `Plan` and `Plans` throughout
+  attainable-recipe groups.
+- Merged world-object recipe sources into the existing loot summary.
+
 ## 0.9.61 - 2026-11-28
 
 - All item-taught profession recipe opportunities now show the native tooltip

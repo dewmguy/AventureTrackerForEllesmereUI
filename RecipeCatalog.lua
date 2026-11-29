@@ -673,39 +673,90 @@ local function CrossProfessionSynergy(profession, professions)
     }
 end
 
+local function RecipeTerms(profession)
+    if tonumber(profession and profession.skillLineID) == 164 then
+        return "plan", "plans", "Plan", "Plans"
+    end
+    return "recipe", "recipes", "Recipe", "Recipes"
+end
+
+local function RecipeCountText(profession, count)
+    local singular, plural = RecipeTerms(profession)
+    return string.format("%d %s", count, count == 1 and singular or plural)
+end
+
+local function TooltipSkillRequirement(itemID, professionName)
+    local api = C_TooltipInfo and C_TooltipInfo.GetItemByID
+    if type(api) ~= "function" or not itemID or not professionName then return nil end
+    local ok, tooltip = pcall(api, itemID)
+    if not ok or type(tooltip) ~= "table" then return nil end
+    local professionPattern = professionName:gsub("([^%w])", "%%%1")
+    for _, line in ipairs(tooltip.lines or {}) do
+        local text = line and line.leftText
+        if type(text) == "string" and not (_G.issecretvalue and _G.issecretvalue(text)) then
+            local skill = text:match("[Rr]equires%s+" .. professionPattern .. "%s*%((%d+)%)")
+                or text:match(professionPattern .. "%s*%((%d+)%)")
+            if skill then return tonumber(skill) end
+        end
+    end
+    return nil
+end
+
+local function CraftedItemFacts(candidate)
+    local parts = {}
+    local skill = tonumber(candidate.skill)
+        or TooltipSkillRequirement(candidate.source.itemID, candidate.profession.name)
+    if (skill or 0) > 0 then
+        parts[#parts + 1] = string.format("Requires %d %s", skill, candidate.profession.name)
+    elseif candidate.source.itemID and ns.RequestItemData then
+        ns.RequestItemData(candidate.source.itemID, "professions")
+    end
+    local itemID = tonumber(candidate.craftedItemID)
+    local api = C_Item and C_Item.GetItemInfo or GetItemInfo
+    if itemID and type(api) == "function" then
+        local ok, name, _, _, itemLevel, _, itemType, itemSubType = pcall(api, itemID)
+        if ok and name then
+            itemLevel = tonumber(itemLevel) or 0
+            if itemLevel > 0 then parts[#parts + 1] = string.format("Item level %d", itemLevel) end
+            local typeName = type(itemSubType) == "string" and itemSubType ~= "" and itemSubType or itemType
+            if type(typeName) == "string" and typeName ~= "" then parts[#parts + 1] = typeName end
+        elseif ns.RequestItemData then
+            -- Rows call this only while visible, so collapsed worldwide lists
+            -- never cause a bulk product-item load.
+            ns.RequestItemData(itemID, "professions")
+        end
+    end
+    return table.concat(parts, " • ")
+end
+
+local function CandidateDetail(candidate, sourceDetail)
+    if tonumber(candidate.profession.skillLineID) == 185 then
+        if candidate.source.kind == "owned" and ns.GetFoodEffectSummary then
+            return ns.GetFoodEffectSummary(candidate.entry.productID) or ""
+        end
+        return sourceDetail
+    end
+    local facts = CraftedItemFacts(candidate)
+    if sourceDetail ~= "" and facts ~= "" then return facts .. " • " .. sourceDetail end
+    return sourceDetail ~= "" and sourceDetail or facts
+end
+
 local function CandidateRow(candidate, indent)
     local entry, source = candidate.entry, candidate.source
     local productName = ItemName(entry.productID)
-    local label = candidate.delta and candidate.delta > 0
-        and ("Unlearned crafted upgrade: " .. productName)
-        or ("Recipe: " .. productName)
-    local detail = source.detail
+    local _, _, term = RecipeTerms(candidate.profession)
+    local sourceDetail = source.detail or ""
     if source.kind == "vendor" and source.names then
-        detail = source.names
-        if source.zoneName then detail = detail .. " • " .. source.zoneName end
-    end
-    local upgradeDetail
-    if candidate.delta and candidate.delta > 0 then
-        local quality = candidate.delta >= 10 and "Great upgrade"
-            or candidate.delta >= 5 and "Good upgrade"
-            or "Upgrade"
-        upgradeDetail = string.format("%s for %s • +%d item levels",
-            quality, candidate.slot or "gear", candidate.delta)
-        detail = source.kind == "owned" and upgradeDetail
-            or ((detail ~= "" and (detail .. " • ") or "") .. upgradeDetail)
+        sourceDetail = source.names
+        if source.zoneName then sourceDetail = sourceDetail .. " • " .. source.zoneName end
     elseif source.kind == "owned" then
-        detail = candidate.profession.skillLineID == 185 and ns.GetFoodEffectSummary
-            and ns.GetFoodEffectSummary(entry.productID) or ""
+        sourceDetail = ""
     end
     local row = {
         key = string.format("catalog-recipe-%s-%d", tostring(candidate.profession.skillLineID), entry.spellID),
-        label = label,
-        detail = detail,
-        -- The catalogue's difficulty bands are not an authoritative recipe
-        -- requirement. Let the native item tooltip answer eligibility instead
-        -- of coloring an owned recipe as though it were certainly learnable.
-        state = source.kind == "owned" and "info"
-            or (candidate.delta and candidate.delta > 0 and "warning" or "info"),
+        label = term .. ": " .. productName,
+        detail = function() return CandidateDetail(candidate, sourceDetail) end,
+        state = "info",
         icon = ItemIcon(entry.productID),
         indentLevel = indent,
     }
@@ -715,12 +766,7 @@ local function CandidateRow(candidate, indent)
         -- native tooltip supplies the exact taught recipe and requirements.
         row.tooltipFunc = RecipeItemTooltip(source.itemID)
     else
-        local skill = candidate.skill or math.max(1, (entry.yellowAt or 0) - 25)
-        row.tooltip = string.format("%s%s\n\nLearnable at around %d %s skill.%s",
-            source.tooltip,
-            candidate.merchantFavor and "\n\nThis recipe is purchased with Merchant's Favor rather than ordinary coin." or "",
-            skill, candidate.profession.name,
-            upgradeDetail and (" " .. upgradeDetail .. ".") or "")
+        row.tooltip = source.tooltip
     end
     return row
 end
@@ -733,34 +779,28 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
     local rank = tonumber(profession.rank) or 0
     local playerLevel = UnitLevel and UnitLevel("player") or 0
     local hidden = ns.RecipeCatalogData.hidden or {}
+    local requiredSkills = {}
+    for _, fact in ipairs(ns.GetPermanentProfessionTraining
+        and ns.GetPermanentProfessionTraining(profession.skillLineID) or {}) do
+        requiredSkills[tonumber(fact.spellID)] = tonumber(fact.learnAt)
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
     for _, entry in ipairs(ns.GetRecipeCatalogForProfession(profession.skillLineID)) do
         local approximateSkill = math.max(1, (entry.yellowAt or 0) - 25)
+        local requiredSkill = requiredSkills[entry.spellID]
+        local filterSkill = requiredSkill or approximateSkill
         local requiredLevel = ItemRequiredLevel(entry.productID)
         if not RecipeIsKnown(entry.spellID, learned) and not (excludedSpells and excludedSpells[entry.spellID])
             and not hidden[entry.productID] then
             local source = RecipeSource(entry, areaID)
             local owned = source and source.kind == "owned"
-            if source and (owned or (approximateSkill <= rank + 15
+            if source and (owned or (filterSkill <= rank + 15
                 and (not requiredLevel or requiredLevel <= playerLevel + 5))) then
-                local item, delta, slot, _, alreadyEquipped
-                local equippable = C_Item and C_Item.IsEquippableItem
-                local evaluate = true
-                if type(equippable) == "function" then
-                    local ok, value = pcall(equippable, entry.productID)
-                    evaluate = ok and value == true
-                end
-                if evaluate and ns.GetCraftedItemUpgrade then
-                    item, delta, slot, _, alreadyEquipped = ns.GetCraftedItemUpgrade(entry.productID)
-                end
-                if owned or (not alreadyEquipped and (not item or (item.requiredLevel or 0) <= playerLevel)) then
-                    local score = source.score - math.max(0, approximateSkill - rank) * 2
-                        + (delta and delta > 0 and (300 + delta * 10) or 0)
-                    candidates[#candidates + 1] = {
-                        entry = entry, source = source, profession = profession,
-                        skill = approximateSkill,
-                        score = score, delta = delta, slot = slot,
-                    }
-                end
+                candidates[#candidates + 1] = {
+                    entry = entry, source = source, profession = profession,
+                    skill = requiredSkill, craftedItemID = entry.productID,
+                    score = source.score - math.max(0, filterSkill - rank) * 2,
+                }
             end
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
@@ -798,26 +838,8 @@ local function AddCandidateGroup(rows, profession, group, candidates, singular, 
     end
 end
 
-local function BestOwnedUpgradeDetail(candidates)
-    local best
-    for index = 1, #candidates do
-        local candidate = candidates[index]
-        if candidate.delta and candidate.delta > 0 and (not best or candidate.delta > best.delta) then
-            best = candidate
-        end
-    end
-    if not best then return "" end
-    local quality = best.delta >= 10 and "Great upgrade"
-        or best.delta >= 5 and "Good upgrade"
-        or "Upgrade"
-    return string.format("%s for %s • +%d item levels",
-        quality, best.slot or "gear", best.delta)
-end
-
-local function OwnedRecipeDetail(candidates)
-    local detail = string.format("%d recipe%s", #candidates, #candidates == 1 and "" or "s")
-    local upgrade = BestOwnedUpgradeDetail(candidates)
-    return upgrade ~= "" and (detail .. " • " .. upgrade) or detail
+local function OwnedRecipeDetail(profession, candidates)
+    return RecipeCountText(profession, #candidates)
 end
 
 local function MerchantFavorCandidates(profession, mapID, learned)
@@ -848,29 +870,15 @@ local function MerchantFavorCandidates(profession, mapID, learned)
                     tooltip = "Purchase this recipe from a Merchant's Favor vendor.",
                 }
             end
-            local item, delta, slot, _, alreadyEquipped
-            local equippable = C_Item and C_Item.IsEquippableItem
-            local evaluate = productID > 0
-            if evaluate and type(equippable) == "function" then
-                local ok, value = pcall(equippable, productID)
-                evaluate = ok and value == true
-            end
-            if evaluate and ns.GetCraftedItemUpgrade then
-                item, delta, slot, _, alreadyEquipped = ns.GetCraftedItemUpgrade(productID)
-            end
-            if not alreadyEquipped and (not item or (item.requiredLevel or 0) <= playerLevel) then
-                candidates[#candidates + 1] = {
-                    entry = { spellID = fact.spellID, productID = displayItemID },
-                    source = source,
-                    profession = profession,
-                    skill = math.max(1, skill),
-                    score = source.score - math.max(0, skill - rank) * 2
-                        + (delta and delta > 0 and (300 + delta * 10) or 0),
-                    delta = delta,
-                    slot = slot,
-                    merchantFavor = true,
-                }
-            end
+            candidates[#candidates + 1] = {
+                entry = { spellID = fact.spellID, productID = displayItemID },
+                source = source,
+                profession = profession,
+                skill = math.max(1, skill),
+                craftedItemID = productID > 0 and productID or nil,
+                score = source.score - math.max(0, skill - rank) * 2,
+                merchantFavor = true,
+            }
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
@@ -898,14 +906,14 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
     local candidates = CatalogCandidates(profession, mapID, learned, merchantFavorSpells) or {}
     local favorQuantity, favorIcon = MerchantFavorInfo()
     if #candidates == 0 and #merchantFavor == 0 then return end
+    local singularTerm, pluralTerm, _, pluralTitle = RecipeTerms(profession)
 
     local grouped = {
         ownedBags = {},
         ownedBank = {},
         vendor = {},
         quest = {},
-        object = {},
-        drop = {},
+        loot = {},
         other = {},
     }
     for index = 1, #candidates do
@@ -917,6 +925,8 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
             if (tonumber(candidate.source.bankCount) or 0) > 0 then
                 grouped.ownedBank[#grouped.ownedBank + 1] = candidate
             end
+        elseif candidate.source.kind == "drop" or candidate.source.kind == "object" then
+            grouped.loot[#grouped.loot + 1] = candidate
         else
             local target = grouped[candidate.source.kind] or grouped.other
             target[#target + 1] = candidate
@@ -925,61 +935,53 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
     end
 
     AddCandidateGroup(rows, profession, "ready-to-learn-bags", grouped.ownedBags,
-        "recipe in bags", "recipes in bags",
-        OwnedRecipeDetail(grouped.ownedBags),
-        "Expand this list to review the recipe items in your bags.", "info", nil,
-        function() return "Recipes available in your bags" end)
+        singularTerm .. " in bags", pluralTerm .. " in bags",
+        OwnedRecipeDetail(profession, grouped.ownedBags),
+        "Expand this list to review the " .. pluralTerm .. " in your bags.", "info", nil,
+        function() return pluralTitle .. " available in your bags" end)
 
     AddCandidateGroup(rows, profession, "ready-to-learn-bank", grouped.ownedBank,
-        "recipe in bank", "recipes in bank",
-        OwnedRecipeDetail(grouped.ownedBank),
-        "Expand this list to review the recipe items in your bank.", "info", nil,
-        function() return "Recipes available in your bank" end)
+        singularTerm .. " in bank", pluralTerm .. " in bank",
+        OwnedRecipeDetail(profession, grouped.ownedBank),
+        "Expand this list to review the " .. pluralTerm .. " in your bank.", "info", nil,
+        function() return pluralTitle .. " available in your bank" end)
 
     AddCandidateGroup(rows, profession, "vendor-purchased", grouped.vendor,
-        "vendor-purchased recipe", "vendor-purchased recipes",
-        string.format("%d recipe%s • Purchased with ordinary coin.",
-            #grouped.vendor, #grouped.vendor == 1 and "" or "s"),
-        "Expand this list to see each recipe, along with the vendor and location.",
-        nil, nil, function() return "Recipes available from vendors" end)
+        "vendor-purchased " .. singularTerm, "vendor-purchased " .. pluralTerm,
+        RecipeCountText(profession, #grouped.vendor) .. " • Purchased with ordinary coin.",
+        "Expand this list to see each " .. singularTerm .. ", along with the vendor and location.",
+        nil, nil, function() return pluralTitle .. " available from vendors" end)
 
     if #merchantFavor > 0 then
-        local bestName = ItemName(merchantFavor[1].entry.productID)
         local detail = favorQuantity > 0
-            and string.format("%d recipe%s • You have %d Merchant's Favor • Best fit: %s.",
-                #merchantFavor, #merchantFavor == 1 and "" or "s", favorQuantity, bestName)
-            or string.format("%d recipe%s • Purchased with Merchant's Favor instead of coin.",
-                #merchantFavor, #merchantFavor == 1 and "" or "s")
+            and string.format("%s • You have %d Merchant's Favor.",
+                RecipeCountText(profession, #merchantFavor), favorQuantity)
+            or (RecipeCountText(profession, #merchantFavor)
+                .. " • Purchased with Merchant's Favor instead of coin.")
         AddCandidateGroup(rows, profession, "merchant-favor", merchantFavor,
-            "Merchant's Favor recipe", "Merchant's Favor recipes", detail,
-            string.format("You currently have %d Merchant's Favor. Recipes are ordered by usefulness for your current character. Check the vendor for the exact Favor cost and reputation requirement.", favorQuantity),
+            "Merchant's Favor " .. singularTerm, "Merchant's Favor " .. pluralTerm, detail,
+            string.format("You currently have %d Merchant's Favor. Check the vendor for the exact Favor cost and reputation requirement.", favorQuantity),
             favorQuantity > 0 and "ready" or "info", favorIcon or profession.icon,
-            function() return "Recipes available from Merchant's Favor vendors" end)
+            function() return pluralTitle .. " available from Merchant's Favor vendors" end)
     end
 
     AddCandidateGroup(rows, profession, "quest-rewards", grouped.quest,
-        "quest-reward recipe", "quest-reward recipes",
-        string.format("%d recipe%s • Earned from quests currently available to your character.",
-            #grouped.quest, #grouped.quest == 1 and "" or "s"),
-        "Expand this list to see recipes rewarded by quests you can currently accept.",
-        nil, nil, function() return "Recipes available as quest rewards" end)
+        "quest-reward " .. singularTerm, "quest-reward " .. pluralTerm,
+        RecipeCountText(profession, #grouped.quest)
+            .. " • Earned from quests currently available to your character.",
+        "Expand this list to see " .. pluralTerm .. " rewarded by quests you can currently accept.",
+        nil, nil, function() return pluralTitle .. " available as quest rewards" end)
 
-    AddCandidateGroup(rows, profession, "object-loot", grouped.object,
-        "recipe from a world object", "recipes from world objects",
-        "Found in named objects in the world.",
-        "Expand this list to see which world objects contain these recipes and where they are found.")
-
-    AddCandidateGroup(rows, profession, "mob-drops", grouped.drop,
-        "world-drop recipe", "world-drop recipes",
-        string.format("%d recipe%s • Dropped by enemies suitable for your current level.",
-            #grouped.drop, #grouped.drop == 1 and "" or "s"),
-        "Expand this list to see each lootable recipe, the enemies that drop it, and where they are found.",
-        nil, nil, function() return "Recipes available as loot" end)
+    AddCandidateGroup(rows, profession, "mob-drops", grouped.loot,
+        "lootable " .. singularTerm, "lootable " .. pluralTerm,
+        RecipeCountText(profession, #grouped.loot) .. " • Found as creature or world-object loot.",
+        "Expand this list to see each " .. singularTerm .. " and its recorded loot source.",
+        nil, nil, function() return pluralTitle .. " available as loot" end)
 
     AddCandidateGroup(rows, profession, "other-sources", grouped.other,
-        "attainable recipe", "attainable recipes",
+        "attainable " .. singularTerm, "attainable " .. pluralTerm,
         "Available from another recorded source.",
-        "Expand this list to see the recorded source for each recipe.")
+        "Expand this list to see the recorded source for each " .. singularTerm .. ".")
 end
 
 local events = CreateFrame("Frame")
