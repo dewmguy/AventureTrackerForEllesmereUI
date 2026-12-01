@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.93 - 2026-11-30
+
+- Restored immediate flight-bar progress for routes that have not yet been
+  learned by Adventure Tracker.
+- Isolated the optional Forever Essentials route-distance bridge behind a safe
+  fallback, so missing or changed route data returns to learned timing instead
+  of stopping the flight timer.
+
 ## 0.9.92 - 2026-11-29
 
 - Updated the integration for EllesmereUI 9.9.6 and Plugin API 6.

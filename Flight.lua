@@ -4,6 +4,7 @@
 local _, ns = ...
 local EUI = ns.EUI
 
+local DEFAULT_SPEED = 30.4
 local ROUTE_HISTORY = 5
 local FLIGHT_ICON = "Interface\\Minimap\\Tracking\\FlightMaster"
 
@@ -61,6 +62,15 @@ local function LearnedBase(routeKey)
     return type(route) == "table" and Median(route.times) or nil
 end
 
+-- WoW exposes the selected taxi hops but not their length or duration.
+-- Forever Essentials currently publishes its generated TaxiPath distances on
+-- this optional table. Keep the access isolated and guarded so the tracker
+-- continues with learned timings when Essentials is absent or changes.
+local function RouteDistances()
+    local routes = EUI and rawget(EUI, "_FlightTimerRoutes")
+    return type(routes) == "table" and routes or nil
+end
+
 local function RouteInfo(slot)
     if type(slot) ~= "number" or type(GetNumRoutes) ~= "function" then return nil end
     local hops = GetNumRoutes(slot)
@@ -74,21 +84,29 @@ local function RouteInfo(slot)
     local ids, points = {}, {}
     local startSlot = TaxiGetNodeSlot(slot, 1, true)
     ids[1] = idBySlot[startSlot]
-    points[1] = { name = TaxiNodeName(startSlot) }
+    points[1] = { name = TaxiNodeName(startSlot), yards = 0 }
+    local routeData = RouteDistances()
+    local yards = 0
     for hop = 1, hops do
+        local fromSlot = TaxiGetNodeSlot(slot, hop, true)
         local toSlot = TaxiGetNodeSlot(slot, hop, false)
-        local toID = idBySlot[toSlot]
+        local fromID, toID = idBySlot[fromSlot], idBySlot[toSlot]
         ids[hop + 1] = toID
-        points[#points + 1] = { name = TaxiNodeName(toSlot) }
+        local hopYards = routeData and fromID and toID and routeData[fromID * 10000 + toID]
+        yards = yards and hopYards and yards + hopYards
+        points[#points + 1] = { name = TaxiNodeName(toSlot), yards = yards }
     end
 
     local validIDs = true
     for index = 1, #points do
         if type(ids[index]) ~= "number" then validIDs = false break end
     end
+    local totalYards = yards and yards > 0 and yards or nil
     return {
         key = validIDs and table.concat(ids, ">") or nil,
         points = points,
+        yards = totalYards,
+        staticBase = totalYards and totalYards / DEFAULT_SPEED or nil,
         from = points[1] and points[1].name or nil,
         destination = points[#points] and points[#points].name or nil,
     }
@@ -99,7 +117,7 @@ local function RecordFlight(flight, elapsed)
     if not (flight.info and flight.info.key and elapsed >= 5 and elapsed <= 7200) then return end
     local normalized = elapsed * (flight.mult or 1)
     local learned = LearnedBase(flight.info.key)
-    local reference = learned
+    local reference = learned or flight.info.staticBase
     if reference and (normalized < reference * (learned and 0.5 or 0.35)
         or normalized > reference * (learned and 2 or 3)) then return end
 
@@ -152,7 +170,7 @@ local function BeginFlight()
     pending = nil
     local mult = SpeedMultiplier()
     local learned = ns.Get("flightTimerLearnTimes") and info.key and LearnedBase(info.key)
-    local base = learned
+    local base = learned or info.staticBase
     active = {
         info = info,
         start = Now(),
@@ -177,6 +195,20 @@ local function RetargetEarlyLanding()
     local flight = active
     if not flight then return end
     flight.early = true
+    local info = flight.info
+    if not (flight.eta and info and info.yards and info.points) then return end
+    local elapsed = Now() - flight.start
+    local flown = math.max(0, math.min(1, elapsed / flight.eta)) * info.yards
+    for index = 2, #info.points do
+        local point = info.points[index]
+        if point.yards and point.yards > flown then
+            flight.eta = flight.eta * point.yards / info.yards
+            info.yards = point.yards
+            info.destination = point.name
+            for remove = #info.points, index + 1, -1 do info.points[remove] = nil end
+            break
+        end
+    end
 end
 
 local function HookFlightAPI()
@@ -302,8 +334,9 @@ end
 
 function ns.ResetFlightTimerRoutes()
     ns.DB().flightTimerRoutes = {}
-    if active then
-        active.eta = nil
+    if active and active.info then
+        local base = active.info.staticBase
+        active.eta = base and base / (active.mult or 1) or nil
         active.learned = false
     end
     if ns.RequestRefresh then ns.RequestRefresh("flight-timer", "flight routes reset") end
