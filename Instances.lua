@@ -615,7 +615,7 @@ local function BuildQuestRows()
         if not IsQuestComplete(questID) and not IsQuestInLog(questID)
             and not (ns.IsQuestHidden and ns.IsQuestHidden(questID))
             and QuestRequirementsMet(questDB, questID) then
-            local source, icon = QuestStarter(questDB, npcDB, itemDB, questID, objectDB)
+            local source, icon, starterKind = QuestStarter(questDB, npcDB, itemDB, questID, objectDB)
             if source then
                 local name = EntityValue(questDB, "name", questID) or ("Quest " .. tostring(questID))
                 local questLevel = tonumber(EntityValue(questDB, "questLevel", questID)) or 0
@@ -627,6 +627,7 @@ local function BuildQuestRows()
                     requiredLevel = tonumber(EntityValue(questDB, "requiredLevel", questID)) or 0,
                     zoneName = state.instanceName,
                     areaID = areaID,
+                    starterKind = starterKind,
                 }
                 rows[#rows + 1] = {
                     key = "instance-quest-" .. tostring(questID),
@@ -638,7 +639,7 @@ local function BuildQuestRows()
                     onRightClick = function(owner)
                         if ns.ShowQuestContextMenu then ns.ShowQuestContextMenu(owner, context) end
                     end,
-                    rightClickHint = "Right-click to hide, report or copy the Wowhead link.",
+                    rightClickHint = "Right-click for map pins, reports, hiding or the Wowhead link.",
                 }
             end
         end

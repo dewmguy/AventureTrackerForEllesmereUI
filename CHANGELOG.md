@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.94 - 2026-12-02
+
+- Added quest-giver map-pin choices to the quest right-click menu.
+- Item-started quests now offer pins for up to three recorded NPCs that drop
+  the quest-starting item, prioritizing sources in the quest's zone.
+- Explicit opposite-faction quest givers are excluded from pin choices.
+- Quest source coordinates are resolved only when the context menu opens, so
+  normal quest-list rendering performs no additional location work.
+
 ## 0.9.93 - 2026-11-30
 
 - Restored immediate flight-bar progress for routes that have not yet been
