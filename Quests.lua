@@ -1586,6 +1586,7 @@ local function Build()
     ClaimCandidates(classCandidates)
     ClaimCandidates(pvpCandidates)
     for index = 1, #eventCategories do ClaimCandidates(eventCategories[index].candidates) end
+    if currentZone then ClaimCandidates(currentZone.candidates) end
 
     local populated = {}
     for index = 1, #zones do
@@ -1601,6 +1602,7 @@ local function Build()
                 zone.candidates = candidates
                 zone.totalXP, zone.totalMoney, zone.moneyKnown = totalXP, totalMoney, moneyKnown
                 populated[#populated + 1] = zone
+                ClaimCandidates(candidates)
             end
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
