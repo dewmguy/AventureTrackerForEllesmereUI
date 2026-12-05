@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.96 - 2026-12-05
+
+- Added a global `Dungeon quests` group to Quest Progress, with a nested
+  summary for every dungeon containing an eligible quest.
+- Dungeon quest eligibility uses the same completion, quest-log, minimum-level,
+  class, race, profession, event and prerequisite rules as other quest groups;
+  visiting the dungeon or its surrounding zone is not required.
+- Folded QuestieDB's dungeon-area lookups into the existing one-pass quest
+  index so the new worldwide grouping does not add another catalogue scan.
+- Kept dungeon quests exclusive to their dungeon group so they are not repeated
+  under the current zone, continents or other special categories.
+
 ## 0.9.95 - 2026-12-05
 
 - Reorganized Quest Progress into a local-first hierarchy: the current zone,

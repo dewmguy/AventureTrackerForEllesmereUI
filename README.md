@@ -98,9 +98,11 @@ Version 0.9.2 includes:
   calendar reports their specific event as active;
 - current-zone quests pinned open at the top of Quest Progress, followed by
   collapsed continent summaries that reveal visited-zone summaries and then
-  their quests; separate top-level categories collect applicable profession,
-  class and PvP quests plus quests for the currently active holiday or event;
-  every quest appears in only one category and the current zone takes priority;
+  their quests; a global dungeon category groups eligible quests by dungeon
+  without requiring a prior visit; separate top-level categories collect
+  applicable profession, class and PvP quests plus quests for the currently
+  active holiday or event; every quest appears in only one category, with
+  dungeon grouping taking priority over zone and special-category placement;
 - Quest Progress sorting for quests, zones and continents plus filters for
   displayed difficulty, historical scope, NPC/object/item starters and a
   post-sort per-zone limit; these operate on cached eligible candidates and
