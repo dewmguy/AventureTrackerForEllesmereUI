@@ -107,10 +107,12 @@ Version 0.9.2 includes:
   displayed difficulty, historical scope, NPC/object/item starters and a
   post-sort per-zone limit; these operate on cached eligible candidates and
   never override hard availability or prerequisite rules;
-- a persistent right-click quest review workflow with confirmed per-character
-  hiding, categorized issue reports, copyable batch exports and a preselected
-  Wowhead quest URL; generic quest rows use a parchment icon instead of the
-  red missing-texture question mark;
+- left-click quest-starter locations, including QuestieDB-confirmed interior
+  dungeon locations when an exact pin is unavailable; a persistent right-click
+  review workflow provides confirmed per-character hiding, categorized issue
+  reports, copyable batch exports and a preselected Wowhead quest URL; generic
+  quest rows use a parchment icon instead of the red missing-texture question
+  mark;
 - event-invalidated provider and composed zone-result caches that keep
   QuestieDB lookups out of timer, aura, group and unrelated presentation
   refreshes;

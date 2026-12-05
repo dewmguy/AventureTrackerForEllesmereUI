@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.97 - 2026-12-05
+
+- Moved quest-starter location actions from the right-click menu to a direct
+  left-click on individual quest rows; right-click remains dedicated to review,
+  reporting, hiding and Wowhead links.
+- Recognized QuestieDB's `{-1, -1}` instance-presence sentinel and its dungeon
+  area catalogue. Confirmed interior quest givers now report `Inside <dungeon>`
+  when QuestieDB has no usable interior coordinates, without hard-coded NPCs.
+- Kept quest-location resolution lazy and cached, so normal quest rendering
+  does not add a QuestieDB location pass.
+
 ## 0.9.96 - 2026-12-05
 
 - Added a global `Dungeon quests` group to Quest Progress, with a nested

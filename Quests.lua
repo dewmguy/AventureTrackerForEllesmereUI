@@ -39,8 +39,8 @@ local pvpCandidateCache = {}
 local specialCandidateCache = { profession = {}, class = {}, event = {} }
 local zoneResultCache = {}
 local questStateRevision = 0
-local reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions
-local questStarterPinCache = {}
+local reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions, dungeonAreaNames
+local questStarterLocationCache = {}
 local lastRecordedAreaID
 local merchantOpen, merchantInitialized = false, false
 local buybackSnapshot = {}
@@ -83,6 +83,39 @@ local function ResolveDungeonCatalog()
     local private = zones and type(zones.private) == "table" and zones.private or {}
     dungeonCatalog = Materialize(private.dungeons or (zones and zones.dungeons)) or false
     return dungeonCatalog or nil
+end
+
+local function ResolveDungeonAreaNames()
+    if dungeonAreaNames ~= nil then return dungeonAreaNames or nil end
+    local catalog = ResolveDungeonCatalog()
+    if type(catalog) ~= "table" then
+        dungeonAreaNames = false
+        return nil
+    end
+    local names = {}
+    for rawAreaID, entry in pairs(catalog) do
+        local areaID = tonumber(rawAreaID)
+        local name = type(entry) == "table" and entry[1]
+        if areaID and not NON_DUNGEON_AREA_IDS[areaID]
+            and type(name) == "string" and name ~= "" then
+            names[areaID] = name
+            if type(entry[2]) == "table" then
+                for index = 1, #entry[2] do
+                    local aliasID = tonumber(entry[2][index])
+                    if aliasID and aliasID > 0 and not NON_DUNGEON_AREA_IDS[aliasID] then
+                        names[aliasID] = name
+                    end
+                end
+            end
+        end
+    end
+    dungeonAreaNames = names
+    return dungeonAreaNames
+end
+
+local function DungeonNameForArea(areaID)
+    local names = ResolveDungeonAreaNames()
+    return names and names[tonumber(areaID)] or nil
 end
 
 local function ResolveQuestXP()
@@ -138,38 +171,58 @@ local function PinZoneName(areaID, mapID)
     return "Unknown zone"
 end
 
-local function BetterPinLocation(candidate, current)
+local function BetterStarterLocation(candidate, current)
     if not current then return true end
     if candidate.preferred ~= current.preferred then return candidate.preferred end
+    if candidate.hasPin ~= current.hasPin then return candidate.hasPin end
     if candidate.zoneName ~= current.zoneName then return candidate.zoneName < current.zoneName end
-    if candidate.x ~= current.x then return candidate.x < current.x end
-    return candidate.y < current.y
+    if candidate.hasPin and current.hasPin then
+        if candidate.x ~= current.x then return candidate.x < current.x end
+        return candidate.y < current.y
+    end
+    return candidate.areaID < current.areaID
 end
 
-local function NpcPinLocation(npcDB, npcID, preferredAreaID)
+local function NpcStarterLocation(npcDB, npcID, preferredAreaID)
     npcID = tonumber(npcID)
     if not npcID then return nil end
     local spawns = ns.QuestData and ns.QuestData.Value(npcDB, "spawns", npcID)
     if type(spawns) ~= "table" then return nil end
     local best
+    local preferredDungeon = DungeonNameForArea(preferredAreaID)
     for rawAreaID, coordinates in pairs(spawns) do
         local spawnAreaID = tonumber(rawAreaID)
         local mapID = spawnAreaID and AreaMapID(spawnAreaID)
-        if mapID and type(coordinates) == "table" then
-            local zoneName = PinZoneName(spawnAreaID, mapID)
+        local dungeonName = spawnAreaID and DungeonNameForArea(spawnAreaID)
+        if spawnAreaID and type(coordinates) == "table" then
+            local zoneName = dungeonName or PinZoneName(spawnAreaID, mapID)
+            local preferred = spawnAreaID == preferredAreaID
+                or (preferredDungeon and preferredDungeon == dungeonName)
             for _, coordinate in pairs(coordinates) do
                 local x = type(coordinate) == "table" and tonumber(coordinate[1]) or nil
                 local y = type(coordinate) == "table" and tonumber(coordinate[2]) or nil
-                if x and y and x >= 0 and x <= 100 and y >= 0 and y <= 100 then
-                    local candidate = {
+                local candidate
+                if dungeonName and x == -1 and y == -1 then
+                    candidate = {
+                        areaID = spawnAreaID,
+                        zoneName = dungeonName,
+                        insideDungeon = true,
+                        hasPin = false,
+                        preferred = preferred == true,
+                    }
+                elseif mapID and x and y and x >= 0 and x <= 100 and y >= 0 and y <= 100 then
+                    candidate = {
                         areaID = spawnAreaID,
                         mapID = mapID,
                         zoneName = zoneName,
                         x = x,
                         y = y,
-                        preferred = spawnAreaID == preferredAreaID,
+                        hasPin = true,
+                        preferred = preferred == true,
                     }
-                    if BetterPinLocation(candidate, best) then best = candidate end
+                end
+                if candidate and BetterStarterLocation(candidate, best) then
+                    best = candidate
                 end
             end
         end
@@ -192,22 +245,22 @@ local function QuestGiverAllowed(npcDB, npcID)
         or (faction == "Horde" and friendly == "H")
 end
 
-local function AddNpcPin(pins, seen, npcDB, npcID, preferredAreaID, kind, itemName)
+local function AddNpcLocation(locations, seen, npcDB, npcID, preferredAreaID, kind, itemName)
     npcID = tonumber(npcID)
     if not npcID or seen[npcID] then return end
     if kind == "npc" and not QuestGiverAllowed(npcDB, npcID) then return end
-    local location = NpcPinLocation(npcDB, npcID, preferredAreaID)
+    local location = NpcStarterLocation(npcDB, npcID, preferredAreaID)
     if not location then return end
     local npcName = ns.QuestData.Value(npcDB, "name", npcID) or ("NPC " .. tostring(npcID))
     location.npcID = npcID
     location.npcName = npcName
     location.kind = kind
     location.itemName = itemName
-    pins[#pins + 1] = location
+    locations[#locations + 1] = location
     seen[npcID] = true
 end
 
-function ns.GetQuestStarterMapPins(context, limit)
+function ns.GetQuestStarterLocations(context, limit)
     local questID = tonumber(context and context.id)
     if not questID or not (ns.QuestData and ns.QuestData.GetEntities) then return {} end
     local preferredAreaID = tonumber(context.areaID)
@@ -218,7 +271,7 @@ function ns.GetQuestStarterMapPins(context, limit)
     local requestedKind = context.starterKind
     local cacheKey = table.concat({ tostring(questID), tostring(preferredAreaID or 0),
         tostring(requestedKind or ""), tostring(UnitFactionGroup and UnitFactionGroup("player") or "") }, ":")
-    local cached = questStarterPinCache[cacheKey]
+    local cached = questStarterLocationCache[cacheKey]
     if not cached then
         cached = {}
         local questDB, npcDB, itemDB = ns.QuestData.GetEntities()
@@ -227,7 +280,7 @@ function ns.GetQuestStarterMapPins(context, limit)
         local seen = {}
         if type(startedBy) == "table" and kind == "npc" then
             for _, npcID in pairs(type(startedBy[1]) == "table" and startedBy[1] or {}) do
-                AddNpcPin(cached, seen, npcDB, npcID, preferredAreaID, "npc")
+                AddNpcLocation(cached, seen, npcDB, npcID, preferredAreaID, "npc")
             end
         elseif type(startedBy) == "table" and kind == "item" then
             for _, rawItemID in pairs(type(startedBy[3]) == "table" and startedBy[3] or {}) do
@@ -237,23 +290,68 @@ function ns.GetQuestStarterMapPins(context, limit)
                     or (itemID and ("Item " .. tostring(itemID)))
                 local drops = itemID and ns.QuestData.Value(itemDB, "npcDrops", itemID)
                 for _, npcID in pairs(type(drops) == "table" and drops or {}) do
-                    AddNpcPin(cached, seen, npcDB, npcID, preferredAreaID, "item", itemName)
+                    AddNpcLocation(cached, seen, npcDB, npcID, preferredAreaID, "item", itemName)
                 end
             end
         end
         table.sort(cached, function(a, b)
             if a.preferred ~= b.preferred then return a.preferred end
+            if a.hasPin ~= b.hasPin then return a.hasPin end
             if a.zoneName ~= b.zoneName then return a.zoneName < b.zoneName end
             if a.npcName ~= b.npcName then return a.npcName < b.npcName end
             return a.npcID < b.npcID
         end)
-        questStarterPinCache[cacheKey] = cached
+        questStarterLocationCache[cacheKey] = cached
     end
     local result = {}
     for index = 1, math.min(#cached, math.max(1, tonumber(limit) or 3)) do
         result[index] = cached[index]
     end
     return result
+end
+
+function ns.GetQuestStarterMapPins(context, limit)
+    local locations = ns.GetQuestStarterLocations(context, math.huge)
+    local pins = {}
+    local maximum = math.max(1, tonumber(limit) or 3)
+    for index = 1, #locations do
+        if locations[index].hasPin then
+            pins[#pins + 1] = locations[index]
+            if #pins >= maximum then break end
+        end
+    end
+    return pins
+end
+
+local function StarterLocationSource(location)
+    if location.kind == "item" then
+        return string.format("%s — drops %s", location.npcName,
+            location.itemName or "the quest starter")
+    end
+    return "Quest giver: " .. tostring(location.npcName or "Unknown NPC")
+end
+
+function ns.ShowQuestStarterLocation(context)
+    local locations = ns.GetQuestStarterLocations(context, 1)
+    local location = locations[1]
+    if not location then
+        print(string.format("|cff0cd29fAdventure Tracker:|r No NPC location is recorded for %s.",
+            tostring(context and context.name or "this quest")))
+        return false
+    end
+    local source = StarterLocationSource(location)
+    if location.hasPin then
+        return ns.PrintMapPinLink(location.mapID, location.x, location.y,
+            string.format("%s — %s", source, location.zoneName))
+    end
+    if location.insideDungeon then
+        print(string.format("|cff0cd29fAdventure Tracker:|r %s — inside %s. Exact interior coordinates are not recorded.",
+            source, location.zoneName))
+        return true
+    end
+    print(string.format("|cff0cd29fAdventure Tracker:|r %s — %s. A map pin is not available.",
+        source, tostring(location.zoneName or "location not recorded")))
+    return false
 end
 
 local function CharacterZoneKey(areaID)
@@ -1344,7 +1442,7 @@ local function QuestRow(candidate, zone)
         areaID = zone and zone.areaID,
         starterKind = candidate.starterKind,
     }
-    return {
+    local row = {
         key = "zone-quest-" .. tostring(candidate.id),
         label = label,
         detail = candidate.source,
@@ -1355,8 +1453,13 @@ local function QuestRow(candidate, zone)
         onRightClick = function(owner)
             if ns.ShowQuestContextMenu then ns.ShowQuestContextMenu(owner, context) end
         end,
-        rightClickHint = "Right-click for map pins, reports, hiding or the Wowhead link.",
+        rightClickHint = "Right-click for reports, hiding or the Wowhead link.",
     }
+    if context.starterKind == "npc" or context.starterKind == "item" then
+        row.onClick = function() ns.ShowQuestStarterLocation(context) end
+        row.clickHint = "Click to show the best recorded quest location."
+    end
+    return row
 end
 
 local function CandidatesForZone(data, questDB, npcDB, itemDB, objectDB, zone, xpMultiplier)
@@ -1954,9 +2057,9 @@ events:SetScript("OnEvent", function(_, event, ...)
         candidateCache, starterCandidateCache, pvpCandidateCache = {}, {}, {}
         specialCandidateCache = { profession = {}, class = {}, event = {} }
         classSortSet, professionSortSet = nil, nil
-        reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions =
-            nil, nil, nil, nil, nil, nil
-        questStarterPinCache = {}
+        reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions,
+            dungeonAreaNames = nil, nil, nil, nil, nil, nil, nil
+        questStarterLocationCache = {}
         candidateIndexOwner, starterIndexOwner = nil, nil
         zoneResultCache = {}
         questStateRevision = questStateRevision + 1

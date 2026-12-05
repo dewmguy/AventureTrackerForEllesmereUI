@@ -533,26 +533,6 @@ function ns.ShowQuestContextMenu(owner, context)
     local record = reports[tostring(context.id)]
     local recordedReasons = type(record) == "table" and type(record.reasons) == "table" and record.reasons or {}
     local entries = {}
-    local pins = ns.GetQuestStarterMapPins and ns.GetQuestStarterMapPins(context, 3) or {}
-    if #pins > 0 then
-        entries[#entries + 1] = { text = "Quest location", heading = true }
-        for index = 1, #pins do
-            local pin = pins[index]
-            entries[#entries + 1] = {
-                text = string.format("Pin %s — %s", pin.npcName, pin.zoneName),
-                action = function()
-                    local source = pin.kind == "item"
-                        and string.format("%s — drops %s", pin.npcName, pin.itemName or "quest starter")
-                        or ("Quest giver: " .. pin.npcName)
-                    ns.PrintMapPinLink(pin.mapID, pin.x, pin.y,
-                        string.format("%s — %s", source, pin.zoneName))
-                end,
-                color = { 0.30, 0.90, 0.72 },
-            }
-        end
-    elseif context.starterKind == "npc" or context.starterKind == "item" then
-        entries[#entries + 1] = { text = "No NPC map pin recorded", disabled = true }
-    end
     entries[#entries + 1] = { text = "Copy Wowhead URL", action = function() ns.ShowQuestWowheadURL(context.id) end }
     entries[#entries + 1] = { text = "Hide this quest…", action = function() ns.ConfirmHideQuest(context) end, color = { 1, 0.72, 0.30 } }
     entries[#entries + 1] = { text = "Report a problem", heading = true }
