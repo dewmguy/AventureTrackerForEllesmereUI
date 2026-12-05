@@ -39,7 +39,8 @@ local pvpCandidateCache = {}
 local specialCandidateCache = { profession = {}, class = {}, event = {} }
 local zoneResultCache = {}
 local questStateRevision = 0
-local reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions, dungeonAreaNames
+local reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions
+local dungeonAreaNames, dungeonAreaEntrances
 local questStarterLocationCache = {}
 local lastRecordedAreaID
 local merchantOpen, merchantInitialized = false, false
@@ -90,26 +91,46 @@ local function ResolveDungeonAreaNames()
     local catalog = ResolveDungeonCatalog()
     if type(catalog) ~= "table" then
         dungeonAreaNames = false
+        dungeonAreaEntrances = false
         return nil
     end
-    local names = {}
+    local names, entrances = {}, {}
     for rawAreaID, entry in pairs(catalog) do
         local areaID = tonumber(rawAreaID)
         local name = type(entry) == "table" and entry[1]
         if areaID and not NON_DUNGEON_AREA_IDS[areaID]
             and type(name) == "string" and name ~= "" then
-            names[areaID] = name
+            local entrance
+            if type(entry[4]) == "table" then
+                for index = 1, #entry[4] do
+                    local point = entry[4][index]
+                    local entranceAreaID = type(point) == "table" and tonumber(point[1]) or nil
+                    local x = type(point) == "table" and tonumber(point[2]) or nil
+                    local y = type(point) == "table" and tonumber(point[3]) or nil
+                    if entranceAreaID and x and y
+                        and x >= 0 and x <= 100 and y >= 0 and y <= 100 then
+                        entrance = { areaID = entranceAreaID, x = x, y = y }
+                        break
+                    end
+                end
+            end
+            local function AddArea(value)
+                value = tonumber(value)
+                if value and value > 0 and not NON_DUNGEON_AREA_IDS[value] then
+                    names[value] = name
+                    if entrance then entrances[value] = entrance end
+                end
+            end
+            AddArea(areaID)
             if type(entry[2]) == "table" then
                 for index = 1, #entry[2] do
-                    local aliasID = tonumber(entry[2][index])
-                    if aliasID and aliasID > 0 and not NON_DUNGEON_AREA_IDS[aliasID] then
-                        names[aliasID] = name
-                    end
+                    AddArea(entry[2][index])
                 end
             end
         end
     end
     dungeonAreaNames = names
+    dungeonAreaEntrances = entrances
     return dungeonAreaNames
 end
 
@@ -161,6 +182,19 @@ local function AreaMapID(areaID)
     return lookup and tonumber(lookup[tonumber(areaID)]) or nil
 end
 
+local function DungeonEntranceForArea(areaID)
+    ResolveDungeonAreaNames()
+    local entrance = dungeonAreaEntrances and dungeonAreaEntrances[tonumber(areaID)]
+    local mapID = entrance and AreaMapID(entrance.areaID)
+    if not mapID then return nil end
+    return {
+        areaID = entrance.areaID,
+        mapID = mapID,
+        x = entrance.x,
+        y = entrance.y,
+    }
+end
+
 local function PinZoneName(areaID, mapID)
     local info = mapID and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
     if info and type(info.name) == "string" and info.name ~= "" then return info.name end
@@ -203,11 +237,16 @@ local function NpcStarterLocation(npcDB, npcID, preferredAreaID)
                 local y = type(coordinate) == "table" and tonumber(coordinate[2]) or nil
                 local candidate
                 if dungeonName and x == -1 and y == -1 then
+                    local entrance = DungeonEntranceForArea(spawnAreaID)
                     candidate = {
                         areaID = spawnAreaID,
+                        mapID = entrance and entrance.mapID,
                         zoneName = dungeonName,
+                        x = entrance and entrance.x,
+                        y = entrance and entrance.y,
                         insideDungeon = true,
-                        hasPin = false,
+                        entrancePin = entrance ~= nil,
+                        hasPin = entrance ~= nil,
                         preferred = preferred == true,
                     }
                 elseif mapID and x and y and x >= 0 and x <= 100 and y >= 0 and y <= 100 then
@@ -341,8 +380,11 @@ function ns.ShowQuestStarterLocation(context)
     end
     local source = StarterLocationSource(location)
     if location.hasPin then
+        local label = location.entrancePin
+            and string.format("%s entrance — %s is inside", location.zoneName, source)
+            or string.format("%s — %s", source, location.zoneName)
         return ns.PrintMapPinLink(location.mapID, location.x, location.y,
-            string.format("%s — %s", source, location.zoneName))
+            label)
     end
     if location.insideDungeon then
         print(string.format("|cff0cd29fAdventure Tracker:|r %s — inside %s. Exact interior coordinates are not recorded.",
@@ -2058,7 +2100,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         specialCandidateCache = { profession = {}, class = {}, event = {} }
         classSortSet, professionSortSet = nil, nil
         reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions,
-            dungeonAreaNames = nil, nil, nil, nil, nil, nil, nil
+            dungeonAreaNames, dungeonAreaEntrances = nil, nil, nil, nil, nil, nil, nil, nil
         questStarterLocationCache = {}
         candidateIndexOwner, starterIndexOwner = nil, nil
         zoneResultCache = {}

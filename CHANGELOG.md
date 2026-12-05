@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.98 - 2026-12-05
+
+- Interior dungeon quest starters now use QuestieDB's recorded instance
+  entrance coordinates as the left-click map-pin destination.
+- Kept the generic `Inside <dungeon>` fallback when QuestieDB confirms instance
+  presence but does not provide usable entrance coordinates.
+
 ## 0.9.97 - 2026-12-05
 
 - Moved quest-starter location actions from the right-click menu to a direct
