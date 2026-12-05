@@ -20,6 +20,7 @@ local candidateIndexOwner
 local starterCandidateCache = {}
 local starterIndexOwner
 local pvpCandidateCache = {}
+local specialCandidateCache = { profession = {}, class = {}, event = {} }
 local zoneResultCache = {}
 local questStateRevision = 0
 local reverseMap, reverseOverride, areaMap, questXP
@@ -379,6 +380,54 @@ local function IsPvPQuest(questDB, questID)
         if areaOrSort == PVP_AREA_IDS[index] then return true end
     end
     return false
+end
+
+local CLASS_SORT_NAMES = {
+    "DEATHKNIGHT", "DRUID", "HUNTER", "MAGE", "MONK", "PALADIN",
+    "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR",
+}
+local PROFESSION_SORT_NAMES = {
+    "ALCHEMY", "BLACKSMITHING", "COOKING", "ENCHANTING", "ENGINEERING",
+    "FIRST_AID", "FISHING", "HERBALISM", "INSCRIPTION", "JEWELCRAFTING",
+    "LEATHERWORKING", "MINING", "SKINNING", "TAILORING",
+}
+local classSortSet, professionSortSet
+
+local function BuildSortSet(names)
+    local set = {}
+    local enums = _G.LibQuestieDB and _G.LibQuestieDB.Enum or {}
+    local sorts = enums.sortKeys or {}
+    for index = 1, #names do
+        local value = tonumber(sorts[names[index]])
+        if value then set[value] = names[index] end
+    end
+    return set
+end
+
+local function ClassSortSet()
+    if not classSortSet then classSortSet = BuildSortSet(CLASS_SORT_NAMES) end
+    return classSortSet
+end
+
+local function ProfessionSortSet()
+    if not professionSortSet then professionSortSet = BuildSortSet(PROFESSION_SORT_NAMES) end
+    return professionSortSet
+end
+
+local function HasRequirement(value)
+    return type(value) == "table" and next(value) ~= nil
+        or type(value) ~= "table" and value ~= nil and tonumber(value) ~= 0
+end
+
+local function QuestRecordCategories(questDB, questID)
+    local areaOrSort = tonumber(ns.QuestData.Value(questDB, "zoneOrSort", questID))
+    local profession = ProfessionSortSet()[areaOrSort] ~= nil
+        or HasRequirement(ns.QuestData.Value(questDB, "requiredSkill", questID))
+        or HasRequirement(ns.QuestData.Value(questDB, "requiredRanks", questID))
+    local class = ClassSortSet()[areaOrSort] ~= nil
+        or (tonumber(ns.QuestData.Value(questDB, "requiredClasses", questID)) or 0) > 0
+    local event = ns.GetQuestEventCategory and select(1, ns.GetQuestEventCategory(questDB, questID)) ~= nil
+    return profession, class, event
 end
 
 local function CopyTable(source)
@@ -881,11 +930,18 @@ local function StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, areaID)
     starterIndexOwner = coroutine.running()
     local buildingCache = {}
     local buildingPvPCache = {}
+    local buildingSpecialCache = { profession = {}, class = {}, event = {} }
     local npcAreaCache, objectAreaCache = {}, {}
     local ids = type(questDB.GetAllIds) == "function" and questDB.GetAllIds() or {}
     for index = 1, #ids do
         local questID = ids[index]
         if IsPvPQuest(questDB, questID) then buildingPvPCache[#buildingPvPCache + 1] = questID end
+        local professionQuest, classQuest, eventQuest = QuestRecordCategories(questDB, questID)
+        if professionQuest then
+            buildingSpecialCache.profession[#buildingSpecialCache.profession + 1] = questID
+        end
+        if classQuest then buildingSpecialCache.class[#buildingSpecialCache.class + 1] = questID end
+        if eventQuest then buildingSpecialCache.event[#buildingSpecialCache.event + 1] = questID end
         local seenAreas = {}
         local startedBy = ns.QuestData.Value(questDB, "startedBy", questID)
         if type(startedBy) == "table" then
@@ -930,6 +986,7 @@ local function StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, areaID)
     buildingCache.__complete = true
     starterCandidateCache = buildingCache
     pvpCandidateCache = buildingPvPCache
+    specialCandidateCache = buildingSpecialCache
     starterIndexOwner = nil
     return starterCandidateCache[key] or {}
 end
@@ -1052,6 +1109,106 @@ local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, x
     }
 end
 
+local function KnownProfessionQuestContext()
+    local skillLines, sorts = {}, {}
+    local professions = ns.GetProfessionList and ns.GetProfessionList() or {}
+    for index = 1, #professions do
+        local skillLineID = tonumber(professions[index].skillLineID)
+        if skillLineID then skillLines[skillLineID] = true end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    local enums = _G.LibQuestieDB and _G.LibQuestieDB.Enum or {}
+    local professionKeys, sortKeys = enums.professionKeys or {}, enums.sortKeys or {}
+    for index = 1, #PROFESSION_SORT_NAMES do
+        local name = PROFESSION_SORT_NAMES[index]
+        if skillLines[tonumber(professionKeys[name])] then
+            local sortID = tonumber(sortKeys[name])
+            if sortID then sorts[sortID] = true end
+        end
+    end
+    return skillLines, sorts
+end
+
+local function ProfessionQuestApplies(questDB, questID, skillLines, sorts)
+    local required = ns.QuestData.Value(questDB, "requiredSkill", questID)
+    if type(required) == "table" and skillLines[tonumber(required[1])] then return true end
+    local ranks = ns.QuestData.Value(questDB, "requiredRanks", questID)
+    if type(ranks) == "table" then
+        for _, pair in pairs(ranks) do
+            if type(pair) == "table" and skillLines[tonumber(pair[1])] then return true end
+            if ns.YieldForBudget then ns.YieldForBudget() end
+        end
+    end
+    return sorts[tonumber(ns.QuestData.Value(questDB, "zoneOrSort", questID))] == true
+end
+
+local function ClassQuestApplies(questDB, questID)
+    if (tonumber(ns.QuestData.Value(questDB, "requiredClasses", questID)) or 0) > 0 then
+        return true -- QuestCandidate already checked that the character's class is allowed.
+    end
+    local _, classToken = UnitClass and UnitClass("player")
+    local enums = _G.LibQuestieDB and _G.LibQuestieDB.Enum or {}
+    local classSort = classToken and tonumber((enums.sortKeys or {})[classToken])
+    return classSort ~= nil
+        and classSort == tonumber(ns.QuestData.Value(questDB, "zoneOrSort", questID))
+end
+
+local function SortRawCandidates(candidates)
+    ns.BudgetedSort(candidates, function(a, b)
+        if a.score ~= b.score then return a.score > b.score end
+        if a.questLevel ~= b.questLevel then return a.questLevel < b.questLevel end
+        return a.name < b.name
+    end)
+end
+
+local function SpecialCandidateIDs(questDB, npcDB, itemDB, objectDB)
+    StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, nil)
+    local ids, seen = {}, {}
+    for _, kind in ipairs({ "event", "profession", "class" }) do
+        for index = 1, #(specialCandidateCache[kind] or {}) do
+            local questID = specialCandidateCache[kind][index]
+            if not seen[questID] then
+                seen[questID] = true
+                ids[#ids + 1] = questID
+            end
+        end
+    end
+    return ids
+end
+
+local function CandidatesForSpecialCategories(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
+    local result = { profession = {}, class = {}, events = {} }
+    local skillLines, professionSorts = KnownProfessionQuestContext()
+    local ids = SpecialCandidateIDs(questDB, npcDB, itemDB, objectDB)
+    for index = 1, #ids do
+        local questID = ids[index]
+        if not IsPvPQuest(questDB, questID) then
+            local candidate = QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier)
+            if candidate then
+                local eventKey, eventName = ns.GetActiveQuestEventCategory
+                    and ns.GetActiveQuestEventCategory(questDB, questID)
+                if eventKey then
+                    local event = result.events[eventKey]
+                    if not event then
+                        event = { id = eventKey, name = eventName or "Current event", candidates = {} }
+                        result.events[eventKey] = event
+                    end
+                    event.candidates[#event.candidates + 1] = candidate
+                elseif ProfessionQuestApplies(questDB, questID, skillLines, professionSorts) then
+                    result.profession[#result.profession + 1] = candidate
+                elseif ClassQuestApplies(questDB, questID) then
+                    result.class[#result.class + 1] = candidate
+                end
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    SortRawCandidates(result.profession)
+    SortRawCandidates(result.class)
+    for _, event in pairs(result.events) do SortRawCandidates(event.candidates) end
+    return result
+end
+
 local function QuestRow(candidate, zone)
     local label = candidate.questLevel > 0
         and string.format("%s (Level %d)", candidate.name, candidate.questLevel)
@@ -1156,6 +1313,20 @@ local function CachedCandidatesForPvP(data, questDB, npcDB, itemDB, objectDB, xp
     return candidates
 end
 
+local function CachedCandidatesForSpecialCategories(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
+    local level = UnitLevel and UnitLevel("player") or 0
+    local cacheKey = table.concat({ "special", ns.CharacterKey(), level,
+        questStateRevision, ns.GetHiddenQuestRevision and ns.GetHiddenQuestRevision() or 0,
+        ns.GetQuestEventRevision and ns.GetQuestEventRevision() or 0,
+        tostring(xpMultiplier or 1) }, ":")
+    local cached = zoneResultCache[cacheKey]
+    if cached then return cached.categories end
+    local categories = CandidatesForSpecialCategories(
+        data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
+    zoneResultCache[cacheKey] = { categories = categories }
+    return categories
+end
+
 local function QuestPassesPresentationFilters(candidate)
     local starterKind = candidate.starterKind
     if starterKind == "npc" and not ns.Get("questShowNPCStarters") then return false end
@@ -1230,6 +1401,71 @@ local function RewardSummary(totalXP, totalMoney, moneyKnown)
     return "Total rewards: " .. table.concat(parts, ", ") .. "."
 end
 
+local function QuestTotals(candidates)
+    local totalXP, totalMoney, moneyKnown = 0, 0, false
+    for index = 1, #candidates do
+        local candidate = candidates[index]
+        totalXP = totalXP + (tonumber(candidate.xp) or 0)
+        if candidate.money ~= nil then
+            moneyKnown = true
+            totalMoney = totalMoney + (tonumber(candidate.money) or 0)
+        end
+    end
+    return totalXP, totalMoney, moneyKnown
+end
+
+local function WithoutQuestIDs(candidates, excluded)
+    local filtered = {}
+    for index = 1, #candidates do
+        local candidate = candidates[index]
+        if not excluded[candidate.id] then filtered[#filtered + 1] = candidate end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return filtered
+end
+
+local function AppendQuestCategoryRows(rows, category)
+    local categoryKey = "category:" .. tostring(category.id)
+    local function CategoryExpanded() return IsExpanded(categoryKey) end
+    local totalXP, totalMoney, moneyKnown = QuestTotals(category.candidates)
+    local rewards = RewardSummary(totalXP, totalMoney, moneyKnown)
+    local detail = string.format("%d quest%s available", #category.candidates,
+        #category.candidates == 1 and "" or "s")
+    if rewards ~= "Expand to review the available quests." then
+        detail = detail .. " • " .. rewards
+    else
+        detail = detail .. "."
+    end
+    rows[#rows + 1] = {
+        key = "zone-quests-category-" .. tostring(category.id),
+        label = function()
+            return string.format("%s %s", CategoryExpanded() and "−" or "+", category.name)
+        end,
+        detail = detail,
+        tooltip = function()
+            return CategoryExpanded()
+                and string.format("Collapse %s.", category.name:lower())
+                or string.format("Expand %s.", category.name:lower())
+        end,
+        state = "info",
+        icon = category.icon or category.candidates[1].icon or QUEST_ICON,
+        onClick = function() ToggleExpanded(categoryKey) end,
+        clickHint = function()
+            return CategoryExpanded() and "Click to collapse this quest category."
+                or "Click to expand this quest category."
+        end,
+        disclosure = true,
+        expanded = CategoryExpanded,
+    }
+    for index = 1, #category.candidates do
+        local row = QuestRow(category.candidates[index], nil)
+        row.indentLevel = 1
+        row.visible = CategoryExpanded
+        rows[#rows + 1] = row
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+end
+
 local function AppendZoneRows(rows, zone, options)
     options = options or {}
     local zoneAreaID = zone.areaID
@@ -1296,42 +1532,96 @@ local function Build()
     local currentAreaID = CurrentAreaID(currentMapID)
     local zones = VisitedZones()
     local xpMultiplier = QuestXPMultiplier()
+
+    -- The current zone owns its quests first. A class, profession or event
+    -- quest started here remains in the immediately useful local list instead
+    -- of being duplicated farther down the hierarchy.
+    local currentZone, currentQuestIDs = nil, {}
+    for index = 1, #zones do
+        local zone = zones[index]
+        if zone.areaID == currentAreaID then
+            local cached = CachedCandidatesForZone(
+                data, questDB, npcDB, itemDB, objectDB, zone, xpMultiplier)
+            local candidates, totalXP, totalMoney, moneyKnown = ApplyQuestPresentation(cached)
+            if #candidates > 0 then
+                zone.candidates = candidates
+                zone.totalXP, zone.totalMoney, zone.moneyKnown = totalXP, totalMoney, moneyKnown
+                currentZone = zone
+                for candidateIndex = 1, #candidates do
+                    currentQuestIDs[candidates[candidateIndex].id] = true
+                end
+            end
+            break
+        end
+    end
+
+    local specialCached = CachedCandidatesForSpecialCategories(
+        data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
+    local professionCandidates = ApplyQuestPresentation(
+        WithoutQuestIDs(specialCached.profession, currentQuestIDs), false)
+    local classCandidates = ApplyQuestPresentation(
+        WithoutQuestIDs(specialCached.class, currentQuestIDs), false)
+    local eventCategories = {}
+    for eventKey, event in pairs(specialCached.events) do
+        local candidates = ApplyQuestPresentation(
+            WithoutQuestIDs(event.candidates, currentQuestIDs), false)
+        if #candidates > 0 then
+            eventCategories[#eventCategories + 1] = {
+                id = "event:" .. tostring(eventKey),
+                name = (event.name or "Current event") .. " quests",
+                candidates = candidates,
+                icon = "Interface\\Icons\\INV_Misc_Ticket_Tarot_01",
+            }
+        end
+    end
+    ns.BudgetedSort(eventCategories, function(a, b) return a.name < b.name end)
+
     local pvpCached = CachedCandidatesForPvP(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
-    local pvpCandidates, pvpXP, pvpMoney, pvpMoneyKnown = ApplyQuestPresentation(pvpCached, false)
+    local pvpCandidates = ApplyQuestPresentation(pvpCached, false)
+    local categorizedQuestIDs = {}
+    local function ClaimCandidates(candidates)
+        for index = 1, #candidates do categorizedQuestIDs[candidates[index].id] = true end
+    end
+    ClaimCandidates(professionCandidates)
+    ClaimCandidates(classCandidates)
+    ClaimCandidates(pvpCandidates)
+    for index = 1, #eventCategories do ClaimCandidates(eventCategories[index].candidates) end
+
     local populated = {}
     for index = 1, #zones do
         local zone = zones[index]
-        local cached = CachedCandidatesForZone(data, questDB, npcDB, itemDB, objectDB, zone, xpMultiplier)
-        local candidates, totalXP, totalMoney, moneyKnown = ApplyQuestPresentation(cached)
-        if #candidates > 0 then
-            zone.candidates = candidates
-            zone.totalXP = totalXP
-            zone.totalMoney = totalMoney
-            zone.moneyKnown = moneyKnown
-            populated[#populated + 1] = zone
+        if zone.areaID == currentAreaID then
+            if currentZone then populated[#populated + 1] = currentZone end
+        else
+            local cached = CachedCandidatesForZone(
+                data, questDB, npcDB, itemDB, objectDB, zone, xpMultiplier)
+            local candidates, totalXP, totalMoney, moneyKnown = ApplyQuestPresentation(
+                WithoutQuestIDs(cached, categorizedQuestIDs))
+            if #candidates > 0 then
+                zone.candidates = candidates
+                zone.totalXP, zone.totalMoney, zone.moneyKnown = totalXP, totalMoney, moneyKnown
+                populated[#populated + 1] = zone
+            end
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
-    if #populated == 0 and #pvpCandidates == 0 and #rows == 0 then return {} end
-    local currentZone, continentsByID, continents = nil, {}, {}
+    if #populated == 0 and #professionCandidates == 0 and #classCandidates == 0
+        and #pvpCandidates == 0 and #eventCategories == 0 and #rows == 0 then
+        return {}
+    end
+
+    local continentsByID, continents = {}, {}
     local currentContinentID = select(1, ContinentForMap(currentMapID))
     local historyScope = ns.Get("questHistoryScope")
     for zoneIndex = 1, #populated do
         local zone = populated[zoneIndex]
-        if zone.areaID == currentAreaID then
-            currentZone = zone
-        elseif historyScope ~= "current" then
+        if zone.areaID ~= currentAreaID and historyScope ~= "current" then
             local continentID, continentName = ContinentForMap(zone.mapID)
             if historyScope ~= "continent" or tostring(continentID) == tostring(currentContinentID) then
                 local key = tostring(continentID)
                 local continent = continentsByID[key]
                 if not continent then
-                    continent = {
-                        id = continentID,
-                        name = continentName,
-                        zones = {},
-                        questCount = 0,
-                    }
+                    continent = { id = continentID, name = continentName, zones = {}, questCount = 0 }
                     continentsByID[key] = continent
                     continents[#continents + 1] = continent
                 end
@@ -1343,32 +1633,6 @@ local function Build()
     end
 
     if currentZone then AppendZoneRows(rows, currentZone) end
-    if #pvpCandidates > 0 then
-        local otherKey = "other"
-        local other = continentsByID[otherKey]
-        if not other then
-            other = {
-                id = otherKey,
-                name = "Quests in other zones",
-                zones = {},
-                questCount = 0,
-            }
-            continentsByID[otherKey] = other
-            continents[#continents + 1] = other
-        end
-        other.zones[#other.zones + 1] = {
-            areaID = PVP_GROUP_KEY,
-            name = "PvP",
-            candidates = pvpCandidates,
-            totalXP = pvpXP,
-            totalMoney = pvpMoney,
-            moneyKnown = pvpMoneyKnown,
-            summaryIcon = PvPIcon(),
-            isPvP = true,
-            lastVisited = 0,
-        }
-        other.questCount = other.questCount + #pvpCandidates
-    end
 
     local continentSortMode = ns.Get("questContinentSortMode")
     ns.BudgetedSort(continents, function(a, b)
@@ -1392,39 +1656,27 @@ local function Build()
             end
             return a.name < b.name
         end)
-        local continentID = continent.id
-        local continentName = continent.name
-        local continentZones = continent.zones
-        local continentQuestCount = continent.questCount
-        local otherGroup = tostring(continentID) == "other"
+        local continentID, continentName = continent.id, continent.name
+        local continentZones, continentQuestCount = continent.zones, continent.questCount
+        local groupName = tostring(continentID) == "other"
+            and "Quests in other zones" or ("Quests in " .. continentName)
         local function ContinentExpanded() return IsContinentExpanded(continentID) end
         rows[#rows + 1] = {
             key = "zone-quests-continent-" .. tostring(continentID),
             label = function()
-                return string.format("%s %s", ContinentExpanded() and "−" or "+", continentName)
+                return string.format("%s %s", ContinentExpanded() and "−" or "+", groupName)
             end,
-            detail = otherGroup
-                and string.format("%d quest%s available.", continentQuestCount,
-                    continentQuestCount == 1 and "" or "s")
-                or string.format("%d visited zone%s • %d quest%s available.", #continentZones,
-                    #continentZones == 1 and "" or "s", continentQuestCount,
-                    continentQuestCount == 1 and "" or "s"),
+            detail = string.format("%d visited zone%s • %d quest%s available.", #continentZones,
+                #continentZones == 1 and "" or "s", continentQuestCount,
+                continentQuestCount == 1 and "" or "s"),
             tooltip = function()
-                if otherGroup then
-                    return ContinentExpanded()
-                        and "Collapse quests in other zones."
-                        or "Expand quests in other zones."
-                end
                 return ContinentExpanded()
                     and string.format("Collapse visited zones in %s.", continentName)
                     or string.format("Expand visited zones in %s.", continentName)
             end,
             clickHint = function()
-                if otherGroup then
-                    return ContinentExpanded() and "Click to collapse this quest group."
-                        or "Click to expand this quest group."
-                end
-                return ContinentExpanded() and "Click to collapse this continent." or "Click to expand this continent."
+                return ContinentExpanded() and "Click to collapse this continent."
+                    or "Click to expand this continent."
             end,
             state = "info",
             icon = "Interface\\Icons\\INV_Misc_Map_01",
@@ -1439,6 +1691,29 @@ local function Build()
             })
             if ns.YieldForBudget then ns.YieldForBudget() end
         end
+    end
+
+    if #professionCandidates > 0 then
+        AppendQuestCategoryRows(rows, {
+            id = "profession", name = "Profession quests", candidates = professionCandidates,
+            icon = "Interface\\Icons\\INV_Scroll_03",
+        })
+    end
+    if #classCandidates > 0 then
+        local className = UnitClass and UnitClass("player") or "Class"
+        AppendQuestCategoryRows(rows, {
+            id = "class", name = tostring(className) .. " quests", candidates = classCandidates,
+            icon = "Interface\\Icons\\INV_Misc_Book_09",
+        })
+    end
+    if #pvpCandidates > 0 then
+        AppendQuestCategoryRows(rows, {
+            id = PVP_GROUP_KEY, name = "PvP quests", candidates = pvpCandidates,
+            icon = PvPIcon(),
+        })
+    end
+    for index = 1, #eventCategories do
+        AppendQuestCategoryRows(rows, eventCategories[index])
     end
     return {
         id = "zone-quests",
@@ -1484,6 +1759,8 @@ events:SetScript("OnEvent", function(_, event, ...)
         buybackSnapshot = {}
     elseif event == "ADDON_LOADED" and (...) == "QuestieDB" then
         candidateCache, starterCandidateCache, pvpCandidateCache = {}, {}, {}
+        specialCandidateCache = { profession = {}, class = {}, event = {} }
+        classSortSet, professionSortSet = nil, nil
         reverseMap, reverseOverride, areaMap, questXP = nil, nil, nil, nil
         questStarterPinCache = {}
         candidateIndexOwner, starterIndexOwner = nil, nil

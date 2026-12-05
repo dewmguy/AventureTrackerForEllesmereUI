@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.95 - 2026-12-05
+
+- Reorganized Quest Progress into a local-first hierarchy: the current zone,
+  visited zones grouped by continent, profession quests, class quests, PvP
+  quests and quests for each currently active holiday or event.
+- Made special categories mutually exclusive and kept current-zone quests at
+  the top, so the same quest is never repeated elsewhere in the hierarchy.
+- Added profession, class and event classification to the existing one-pass
+  QuestieDB starter index and cached the resulting eligible lists; expanding
+  or collapsing a category remains presentation-only work.
+
 ## 0.9.94 - 2026-12-02
 
 - Added quest-giver map-pin choices to the quest right-click menu.

@@ -37,6 +37,23 @@ local EVENT_ORDER = {
     "hallows_end", "invasion", "ahn_qiraj_war",
 }
 
+local EVENT_LABELS = {
+    winter_veil = "Winter Veil",
+    harvest_festival = "Harvest Festival",
+    childrens_week = "Children's Week",
+    love_is_in_the_air = "Love Is in the Air",
+    pilgrims_bounty = "Pilgrim's Bounty",
+    noblegarden = "Noblegarden",
+    brewfest = "Brewfest",
+    midsummer = "Midsummer Fire Festival",
+    lunar_festival = "Lunar Festival",
+    darkmoon_faire = "Darkmoon Faire",
+    day_of_the_dead = "Day of the Dead",
+    hallows_end = "Hallow's End",
+    invasion = "Invasion",
+    ahn_qiraj_war = "Ahn'Qiraj War Effort",
+}
+
 local EVENT_ALIASES = {
     winter_veil = { "winter veil" },
     harvest_festival = { "harvest festival" },
@@ -225,19 +242,38 @@ function ns.GetQuestEventRevision()
     return availabilityRevision
 end
 
-function ns.IsQuestEventAvailable(questDB, questID)
-    EnsureCalendarRequested()
+local function QuestEventCategory(questDB, questID)
     local sort = tonumber(QuestValue(questDB, "zoneOrSort", questID))
     local category = EVENT_SORTS[sort] or EVENT_ZONES[sort]
+    if category == "seasonal" then
+        category = CategoryFromTitle(QuestValue(questDB, "name", questID)) or "seasonal_unknown"
+    end
+    return category
+end
+
+-- Public classification helpers let Quest Progress group active event quests
+-- without maintaining a second holiday database or rescanning the calendar.
+function ns.GetQuestEventCategory(questDB, questID)
+    local category = QuestEventCategory(questDB, questID)
+    return category, category and EVENT_LABELS[category]
+end
+
+function ns.GetActiveQuestEventCategory(questDB, questID)
+    EnsureCalendarRequested()
+    local category = QuestEventCategory(questDB, questID)
+    if category and calendarScanned and activeEvents[category] == true then
+        return category, EVENT_LABELS[category] or "Current event"
+    end
+end
+
+function ns.IsQuestEventAvailable(questDB, questID)
+    EnsureCalendarRequested()
+    local category = QuestEventCategory(questDB, questID)
     if not category then return true end
 
     -- Questie's generic Seasonal bucket does not identify which event owns an
     -- entry. Only admit it when the quest name itself identifies an active
     -- event; otherwise hiding it is safer than advertising an unavailable NPC.
-    if category == "seasonal" then
-        category = CategoryFromTitle(QuestValue(questDB, "name", questID))
-        if not category then return false end
-    end
     return calendarScanned and activeEvents[category] == true
 end
 
