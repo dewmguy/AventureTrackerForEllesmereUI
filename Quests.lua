@@ -346,7 +346,8 @@ local function ContinentForMap(mapID)
     for _ = 1, 12 do
         if not mapID or mapID <= 0 or visited[mapID] then break end
         visited[mapID] = true
-        local ok, info = C_Map and C_Map.GetMapInfo and pcall(C_Map.GetMapInfo, mapID)
+        local ok, info
+        if C_Map and C_Map.GetMapInfo then ok, info = pcall(C_Map.GetMapInfo, mapID) end
         if not ok or type(info) ~= "table" then break end
         if tonumber(info.mapType) == tonumber(continentType) then
             return mapID, type(info.name) == "string" and info.name or ("Continent " .. mapID)
@@ -1146,7 +1147,8 @@ local function ClassQuestApplies(questDB, questID)
     if (tonumber(ns.QuestData.Value(questDB, "requiredClasses", questID)) or 0) > 0 then
         return true -- QuestCandidate already checked that the character's class is allowed.
     end
-    local _, classToken = UnitClass and UnitClass("player")
+    local classToken
+    if UnitClass then _, classToken = UnitClass("player") end
     local enums = _G.LibQuestieDB and _G.LibQuestieDB.Enum or {}
     local classSort = classToken and tonumber((enums.sortKeys or {})[classToken])
     return classSort ~= nil
@@ -1185,8 +1187,10 @@ local function CandidatesForSpecialCategories(data, questDB, npcDB, itemDB, obje
         if not IsPvPQuest(questDB, questID) then
             local candidate = QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier)
             if candidate then
-                local eventKey, eventName = ns.GetActiveQuestEventCategory
-                    and ns.GetActiveQuestEventCategory(questDB, questID)
+                local eventKey, eventName
+                if ns.GetActiveQuestEventCategory then
+                    eventKey, eventName = ns.GetActiveQuestEventCategory(questDB, questID)
+                end
                 if eventKey then
                     local event = result.events[eventKey]
                     if not event then
