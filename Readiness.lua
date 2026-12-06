@@ -188,6 +188,15 @@ local function FirstKnown(spells)
     end
 end
 
+local function KnownBlessingForAura(spellID)
+    local key = PALADIN_BLESSING_KEY_BY_SPELL[tonumber(spellID)]
+    if not key then return nil end
+    for index = 1, #PALADIN_BLESSING_GROUPS do
+        local group = PALADIN_BLESSING_GROUPS[index]
+        if group.key == key then return FirstKnown(group.spells) end
+    end
+end
+
 local function CurrentSpecKey()
     local name = ns.GetCurrentSpecializationName and ns.GetCurrentSpecializationName()
     if IsSecret(name) or type(name) ~= "string" then return nil end
@@ -327,7 +336,7 @@ end
 
 local function FindPaladinBlessings(unit)
     unit = unit or "player"
-    local active, firstAura, firstSpellID = {}, nil, nil
+    local active, firstAura, firstSpellID, firstRemaining = {}, nil, nil, nil
     if unit == "player" then
         local readable = true
         for groupIndex = 1, #PALADIN_BLESSING_GROUPS do
@@ -336,7 +345,10 @@ local function FindPaladinBlessings(unit)
             if not auraReadable then readable = false end
             if aura then
                 active[group.key] = true
-                if not firstAura then firstAura, firstSpellID = aura, spellID end
+                local remaining = AuraRemaining(aura)
+                if not firstAura or (remaining and (not firstRemaining or remaining < firstRemaining)) then
+                    firstAura, firstSpellID, firstRemaining = aura, spellID, remaining
+                end
             end
         end
         return firstAura, firstSpellID, readable, active
@@ -363,7 +375,10 @@ local function FindPaladinBlessings(unit)
         local key = PALADIN_BLESSING_KEY_BY_SPELL[spellID] or names[name]
         if key then
             active[key] = true
-            if not firstAura then firstAura, firstSpellID = aura, spellID end
+            local remaining = AuraRemaining(aura)
+            if not firstAura or (remaining and (not firstRemaining or remaining < firstRemaining)) then
+                firstAura, firstSpellID, firstRemaining = aura, spellID, remaining
+            end
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
@@ -1363,22 +1378,29 @@ local function BuildClass(statuses, rows, warnSeconds, coverage)
                 end
             end
             if req.kind ~= "weapon" then
-                local selectedSpellID = req.key == "blessing"
+                local recommendedSpellID = req.key == "blessing"
                     and SelectPaladinBlessing(req, role, activeBlessings or {})
                     or SelectRequirementSpell(req, role, activeSpellID)
-                if selectedSpellID then
-                    local selectedName = SpellName(selectedSpellID) or req.label
+                local displaySpellID, castSpellID = recommendedSpellID, recommendedSpellID
+                if req.key == "blessing" and status.state ~= "missing" and activeSpellID then
+                    displaySpellID = activeSpellID
+                    castSpellID = KnownBlessingForAura(activeSpellID) or recommendedSpellID
+                end
+                if displaySpellID or castSpellID then
+                    local castName = castSpellID and SpellName(castSpellID) or req.label
                     if req.key == "blessing" and status.state == "missing" then
                         status.detail = #units > 1
-                            and string.format("Apply %s to %s.", selectedName, UnitList(missing))
-                            or "Apply " .. selectedName .. "."
+                            and string.format("Apply %s to %s.", castName, UnitList(missing))
+                            or "Apply " .. castName .. "."
                     end
-                    status.icon = SpellTexture(selectedSpellID) or status.icon
-                    status.spellID = selectedSpellID
-                    status.castSpellID = selectedSpellID
-                    status.castSpellName = selectedName
-                    status.castUnit = "player"
-                    status.secureClickHint = "Click to cast " .. selectedName .. " on yourself while out of combat."
+                    status.icon = SpellTexture(displaySpellID or castSpellID) or status.icon
+                    status.spellID = displaySpellID or castSpellID
+                    if castSpellID then
+                        status.castSpellID = castSpellID
+                        status.castSpellName = castName
+                        status.castUnit = "player"
+                        status.secureClickHint = "Click to cast " .. castName .. " on yourself while out of combat."
+                    end
                 end
             end
             if status.state == "missing" and RoleAlertApplies(req, role) then

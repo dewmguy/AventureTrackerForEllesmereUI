@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.99 - 2026-12-05
+
+- Fixed Paladin blessing warnings using the icon and tooltip of an inactive
+  recommended alternative. Active blessings now display the active aura with
+  the shortest remaining duration, so a Might warning cannot appear as Wisdom.
+- Separated the displayed aura from its secure cast action, preserving a known
+  castable rank when the active blessing came from another Paladin or a greater
+  blessing aura.
+
 ## 0.9.98 - 2026-12-05
 
 - Interior dungeon quest starters now use QuestieDB's recorded instance
