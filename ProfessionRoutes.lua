@@ -255,11 +255,17 @@ local function CandidateList(profession, mapID)
         local fact = training[entry.spellID]
         local learnAt = fact and fact.learnAt or math.max(1, (tonumber(entry.yellowAt) or 1) - 25)
         local known = learned[entry.spellID] == true or SpellKnown(entry.spellID)
+            or (fact and fact.auto == true and learnAt <= rank)
         local easy = fact and SourceEasy(fact.source) or false
         local acquisition = not known and not easy and ns.GetRecipeAcquisitionFact
             and ns.GetRecipeAcquisitionFact(entry, mapID) or nil
+        -- A random creature or world-object drop belongs in the attainable
+        -- recipe catalogue, not in the player's primary levelling instruction.
+        -- It becomes actionable here only after the teaching item is owned.
+        local actionableAcquisition = acquisition and (acquisition.kind == "owned"
+            or acquisition.kind == "vendor" or acquisition.kind == "quest")
         local chance = ChanceAt(entry, rank)
-        if chance > 0 and learnAt <= rank and (known or easy or acquisition)
+        if chance > 0 and learnAt <= rank and (known or easy or actionableAcquisition)
             and #(entry.reagents or {}) > 0 then
             local orange = rank < (tonumber(entry.yellowAt) or 0)
             local nextTarget = orange and tonumber(entry.yellowAt) or nil
@@ -509,7 +515,14 @@ local function RecipeLearnText(candidate, profession, recipeName, mapID)
         return "Learn it from a profession trainer" .. price
     end
     local acquisition = ns.GetRecipeAcquisitionFact and ns.GetRecipeAcquisitionFact(candidate.entry, mapID)
-    if acquisition then return acquisition.detail end
+    if acquisition then
+        if acquisition.kind == "owned" then
+            return "Use the recipe in your " .. tostring(acquisition.inventoryLocation or "inventory")
+        end
+        if type(acquisition.detail) == "string" and acquisition.detail ~= "" then
+            return acquisition.detail
+        end
+    end
     if source == "vendor" then return "Buy its recipe from a vendor" end
     if source == "drop" then return "Find its recipe as a creature drop" end
     if source == "quest" then return "Earn its recipe from a quest" end
@@ -533,7 +546,9 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
     local chanceText = string.format("%d%% estimated skill-up chance", math.floor(chance * 100 + 0.5))
     local crafts = candidate.expectedCrafts
     local craftName = PluralCraftName(recipeName, crafts)
-    local label = string.format("Craft %dx %s to reach %d", crafts, craftName, candidate.target)
+    local label = candidate.learned
+        and string.format("Craft %dx %s to reach %d", crafts, craftName, candidate.target)
+        or ("Learn " .. recipeName .. " first")
     local materials = RouteMaterials(candidate)
     local missingCount = 0
     for index = 1, #materials do
@@ -547,7 +562,9 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
         chanceText, #materials, #materials == 1 and "" or "s")
     local state = missingCount > 0 and "warning" or "ready"
     if not candidate.learned then
-        detail = RecipeLearnText(candidate, profession, recipeName, mapID)
+        local learnText = RecipeLearnText(candidate, profession, recipeName, mapID)
+        detail = string.format("%s; then craft about %d to reach %d.",
+            learnText, crafts, candidate.target)
         tooltip = detail .. "\n" .. tooltip
         state = "warning"
     end

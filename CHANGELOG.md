@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.100 - 2026-12-06
+
+- Prevented unlearned creature-drop and world-object recipes such as Clever
+  Poultice from becoming the primary profession levelling instruction. They
+  remain available in the appropriate recipe catalogue until learned or owned.
+- Unlearned but directly actionable trainer, vendor, quest and owned-recipe
+  routes now lead with `Learn <recipe> first`, followed by the source and the
+  estimated crafts after learning it.
+
 ## 0.9.99 - 2026-12-05
 
 - Fixed Paladin blessing warnings using the icon and tooltip of an inactive
