@@ -26,9 +26,9 @@ local KNOWN_UNAVAILABLE_QUESTS = {
 }
 
 -- QuestieDB's Forever record for this quest omits the restrictions shown by
--- the live catalogue. Adventure Tracker excludes prerequisite-chain quests,
--- but retaining the other requirements here also keeps shared consumers from
--- treating the record as an unrestricted level-1 quest.
+-- the live catalogue. Its prerequisite is not identified by quest ID, so the
+-- conservative chain marker keeps it hidden while the other requirements keep
+-- shared consumers from treating the record as an unrestricted level-1 quest.
 local QUEST_REQUIREMENT_CORRECTIONS = {
     [97169] = { -- The Darkreaver Menace
         requiredLevel = 58,
@@ -361,6 +361,44 @@ local function QuestHasChainPrerequisite(questDB, questID)
     return false
 end
 
+local function QuestListRequirementMet(list, requireAll)
+    if type(list) ~= "table" then return true end
+    local found = false
+    for _, rawID in pairs(list) do
+        local id = math.abs(tonumber(rawID) or 0)
+        if id > 0 then
+            found = true
+            local complete = IsQuestComplete(id)
+            if requireAll and not complete then return false end
+            if not requireAll and complete then return true end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return requireAll or not found
+end
+
+local function QuestChainRequirementsMet(questDB, questID)
+    local correction = QUEST_REQUIREMENT_CORRECTIONS[tonumber(questID)]
+    if correction and correction.hasChainPrerequisite then return false end
+
+    -- A single-prerequisite list contains alternatives: completing any one is
+    -- sufficient. A grouped list requires every recorded quest to be complete.
+    if not QuestListRequirementMet(EntityValue(questDB, "preQuestSingle", questID), false) then
+        return false
+    end
+    if not QuestListRequirementMet(EntityValue(questDB, "preQuestGroup", questID), true) then
+        return false
+    end
+
+    -- QuestieDB distinguishes a parent that must currently be active from a
+    -- quest that starts availability while either active or already completed.
+    local parentQuest = math.abs(tonumber(EntityValue(questDB, "parentQuest", questID)) or 0)
+    if parentQuest > 0 and not IsQuestInLog(parentQuest) then return false end
+    local startsWith = math.abs(tonumber(EntityValue(questDB, "availableStartingWith", questID)) or 0)
+    if startsWith > 0 and not (IsQuestInLog(startsWith) or IsQuestComplete(startsWith)) then return false end
+    return true
+end
+
 local function NoneComplete(list)
     if type(list) ~= "table" then return true end
     for _, id in pairs(list) do
@@ -470,10 +508,9 @@ local function QuestRequirementsMet(questDB, questID)
     if not MaskIncludes(EntityValue(questDB, "requiredRaces", questID), raceMask) then return false end
     if ns.YieldForBudget then ns.YieldForBudget() end
 
-    -- Adventure Tracker deliberately recommends direct, ungated quest starts only.
-    -- Even when Blizzard reports the prior step complete, a recorded chain gate
-    -- remains outside this addon's conservative definition of "available."
-    if QuestHasChainPrerequisite(questDB, questID) then return false end
+    -- Do not expose future chain steps, but allow a follow-up as soon as its
+    -- recorded prerequisite state is genuinely satisfied.
+    if not QuestChainRequirementsMet(questDB, questID) then return false end
     if not NoneComplete(EntityValue(questDB, "exclusiveTo", questID)) then return false end
     local nextQuest = tonumber(EntityValue(questDB, "nextQuestInChain", questID)) or 0
     if nextQuest > 0 and (IsQuestComplete(nextQuest) or IsQuestInLog(nextQuest)) then return false end
@@ -562,6 +599,7 @@ ns.QuestData = {
     IsInLog = IsQuestInLog,
     IsKnownUnavailable = IsKnownUnavailableQuest,
     HasChainPrerequisite = QuestHasChainPrerequisite,
+    ChainRequirementsMet = QuestChainRequirementsMet,
     RequirementsMet = QuestRequirementsMet,
     Starter = QuestStarter,
 }

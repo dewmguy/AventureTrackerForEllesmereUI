@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.101 - 2026-12-06
+
+- Follow-up quests now appear once their recorded prerequisite quests are
+  complete, while later unfinished chain steps remain hidden. This fixes
+  `Ruuzel` not appearing after turning in `The Ancient Statuette`.
+- Added separate handling for QuestieDB's alternative, grouped, active-parent
+  and active-or-completed prerequisite relationships.
+
 ## 0.9.100 - 2026-12-06
 
 - Prevented unlearned creature-drop and world-object recipes such as Clever
