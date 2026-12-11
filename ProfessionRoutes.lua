@@ -6,10 +6,22 @@ local _, ns = ...
 local trainingCache = {}
 local utilityCache
 local LearnedMap
+local PluralCraftName
 local selectedRouteByProfession = {}
 local stagedRouteByProfession
 local committedRouteInventorySignature = ""
 local stagedRouteInventorySignature
+
+local GATHERING_CONSUMERS = {
+    [186] = { [164] = true, [202] = true }, -- Mining -> Blacksmithing / Engineering
+    [182] = { [171] = true },               -- Herbalism -> Alchemy
+    [393] = { [165] = true },               -- Skinning -> Leatherworking
+    [356] = { [185] = true },               -- Fishing -> Cooking
+}
+
+local TRADE_GOODS_CLASS = 7
+local TRADE_GOODS_LEATHER = 6
+local TRADE_GOODS_HERB = 9
 
 local EASY_SOURCES = {
     auto = true,
@@ -384,14 +396,48 @@ local function RefreshCandidateInventory(candidate)
     return candidate
 end
 
+local function SelectProfessionRoute(profession, mapID, reuseSelected)
+    local routeKey = tostring(profession.skillLineID)
+    local routeSelections = stagedRouteByProfession or selectedRouteByProfession
+    local candidate = routeSelections[routeKey]
+    if candidate then
+        return reuseSelected and RefreshCandidateInventory(candidate) or candidate
+    end
+    candidate = PickCandidate(profession, mapID)
+    routeSelections[routeKey] = candidate
+    return candidate
+end
+
+function ns.PrepareProfessionRouteCandidate(profession, mapID, reuseSelected)
+    return SelectProfessionRoute(profession, mapID, reuseSelected)
+end
+
+function ns.GetSelectedProfessionRouteCandidate(skillLineID)
+    local routeSelections = stagedRouteByProfession or selectedRouteByProfession
+    return routeSelections[tostring(skillLineID)]
+end
+
 local function RouteInventorySignature(routes)
     local values = {}
     for skillLineID, candidate in pairs(routes or {}) do
-        local reagents = {}
+        local reagents, seen = {}, {}
         for _, reagent in ipairs(candidate.entry and candidate.entry.reagents or {}) do
             local itemID = tonumber(reagent.itemID)
-            if itemID then reagents[#reagents + 1] = itemID end
+            if itemID and not seen[itemID] then
+                seen[itemID] = true
+                reagents[#reagents + 1] = itemID
+            end
             if ns.YieldForBudget then ns.YieldForBudget() end
+        end
+        for _, tracked in pairs(candidate.gatheringTrackedItems or {}) do
+            for itemID in pairs(tracked) do
+                itemID = tonumber(itemID)
+                if itemID and not seen[itemID] then
+                    seen[itemID] = true
+                    reagents[#reagents + 1] = itemID
+                end
+                if ns.YieldForBudget then ns.YieldForBudget() end
+            end
         end
         ns.BudgetedSort(reagents, function(a, b) return a < b end)
         for _, itemID in ipairs(reagents) do
@@ -488,7 +534,254 @@ local function RouteMaterials(candidate)
     return materials
 end
 
-local function PluralCraftName(name, count)
+local function ItemTradeClassification(itemID)
+    if C_Item and C_Item.GetItemInfoInstant then
+        local ok, _, _, _, _, _, classID, subClassID = pcall(C_Item.GetItemInfoInstant, itemID)
+        if ok then return tonumber(classID), tonumber(subClassID) end
+    end
+    if GetItemInfo then
+        local result = { pcall(GetItemInfo, itemID) }
+        if result[1] then return tonumber(result[13]), tonumber(result[14]) end
+    end
+end
+
+local fishingMaterialCache
+
+local function FishingMaterials()
+    if fishingMaterialCache then return fishingMaterialCache end
+    fishingMaterialCache = {}
+    local foodRecipes = ns.CookingFoodRecipes or {}
+    local vendorPrices = ns.RecipeCatalogData and ns.RecipeCatalogData.buy or {}
+    for _, entry in ipairs(ns.GetRecipeCatalogForProfession(185) or {}) do
+        if foodRecipes[entry.spellID] then
+            for _, reagent in ipairs(entry.reagents or {}) do
+                if not vendorPrices[reagent.itemID] then
+                    fishingMaterialCache[reagent.itemID] = true
+                end
+                if ns.YieldForBudget then ns.YieldForBudget() end
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return fishingMaterialCache
+end
+
+local function RawGatheringMaterial(gatheringSkillLineID, itemID)
+    if gatheringSkillLineID == 186 then
+        local source = ns.GetMiningMaterialSource and ns.GetMiningMaterialSource(itemID)
+        return source and (source.action == "mine" or source.action == "gather") or false
+    end
+    if gatheringSkillLineID == 356 then return FishingMaterials()[itemID] == true end
+
+    local classID, subClassID = ItemTradeClassification(itemID)
+    if classID ~= TRADE_GOODS_CLASS then return false end
+    if gatheringSkillLineID == 182 then return subClassID == TRADE_GOODS_HERB end
+    if gatheringSkillLineID == 393 and subClassID == TRADE_GOODS_LEATHER then
+        local name = ItemName(itemID):lower()
+        return not name:find("^cured ")
+            and (name:find("leather", 1, true) or name:find("hide", 1, true)
+                or name:find("scale", 1, true) or name:find("scrap", 1, true)) ~= nil
+    end
+    return false
+end
+
+local producerCatalogCache = {}
+
+local function ProducerCatalog(skillLineID)
+    skillLineID = tonumber(skillLineID)
+    if producerCatalogCache[skillLineID] then return producerCatalogCache[skillLineID] end
+    local result = {}
+    for _, entry in ipairs(ns.GetRecipeCatalogForProfession(skillLineID) or {}) do
+        if #(entry.reagents or {}) > 0 then
+            local list = result[entry.productID]
+            if not list then list = {}; result[entry.productID] = list end
+            list[#list + 1] = entry
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    producerCatalogCache[skillLineID] = result
+    return result
+end
+
+local function KnownProducerResolver(consumer, gatherer)
+    local states = {}
+    for _, profession in ipairs({ consumer, gatherer }) do
+        states[#states + 1] = {
+            profession = profession,
+            learned = LearnedMap(profession),
+            training = TrainingBySpell(profession.skillLineID),
+            catalog = ProducerCatalog(profession.skillLineID),
+        }
+    end
+    return function(itemID)
+        local best, bestOutput
+        for _, state in ipairs(states) do
+            for _, entry in ipairs(state.catalog[itemID] or {}) do
+                local fact = state.training[entry.spellID]
+                local known = state.learned[entry.spellID] == true or SpellKnown(entry.spellID)
+                    or (fact and fact.auto == true
+                        and fact.learnAt <= (tonumber(state.profession.rank) or 0))
+                local output = math.max(1, tonumber(entry.minimum) or 1)
+                if known and (not bestOutput or output > bestOutput) then
+                    best, bestOutput = { entry = entry, profession = state.profession }, output
+                end
+            end
+        end
+        return best
+    end
+end
+
+local function GatheringTargets(candidate, consumer, gatherer)
+    local ProducerForItem = KnownProducerResolver(consumer, gatherer)
+    local inventory, targets, targetByItem, trackedItems = {}, {}, {}, {}
+
+    local function MissingAfterInventory(itemID, required)
+        trackedItems[itemID] = true
+        local available = inventory[itemID]
+        if available == nil then available = ItemCount(itemID) end
+        local used = math.min(available, required)
+        inventory[itemID] = available - used
+        return required - used
+    end
+
+    local function Expand(itemID, required, depth, path)
+        if required <= 0 or depth > 8 then return end
+        local missing = MissingAfterInventory(itemID, required)
+        if missing <= 0 then return end
+
+        if RawGatheringMaterial(gatherer.skillLineID, itemID) then
+            local target = targetByItem[itemID]
+            if not target then
+                target = { itemID = itemID, name = ItemName(itemID), need = 0 }
+                targetByItem[itemID] = target
+                targets[#targets + 1] = target
+            end
+            target.need = target.need + missing
+            return
+        end
+
+        local producer = ProducerForItem(itemID)
+        if not producer or path[itemID] then return end
+        local entry = producer.entry
+        local output = math.max(1, tonumber(entry.minimum) or 1)
+        local crafts = math.ceil(missing / output)
+        path[itemID] = true
+        for _, reagent in ipairs(entry.reagents or {}) do
+            Expand(reagent.itemID, crafts * math.max(1, tonumber(reagent.quantity) or 1), depth + 1, path)
+            if ns.YieldForBudget then ns.YieldForBudget() end
+        end
+        path[itemID] = nil
+    end
+
+    for _, reagent in ipairs(candidate.entry and candidate.entry.reagents or {}) do
+        Expand(reagent.itemID,
+            math.max(1, tonumber(reagent.quantity) or 1) * math.max(1, candidate.expectedCrafts or 1),
+            0, {})
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    ns.BudgetedSort(targets, function(a, b)
+        if a.need ~= b.need then return a.need > b.need end
+        return a.name < b.name
+    end)
+    return targets, trackedItems
+end
+
+local function GatheringExpansionKey(gatherer, consumer)
+    return string.format("%s:%s:gathering-route:%s", tostring(ns.CharacterKey()),
+        tostring(gatherer.skillLineID), tostring(consumer.skillLineID))
+end
+
+local function GatheringRouteExpanded(gatherer, consumer)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    return type(source) == "table" and source[GatheringExpansionKey(gatherer, consumer)] == true
+end
+
+local function ToggleGatheringRoute(gatherer, consumer)
+    local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
+    local copy = {}
+    if type(source) == "table" then
+        for key, value in pairs(source) do copy[key] = value end
+    end
+    local key = GatheringExpansionKey(gatherer, consumer)
+    copy[key] = not (copy[key] == true)
+    ns.Set("professionRecipeCatalogExpandedByCharacter", copy, true)
+    if ns.RequestPresentationRefresh then
+        ns.RequestPresentationRefresh("profession gathering route")
+    elseif ns.RequestRefresh then
+        ns.RequestRefresh(false, "profession gathering route")
+    end
+end
+
+local function GatheringTargetSummary(targets)
+    local parts = {}
+    for index = 1, math.min(3, #targets) do
+        parts[#parts + 1] = string.format("%dx %s", targets[index].need, targets[index].name)
+    end
+    if #targets > 3 then parts[#parts + 1] = string.format("+%d more", #targets - 3) end
+    return table.concat(parts, " • ")
+end
+
+function ns.AddProfessionGatheringRouteRows(rows, gatherer, professions)
+    local consumers = GATHERING_CONSUMERS[tonumber(gatherer.skillLineID)]
+    if not consumers then return false end
+    local added = false
+    for _, consumer in ipairs(professions or {}) do
+        if consumers[tonumber(consumer.skillLineID)] then
+            local candidate = ns.GetSelectedProfessionRouteCandidate(consumer.skillLineID)
+            local targets, trackedItems = {}, {}
+            if candidate then targets, trackedItems = GatheringTargets(candidate, consumer, gatherer) end
+            if candidate then
+                candidate.gatheringTrackedItems = candidate.gatheringTrackedItems or {}
+                candidate.gatheringTrackedItems[tostring(gatherer.skillLineID)] = trackedItems
+            end
+            if #targets > 0 then
+                local recipeName = SpellName(candidate.entry.spellID, candidate.entry.productID)
+                local crafts = math.max(1, tonumber(candidate.expectedCrafts) or 1)
+                local targetSkill = tonumber(candidate.target) or tonumber(consumer.rank) or 0
+                local function ExpandedNow() return GatheringRouteExpanded(gatherer, consumer) end
+                rows[#rows + 1] = {
+                    key = string.format("profession-gathering-route-%s-%s",
+                        tostring(gatherer.skillLineID), tostring(consumer.skillLineID)),
+                    label = function()
+                        return string.format("%s Gather for %s", ExpandedNow() and "−" or "+", consumer.name)
+                    end,
+                    detail = GatheringTargetSummary(targets),
+                    tooltip = string.format(
+                        "Gather these materials, then craft about %d %s to work toward %d %s. Counts account for matching materials already in your bags.",
+                        crafts, PluralCraftName(recipeName, crafts), targetSkill, consumer.name),
+                    state = "info",
+                    icon = ItemIcon(targets[1].itemID) or gatherer.icon,
+                    onClick = function() ToggleGatheringRoute(gatherer, consumer) end,
+                    clickHint = function()
+                        return ExpandedNow() and "Click to collapse gathering materials."
+                            or "Click to expand gathering materials."
+                    end,
+                    disclosure = true,
+                    expanded = ExpandedNow,
+                }
+                for index = 1, #targets do
+                    local material = targets[index]
+                    rows[#rows + 1] = {
+                        key = string.format("profession-gathering-material-%s-%s-%s",
+                            tostring(gatherer.skillLineID), tostring(consumer.skillLineID), tostring(material.itemID)),
+                        label = string.format("Gather %dx %s", material.need, material.name),
+                        detail = string.format("For %s's %s skill-up route.", consumer.name, recipeName),
+                        tooltipFunc = ItemTooltip(material.itemID),
+                        state = "info",
+                        icon = ItemIcon(material.itemID),
+                        indentLevel = 1,
+                        visible = ExpandedNow,
+                    }
+                end
+                added = true
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return added
+end
+
+PluralCraftName = function(name, count)
     if count == 1 then return name end
     local lower = name:lower()
     if lower:sub(-4) == "fish" or lower:sub(-1) == "s" then return name end
@@ -530,15 +823,7 @@ local function RecipeLearnText(candidate, profession, recipeName, mapID)
 end
 
 function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneName, reuseSelected)
-    local routeKey = tostring(profession.skillLineID)
-    local routeSelections = stagedRouteByProfession or selectedRouteByProfession
-    local candidate = reuseSelected and routeSelections[routeKey] or nil
-    if candidate then
-        candidate = RefreshCandidateInventory(candidate)
-    else
-        candidate = PickCandidate(profession, mapID)
-        routeSelections[routeKey] = candidate
-    end
+    local candidate = SelectProfessionRoute(profession, mapID, reuseSelected)
     if not candidate then return false end
 
     local recipeName = SpellName(candidate.entry.spellID, candidate.entry.productID)

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.102 - 2026-12-10
+
+- Added cross-profession gathering targets beneath Mining, Herbalism, Skinning
+  and Fishing when the selected crafting skill-up route needs their materials.
+- Gathering counts subtract matching materials already in the player's bags and
+  expand known intermediate crafts, such as bars and grinding stones, into the
+  raw ore or stone that still needs to be gathered.
+- Kept the gathering target tied to the same single route shown by the crafting
+  profession, with a collapsible per-material breakdown.
+
 ## 0.9.101 - 2026-12-06
 
 - Follow-up quests now appear once their recorded prerequisite quests are

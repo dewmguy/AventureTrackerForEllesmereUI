@@ -627,7 +627,7 @@ local function BuildProfessions(pageName, parent, yOffset)
             Toggle("showProfessionProgress", "Rank Guidance", "Shows when the next profession rank becomes trainable and how many skill-ups remain."))
         y = y - h
         _, h = W:DualRow(parent, y,
-            Toggle("showProfessionSynergy", "Skill-up and Gathering Plan", "Builds a permanent skill route from profession level, learned recipes, bags, prices and local material sources."),
+            Toggle("showProfessionSynergy", "Skill-up and Gathering Plan", "Builds a permanent skill route from profession level, learned recipes, bags, prices and local material sources. Paired gathering professions also show the exact raw materials still needed for that route."),
             Toggle("showProfessionGear", "Recommended Craftable Upgrades", "Shows learned equippable crafts that exceed currently equipped gear after an item-level and rarity adjustment."))
         y = y - h
         _, h = W:DualRow(parent, y,

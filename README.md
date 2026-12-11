@@ -199,8 +199,10 @@ Version 0.9.2 includes:
   vendor and location without repeating the recipe name, while the Favor
   summary shows the character's current balance and best-fit recipe whenever
   that character has Favor to spend;
-- cross-profession reagent goals when one opened profession can craft a
-  material needed by another opened profession's current skill-up recipe;
+- cross-profession gathering goals that mirror the selected skill-up route,
+  subtract relevant bag inventory and turn known intermediate crafts such as
+  bars or grinding stones into exact Mining, Herbalism, Skinning or Fishing
+  material targets;
 - a learned crafted-gear recommendation that prefers a class-usable upgrade
   over the currently equipped item, plus attainable unlearned crafted upgrades;
 - coordinate-free gathering and Fishing summaries without repeating the zone

@@ -1708,6 +1708,10 @@ function ns.GetMiningMaterialPlan(itemID, mapID, need)
     }
 end
 
+function ns.GetMiningMaterialSource(itemID)
+    return MINING_MATERIALS[tonumber(itemID)]
+end
+
 local function MaterialFacts(recipe, hasMining, mapID)
     local total, missing = 0, 0
     local materialLines, missingNames, otherNeeds = {}, {}, {}
@@ -2408,6 +2412,9 @@ local function BuildProfessionRows(profession, professions, mapID, zoneName, inv
     AppendRows(rows, stable.beforeRoute)
     if CRAFTING_PROFESSIONS[profession.skillLineID] and ns.Get("showProfessionSynergy") then
         AddRecipePlan(rows, profession, professions, mapID, inventoryOnly)
+    elseif GATHERING_KINDS[profession.skillLineID] and ns.Get("showProfessionSynergy")
+        and ns.AddProfessionGatheringRouteRows then
+        ns.AddProfessionGatheringRouteRows(rows, profession, professions)
     end
     AppendRows(rows, stable.foodRows)
     -- Gear upgrades are a separate equipment recommendation and never replace
@@ -2464,6 +2471,17 @@ local function Build(invalidationReason, publishProgress, hasPreviousResult)
         end
     end
     local sections = {}
+    if ns.Get("showProfessionSynergy") and ns.PrepareProfessionRouteCandidate then
+        -- Select every crafting route first so its paired gathering section can
+        -- use the same plan regardless of profession display order.
+        for index = 1, #professions do
+            local profession = professions[index]
+            if CRAFTING_PROFESSIONS[profession.skillLineID] then
+                ns.PrepareProfessionRouteCandidate(profession, mapID, inventoryOnly)
+            end
+            if ns.YieldForBudget then ns.YieldForBudget() end
+        end
+    end
     for i = 1, #professions do
         local profession = professions[i]
         if CRAFTING_PROFESSIONS[profession.skillLineID] or GATHERING_KINDS[profession.skillLineID]
