@@ -103,7 +103,8 @@ Version 0.9.2 includes:
   applicable profession, class and PvP quests plus quests for the currently
   active holiday or event; every quest appears in only one category, with
   dungeon grouping taking priority over zone and special-category placement;
-- a separate Library Books section for the obtainable Forever collection,
+- a separate `Library Collection (donated/total)` section for the obtainable
+  Forever collection,
   showing current-zone books first, collected books with their faction turn-in,
   and every other missing book nested by zone; each recorded coordinate places
   a native map pin, while an optional cached five-second proximity check gives

@@ -410,7 +410,7 @@ local function Build()
     end
 
     local allBooks = AvailableBooks()
-    local delivered, collected, missing = 0, {}, {}
+    local delivered, collected = 0, {}
     local bagCount, bankCount = 0, 0
     local missingByMap = {}
 
@@ -427,7 +427,6 @@ local function Build()
                 bagCount = bagCount + bags
                 bankCount = bankCount + bank
             else
-                missing[#missing + 1] = book
                 for _, spot in ipairs(book.spots or {}) do
                     local mapID = tonumber(spot.map)
                     if mapID then
@@ -448,18 +447,6 @@ local function Build()
     lastInventorySignature = InventorySignature()
     local rows = {}
     local collectedCount = #collected
-    local remainingCount = #missing
-    local progressParts = {}
-    if collectedCount > 0 then progressParts[#progressParts + 1] = string.format("%d collected", collectedCount) end
-    progressParts[#progressParts + 1] = string.format("%d still to find", remainingCount)
-    rows[#rows + 1] = {
-        key = "library-books-progress",
-        label = string.format("Library collection: %d of %d donated", delivered, #allBooks),
-        detail = table.concat(progressParts, " • "),
-        tooltip = "Missing library books are grouped by zone. Click an individual location to place a map pin.",
-        state = "info",
-        icon = BOOK_ICON,
-    }
 
     if collectedCount > 0 then
         local expansionID = "collected"
@@ -590,7 +577,7 @@ local function Build()
 
     return {
         id = "library-books",
-        title = "Library Books",
+        title = string.format("Library Collection (%d/%d)", delivered, #allBooks),
         rows = rows,
     }
 end

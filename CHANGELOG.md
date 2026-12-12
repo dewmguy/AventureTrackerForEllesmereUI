@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.109 - 2026-12-12
+
+- Replaced the redundant Library Collection summary row with the live section
+  title `Library Collection (donated/total)`.
+
 ## 0.9.108 - 2026-12-12
 
 - Removed every library donation and collection-reward quest from Quest
