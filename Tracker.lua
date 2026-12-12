@@ -1209,6 +1209,10 @@ local function TryPatchProviderResult(previous, current)
     if #beforeStatuses ~= #afterStatuses then return false end
     for index = 1, #afterStatuses do
         if beforeStatuses[index].key ~= afterStatuses[index].key then return false end
+        if ns.IsTrackerStatusActive
+            and ns.IsTrackerStatusActive(beforeStatuses[index]) ~= ns.IsTrackerStatusActive(afterStatuses[index]) then
+            return false
+        end
         local button = visibleIconsByKey[afterStatuses[index].key]
         if not button then return false end
         if ns.YieldForBudget then ns.YieldForBudget() end
@@ -1706,6 +1710,36 @@ function ns.RefreshTrackerContextText()
     if playtimeText:IsShown() and playtimeLine then playtimeText:SetText(playtimeLine) end
 end
 
+local function StatusIconLayout(iconCount, activeCount, columns)
+    local positions, rowCounts = {}, {}
+    local rowOffset = 0
+    local function AddGroup(firstIndex, count)
+        if count <= 0 then return end
+        local groupRows = math.ceil(count / columns)
+        for offset = 0, count - 1 do
+            local localRow = math.floor(offset / columns)
+            positions[firstIndex + offset] = {
+                row = rowOffset + localRow,
+                column = offset % columns,
+            }
+        end
+        for localRow = 0, groupRows - 1 do
+            rowCounts[rowOffset + localRow + 1] = math.min(columns, count - localRow * columns)
+        end
+        rowOffset = rowOffset + groupRows
+    end
+
+    activeCount = math.max(0, math.min(iconCount, tonumber(activeCount) or 0))
+    local splitGroups = iconCount > columns and activeCount > 0 and activeCount < iconCount
+    if splitGroups then
+        AddGroup(1, activeCount)
+        AddGroup(activeCount + 1, iconCount - activeCount)
+    else
+        AddGroup(1, iconCount)
+    end
+    return positions, rowCounts
+end
+
 local function RenderBody(snapshot)
     if HideSecureActionButtons then HideSecureActionButtons() end
     BeginPoolRender()
@@ -1764,14 +1798,16 @@ local function RenderBody(snapshot)
         local spacing = Clamp(ns.Get("readinessIconSpacing"), 0, 24, 6)
         local borderSize = Clamp(ns.Get("readinessIconBorderSize"), 0, 4, 2)
         local columns = math.max(1, math.min(iconCount, math.floor((contentWidth + spacing) / (size + spacing))))
-        local rowCount = math.ceil(iconCount / columns)
+        local positions, rowCounts = StatusIconLayout(iconCount, snapshot.activeStatusCount, columns)
+        local rowCount = #rowCounts
         for i = 1, iconCount do
             local data = snapshot.statuses[i]
             local button = AcquireIcon(i)
             if data.key then visibleIconsByKey[data.key] = button end
-            local row = math.floor((i - 1) / columns)
-            local column = (i - 1) % columns
-            local countInRow = math.min(columns, iconCount - row * columns)
+            local position = positions[i]
+            local row = position.row
+            local column = position.column
+            local countInRow = rowCounts[row + 1]
             local rowWidth = countInRow * size + (countInRow - 1) * spacing
             local startX = math.max(0, (contentWidth - rowWidth) / 2)
             button.data = data

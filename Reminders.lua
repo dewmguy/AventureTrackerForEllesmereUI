@@ -314,6 +314,167 @@ local function SpellDetails(spellID)
     return name or ("Spell " .. tostring(spellID)), subText, icon or 136243
 end
 
+local function MilestoneExpanded(key)
+    local all = ns.DB().characterMilestoneExpandedByCharacter
+    return type(all) == "table" and all[ns.CharacterKey()] == key
+end
+
+local function ToggleMilestone(key)
+    local db = ns.DB()
+    if type(db.characterMilestoneExpandedByCharacter) ~= "table" then
+        db.characterMilestoneExpandedByCharacter = {}
+    end
+    local character = ns.CharacterKey()
+    db.characterMilestoneExpandedByCharacter[character] = MilestoneExpanded(key) and nil or key
+    if ns.RequestPresentationRefresh then
+        ns.RequestPresentationRefresh("character milestone expansion")
+    elseif ns.RequestRefresh then
+        ns.RequestRefresh(false, "character milestone expansion")
+    end
+end
+
+local function QuestCompleted(questID)
+    if not (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) then return false end
+    local ok, complete = pcall(C_QuestLog.IsQuestFlaggedCompleted, questID)
+    return ok and not IsSecret(complete) and complete == true
+end
+
+local function ItemOwned(itemID)
+    if type(GetItemCount) ~= "function" then return false end
+    local ok, count = pcall(GetItemCount, itemID, true)
+    return ok and not IsSecret(count) and (tonumber(count) or 0) > 0
+end
+
+local function ItemIcon(itemID)
+    if C_Item and C_Item.GetItemIconByID then
+        local ok, icon = pcall(C_Item.GetItemIconByID, itemID)
+        if ok and not IsSecret(icon) and icon then return icon end
+    end
+    if type(GetItemIcon) == "function" then
+        local ok, icon = pcall(GetItemIcon, itemID)
+        if ok and not IsSecret(icon) and icon then return icon end
+    end
+    return 134400
+end
+
+local function MountCollected(spellID)
+    if not (C_MountJournal and C_MountJournal.GetMountFromSpell and C_MountJournal.GetMountInfoByID) then
+        return false
+    end
+    local mountOK, mountID = pcall(C_MountJournal.GetMountFromSpell, spellID)
+    if not mountOK or IsSecret(mountID) or not mountID then return false end
+    local info = { pcall(C_MountJournal.GetMountInfoByID, mountID) }
+    return info[1] == true and not IsSecret(info[12]) and info[12] == true
+end
+
+local function MilestoneMatchesCharacter(milestone)
+    local _, _, raceID = UnitRace and UnitRace("player")
+    if type(milestone.excludeRaces) == "table" then
+        for _, excludedRace in ipairs(milestone.excludeRaces) do
+            if tonumber(excludedRace) == tonumber(raceID) then return false end
+        end
+    end
+    if type(milestone.races) == "table" then
+        for _, allowedRace in ipairs(milestone.races) do
+            if tonumber(allowedRace) == tonumber(raceID) then return true end
+        end
+        return false
+    end
+    return true
+end
+
+local function MilestoneComplete(classData, milestone)
+    if type(milestone.allSpellIDs) == "table" and #milestone.allSpellIDs > 0 then
+        local allKnown = true
+        for _, spellID in ipairs(milestone.allSpellIDs) do
+            if not CatalogAbilityKnown(classData, spellID) then allKnown = false break end
+        end
+        if allKnown then return true end
+    end
+    for _, spellID in ipairs(milestone.spellIDs or {}) do
+        if CatalogAbilityKnown(classData, spellID) then return true end
+    end
+    for _, spellID in ipairs(milestone.mountSpellIDs or {}) do
+        if MountCollected(spellID) then return true end
+    end
+    for _, questID in ipairs(milestone.completedQuestIDs or {}) do
+        if QuestCompleted(questID) then return true end
+    end
+    for _, itemID in ipairs(milestone.itemIDs or {}) do
+        if ItemOwned(itemID) then return true end
+    end
+    if milestone.skillID then
+        local rank = SkillRank(milestone.skillID)
+        if rank and rank >= (tonumber(milestone.skillLevel) or 1) then return true end
+    end
+    return false
+end
+
+local function NextCharacterMilestone()
+    local _, classToken = UnitClass("player")
+    local milestones = ns.CharacterMilestones and ns.CharacterMilestones[classToken]
+    if type(milestones) ~= "table" then return nil end
+    local classData = ns.ClassTrainingData and ns.ClassTrainingData[classToken] or {}
+    for _, milestone in ipairs(milestones) do
+        if MilestoneMatchesCharacter(milestone) and not MilestoneComplete(classData, milestone) then
+            return milestone
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+end
+
+local function AddCharacterMilestoneRows(rows)
+    if not ns.Get("showCharacterMilestones") then return end
+    local milestone = NextCharacterMilestone()
+    if not milestone then return end
+
+    local level = tonumber(UnitLevel("player")) or 0
+    local requiredLevel = tonumber(milestone.level) or level
+    local levelsAway = math.max(0, requiredLevel - level)
+    local available = levelsAway == 0
+    local function ExpandedNow() return MilestoneExpanded(milestone.key) end
+    local icon = milestone.iconItemID and ItemIcon(milestone.iconItemID)
+        or select(3, SpellDetails(milestone.iconSpellID or (milestone.spellIDs and milestone.spellIDs[1]) or 0))
+
+    rows[#rows + 1] = {
+        key = "character-milestone-" .. milestone.key,
+        label = function()
+            local prefix = ExpandedNow() and "−" or "+"
+            if available then return string.format("%s %s is available", prefix, milestone.label) end
+            return string.format("%s Next milestone: %s at %d", prefix, milestone.label, requiredLevel)
+        end,
+        detail = available
+            and string.format("Available now • %s.", milestone.summary)
+            or string.format("%d level%s away • %s.", levelsAway, levelsAway == 1 and "" or "s", milestone.summary),
+        tooltip = string.format("%s unlocks at level %d. Expand this row to see how to prepare.", milestone.label, requiredLevel),
+        clickHint = function()
+            return ExpandedNow() and "Click to hide preparation steps." or "Click to show preparation steps."
+        end,
+        onClick = function() ToggleMilestone(milestone.key) end,
+        disclosure = true,
+        expanded = ExpandedNow,
+        state = available and "warning" or "info",
+        icon = icon,
+        spellID = milestone.iconSpellID,
+    }
+
+    local steps = milestone.steps
+    if type(steps) ~= "table" or #steps == 0 then
+        steps = { { "Visit your class trainer", string.format("The milestone becomes available at level %d.", requiredLevel) } }
+    end
+    for index, step in ipairs(steps) do
+        rows[#rows + 1] = {
+            key = string.format("character-milestone-%s-step-%d", milestone.key, index),
+            label = step[1],
+            detail = step[2],
+            state = available and "warning" or "info",
+            icon = icon,
+            indentLevel = 1,
+            visible = ExpandedNow,
+        }
+    end
+end
+
 StaticTrainerServices = function()
     if staticServiceCache then return staticServiceCache end
     local _, classToken = UnitClass("player")
@@ -549,6 +710,8 @@ local function Build()
         end
     end
 
+    AddCharacterMilestoneRows(rows)
+
     if ns.Get("showClassTrainerSkills") then
         local cache = TrainerCache()
         local services = StaticTrainerServices and StaticTrainerServices()
@@ -635,7 +798,7 @@ ns.RegisterProvider("character-reminders", 5, Build)
 local catalogEvents = CreateFrame("Frame")
 for _, event in ipairs({
     "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED",
-    "PLAYER_TALENT_UPDATE", "SKILL_LINES_CHANGED",
+    "PLAYER_TALENT_UPDATE", "SKILL_LINES_CHANGED", "QUEST_TURNED_IN", "NEW_MOUNT_ADDED",
 }) do
     pcall(catalogEvents.RegisterEvent, catalogEvents, event)
 end

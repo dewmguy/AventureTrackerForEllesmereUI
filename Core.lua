@@ -174,7 +174,9 @@ local DEFAULTS = {
     showContext = true,
     collapsedSectionsByCharacter = {},
     showTalentReminder = true,
+    showCharacterMilestones = true,
     showClassTrainerSkills = true,
+    characterMilestoneExpandedByCharacter = {},
     hideBlizzardTalentReminder = true,
 
     showReadiness = true,
@@ -348,6 +350,7 @@ for _, key in ipairs({
     "badgeTextColorMode", "badgeTextColor", "badgeAnchor", "badgeOffsetX", "badgeOffsetY",
     "titleAlignment", "titleSeparatorSize", "titleSeparatorColorMode", "titleSeparatorColor",
     "hideInCombat", "hideInInstances", "hideWhenReady", "showContext", "collapsedSectionsByCharacter",
+    "characterMilestoneExpandedByCharacter",
     "zoneQuestExpandedByCharacter", "zoneQuestContinentExpandedByCharacter", "professionRecipeCatalogExpandedByCharacter",
     "readinessIconSize", "readinessIconSpacing", "readinessIconBorderTexture", "readinessIconBorderSize",
     "readinessIconReadyBorderColorMode", "readinessIconReadyBorderColor", "readinessIconWarningBorderColorMode", "readinessIconWarningBorderColor",
@@ -364,7 +367,7 @@ local function RegisterSettingProviders(providers, keys)
     for _, key in ipairs(keys) do SETTING_PROVIDERS[key] = providers end
 end
 RegisterSettingProviders({ "character-reminders" }, {
-    "showTalentReminder", "showClassTrainerSkills", "hideBlizzardTalentReminder",
+    "showTalentReminder", "showCharacterMilestones", "showClassTrainerSkills", "hideBlizzardTalentReminder",
 })
 RegisterSettingProviders({ "readiness" }, {
     "showReadiness", "trackCamp", "trackSleepingBag", "trackFood", "trackClassBuffs",
@@ -1091,6 +1094,28 @@ function ns.IsTrackerDataVisible(data)
     return visible ~= false
 end
 
+function ns.IsTrackerStatusActive(data)
+    local active = ns.ResolveTrackerDataValue(data, "active")
+    if active ~= nil then return active == true end
+    local state = ns.ResolveTrackerDataValue(data, "state")
+    return state == "ready"
+        or (state == "warning" and ns.ResolveTrackerDataValue(data, "expiringSoon") == true)
+end
+
+local function GroupTrackerStatuses(snapshot)
+    local active, inactive = {}, {}
+    for _, status in ipairs(snapshot.statuses or {}) do
+        local group = ns.IsTrackerStatusActive(status) and active or inactive
+        group[#group + 1] = status
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    local ordered = {}
+    for _, status in ipairs(active) do ordered[#ordered + 1] = status end
+    for _, status in ipairs(inactive) do ordered[#ordered + 1] = status end
+    snapshot.statuses = ordered
+    snapshot.activeStatusCount = #active
+end
+
 local function AppendProviderResult(snapshot, result)
     if type(result) ~= "table" then return end
     local sections = result.id and { result } or result
@@ -1200,6 +1225,7 @@ function ns.BuildSnapshot()
         end
         AppendProviderResult(snapshot, provider.lastResult)
     end
+    GroupTrackerStatuses(snapshot)
     return snapshot
 end
 

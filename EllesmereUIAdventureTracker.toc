@@ -4,7 +4,7 @@
 ## Group: EllesmereUI
 ## Notes: A contextual pre-adventure checklist for WoW Forever.
 ## Author: Jeremy Tilden
-## Version: 0.9.102
+## Version: 0.9.103
 ## Dependencies: EllesmereUI
 ## OptionalDeps: EllesmereUIAuraBuffReminders, EllesmereUIQuestTracker, EllesmereUIForeverEssentials, EllesmereUIDamageMeters, PallyPower, QuestieDB, TradeSkillMaster, Auctionator
 ## SavedVariables: EllesmereUIAdventureTrackerDB
@@ -28,6 +28,7 @@ Data\ClassTraining\Rogue.lua
 Data\ClassTraining\Shaman.lua
 Data\ClassTraining\Warlock.lua
 Data\ClassTraining\Warrior.lua
+Data\CharacterMilestones.lua
 Gathering.lua
 Flight.lua
 Status.lua

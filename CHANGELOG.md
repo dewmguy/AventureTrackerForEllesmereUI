@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.103 - 2026-12-11
+
+- Added a collapsible next-character-milestone recommendation with preparation
+  steps for class mounts, permanent class systems, racial Priest abilities and
+  other distinctive class rewards.
+- Milestones advance automatically using known spells, collected mounts,
+  completed quests, owned quest items and learned skills.
+- Grouped the fixed buff icons into active and inactive groups. When the row
+  must wrap, inactive buffs now begin on a new line after the active group.
+
 ## 0.9.102 - 2026-12-10
 
 - Added cross-profession gathering targets beneath Mining, Herbalism, Skinning

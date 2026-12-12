@@ -131,6 +131,7 @@ local function Build()
                     icon = Texture(activeSpellID or buff.spells[1]),
                     spellID = activeSpellID or buff.spells[1],
                     worldBuff = true,
+                    active = true,
                 }
                 statuses[#statuses + 1] = status
                 rows[#rows + 1] = status

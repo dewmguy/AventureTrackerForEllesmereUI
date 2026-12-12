@@ -1143,10 +1143,11 @@ end
 local function BuildCamp(statuses, rows, warnSeconds)
     if not ns.Get("trackCamp") then return nil end
     local aura, readable = GetAura(CAMP_BENEFITS)
-    local status = { key = "camp", label = "Camp Benefits", icon = SpellTexture(CAMP_BENEFITS) }
+    local status = { key = "camp", label = "Camp Benefits", icon = SpellTexture(CAMP_BENEFITS), active = false }
     if not readable then
         status.state, status.detail = "unknown", "Camp Benefits cannot be read right now."
     elseif aura then
+        status.active = true
         local remaining
         status.state, remaining = TimedState(aura, warnSeconds)
         status.expiringSoon = status.state == "warning"
@@ -1165,7 +1166,7 @@ local function BuildSleeping(statuses, rows, warnSeconds)
     local aura, readable = GetAura(SLEEPING_BAG_BUFF)
     local count = GetItemCount(SLEEPING_BAG_ITEM)
     local owned = GetItemCountIncludingBank(SLEEPING_BAG_ITEM)
-    local status = { key = "sleeping", label = "Well-Rested", icon = SpellTexture(SLEEPING_BAG_BUFF) or ItemTexture(SLEEPING_BAG_ITEM) }
+    local status = { key = "sleeping", label = "Well-Rested", icon = SpellTexture(SLEEPING_BAG_BUFF) or ItemTexture(SLEEPING_BAG_ITEM), active = false }
     if count <= 0 then
         status.label = "Cozy Sleeping Bag"
         status.state = "unavailable"
@@ -1196,11 +1197,13 @@ local function BuildSleeping(statuses, rows, warnSeconds)
         if IsSecret(stacks) or type(stacks) ~= "number" then stacks = 0 end
         status.badge = tostring(math.min(3, stacks))
         if stacks >= 3 then
+            status.active = true
             local remaining
             status.state, remaining = TimedState(aura, warnSeconds)
             status.expiringSoon = status.state == "warning"
             status.detail = DurationDetail("Well-Rested 3/3", remaining)
         elseif stacks > 0 then
+            status.active = true
             status.state = "warning"
             status.detail = string.format("Well-Rested %d/3 • rest for %d more minute%s.", stacks, 3 - stacks, (3 - stacks) == 1 and "" or "s")
         else
@@ -1215,10 +1218,11 @@ end
 local function BuildFood(statuses, rows, warnSeconds)
     if not ns.Get("trackFood") then return end
     local aura, _, readable = FoodAura()
-    local status = { key = "food", label = "Well Fed", icon = SpellTexture(WELL_FED) }
+    local status = { key = "food", label = "Well Fed", icon = SpellTexture(WELL_FED), active = false }
     if not readable then
         status.state, status.detail = "unknown", "Food buffs cannot be read right now."
     elseif aura then
+        status.active = true
         local remaining
         status.state, remaining = TimedState(aura, warnSeconds)
         status.expiringSoon = status.state == "warning"
@@ -1299,6 +1303,7 @@ local function BuildClass(statuses, rows, warnSeconds, coverage)
                 key = "class-" .. req.key,
                 label = req.label,
                 icon = req.kind == "weapon" and 134850 or SpellTexture(knownSpell or req.spells[1]),
+                active = false,
             }
             local activeSpellID
             local units, missing, activeBlessings
@@ -1307,6 +1312,7 @@ local function BuildClass(statuses, rows, warnSeconds, coverage)
                 if active == nil then
                     status.state, status.detail = "unknown", "Weapon enhancement state cannot be read."
                 elseif active then
+                    status.active = true
                     if remaining and remaining > warnSeconds and ns.ScheduleTimedProviderRefresh then
                         ns.ScheduleTimedProviderRefresh(remaining - warnSeconds)
                     end
@@ -1376,6 +1382,7 @@ local function BuildClass(statuses, rows, warnSeconds, coverage)
                     status.state = "ready"
                     status.detail = DurationDetail(req.label .. " active", shortest)
                 end
+                status.active = status.state == "ready" or status.state == "warning"
             end
             if req.kind ~= "weapon" then
                 local recommendedSpellID = req.key == "blessing"

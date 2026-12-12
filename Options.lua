@@ -141,7 +141,10 @@ local READINESS_KEYS = {
     "trackCamp", "trackSleepingBag", "trackFood", "trackClassBuffs", "trackWeaponEnhancements", "readinessWarnMinutes",
     "showCompletedReadiness", "roleByCharacter", "lastClassBuffSpellsByCharacter", "roleCriticalAlerts", "roleAlertMinDuration", "trackPartyClassBuffs",
 }
-local REMINDER_KEYS = { "showTalentReminder", "showClassTrainerSkills", "hideBlizzardTalentReminder" }
+local REMINDER_KEYS = {
+    "showTalentReminder", "showCharacterMilestones", "showClassTrainerSkills",
+    "characterMilestoneExpandedByCharacter", "hideBlizzardTalentReminder",
+}
 local WORLD_BUFF_KEYS = { "showWorldBuffs", "showActiveWorldBuffs", "showMissingWorldBuffs", "worldBuffCurrentZoneOnly", "worldBuffWarnMinutes" }
 local LEGACY_KEYS = { "showLegacy", "showUnspentLegacy", "showLegacyProfessionGoals", "showLegacyChallenges", "legacyChallengeLimit" }
 local QUEST_KEYS = {
@@ -469,11 +472,18 @@ local function BuildReadiness(pageName, parent, yOffset)
             Label("Blizzard's reminder is hidden because the EllesmereUI microbar may not be visible."))
         y = y - h
 
+        _, h = W:SectionHeader(parent, "CHARACTER MILESTONES", y); y = y - h
+        _, h = W:DualRow(parent, y,
+            Toggle("showCharacterMilestones", "Next Character Milestone",
+                "Shows the next unfinished class or race-specific unlock and expandable preparation steps."),
+            Label("Milestones include permanent class systems, racial Priest spells and preparation-heavy class rewards such as mounts."))
+        y = y - h
+
         _, h = W:SectionHeader(parent, "CLASS TRAINING", y); y = y - h
         _, h = W:DualRow(parent, y,
             Toggle("showClassTrainerSkills", "Available Class-Trainer Skills",
                 "Lists every skill currently available from the bundled Forever class-training catalog and totals their training cost."),
-            Label("Click the summary row to expand the individual skills. Trainer visits quietly refine live prices and descriptions."))
+            Label("Click the summary to expand the individual skills. Trainer visits quietly refine live prices and descriptions."))
         y = y - h
     end
     return math.abs(y)
