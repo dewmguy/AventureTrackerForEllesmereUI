@@ -259,7 +259,7 @@ end
 local function CatalogEntryMatchesCharacter(entry)
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     if entry.faction and entry.faction ~= faction then return false end
-    local _, _, raceID = UnitRace and UnitRace("player")
+    local raceID = UnitRace and select(3, UnitRace("player"))
     if entry.race and tonumber(entry.race) ~= tonumber(raceID) then return false end
     if type(entry.races) == "table" then
         local matched = false
@@ -372,7 +372,7 @@ local function MountCollected(spellID)
 end
 
 local function MilestoneMatchesCharacter(milestone)
-    local _, _, raceID = UnitRace and UnitRace("player")
+    local raceID = UnitRace and select(3, UnitRace("player"))
     if type(milestone.excludeRaces) == "table" then
         for _, excludedRace in ipairs(milestone.excludeRaces) do
             if tonumber(excludedRace) == tonumber(raceID) then return false end
@@ -427,6 +427,27 @@ local function NextCharacterMilestone()
     end
 end
 
+local function MilestoneStarterContext(milestone, step)
+    if type(step) ~= "table" then return nil end
+    local raceID = UnitRace and select(3, UnitRace("player"))
+    local questID = type(step.starterQuestIDByRace) == "table"
+        and tonumber(step.starterQuestIDByRace[tonumber(raceID)])
+        or nil
+    questID = questID or tonumber(step.starterQuestID)
+    if not questID then return nil end
+    return {
+        id = questID,
+        name = milestone.label,
+        starterKind = "npc",
+    }
+end
+
+local function MilestoneStarterLocation(context)
+    if not context or type(ns.GetQuestStarterLocations) ~= "function" then return nil end
+    local locations = ns.GetQuestStarterLocations(context, 1)
+    return type(locations) == "table" and locations[1] or nil
+end
+
 local function AddCharacterMilestoneRows(rows)
     if not ns.Get("showCharacterMilestones") then return end
     local milestone = NextCharacterMilestone()
@@ -467,14 +488,35 @@ local function AddCharacterMilestoneRows(rows)
         steps = { { "Visit your class trainer", string.format("The milestone becomes available at level %d.", requiredLevel) } }
     end
     for index, step in ipairs(steps) do
+        local starterContext = MilestoneStarterContext(milestone, step)
+        local starterLocation = MilestoneStarterLocation(starterContext)
+        local label = step.label or step[1]
+        local detail = step.detail or step[2]
+        if step.starterSentence and starterLocation then
+            detail = string.format("%s in %s begins your %s quest.",
+                starterLocation.npcName, starterLocation.zoneName, milestone.label)
+        end
         rows[#rows + 1] = {
             key = string.format("character-milestone-%s-step-%d", milestone.key, index),
-            label = step[1],
-            detail = step[2],
+            label = label,
+            detail = detail,
             state = available and "warning" or "info",
             icon = icon,
             indentLevel = 1,
             visible = ExpandedNow,
+            onClick = starterContext and function()
+                if type(ns.ShowQuestStarterLocation) == "function" then
+                    ns.ShowQuestStarterLocation(starterContext)
+                end
+            end or nil,
+            clickHint = starterContext and function()
+                if starterLocation then
+                    return ns.Get("questPlaceMapPinsDirectly")
+                        and string.format("Click to place a map pin at %s.", starterLocation.npcName)
+                        or string.format("Click to send %s's map pin to chat.", starterLocation.npcName)
+                end
+                return "Click to show the best recorded quest-giver location."
+            end or nil,
         }
     end
 end

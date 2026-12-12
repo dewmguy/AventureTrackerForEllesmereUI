@@ -63,10 +63,15 @@ ns.CharacterMilestones = {
         {
             key = "warhorse", level = 40, label = "Paladin Warhorse",
             spellIDs = { 13819, 1279399 }, mountSpellIDs = { 13819, 1279399 },
-            completedQuestIDs = { 1661, 4485, 94971 }, iconSpellID = 13819,
+            completedQuestIDs = { 1661, 94971 }, iconSpellID = 13819,
             summary = "free class mount and Apprentice Riding",
             steps = {
-                { "Visit a Paladin trainer at level 40", "The trainer begins your race's short Warhorse quest." },
+                {
+                    "Begin your Paladin Warhorse quest",
+                    "Visit your Paladin trainer to begin your Paladin Warhorse quest.",
+                    starterQuestIDByRace = { [1] = 1661, [3] = 4485, [5] = 97022 },
+                    starterSentence = true,
+                },
                 { "No gold or materials are required", "Completing the quest grants the mount and Apprentice Riding." },
             },
         },
@@ -88,7 +93,12 @@ ns.CharacterMilestones = {
             completedQuestIDs = { 97185 }, iconSpellID = 1296534,
             summary = "epic class mount with material and dungeon preparation",
             steps = {
-                { "Return to Danitha Morr at level 60", "She begins the Forsaken Charger quest line at Bandarion Keep." },
+                {
+                    "Begin your Forsaken Charger quest",
+                    "Visit your Paladin trainer to begin your Forsaken Charger quest.",
+                    starterQuestID = 97174,
+                    starterSentence = true,
+                },
                 { "Prepare the barding and scryer materials", "The chain requires Arcanite Barding plus an Azerothian Diamond and a Pristine Black Diamond." },
                 { "Plan two dungeon groups", "The final stages visit Dire Maul West and Scholomance." },
             },
@@ -140,10 +150,16 @@ ns.CharacterMilestones = {
         {
             key = "felsteed", level = 40, label = "Warlock Felsteed",
             spellIDs = { 5784 }, mountSpellIDs = { 5784 },
-            completedQuestIDs = { 4488, 4489, 4490, 4491, 4492, 4493, 4494 }, iconSpellID = 5784,
+            completedQuestIDs = { 4490 }, iconSpellID = 5784,
             summary = "free class mount and Apprentice Riding",
             steps = {
-                { "Visit a Warlock trainer at level 40", "The trainer sends you to Strahad Farsan in Ratchet." },
+                {
+                    "Begin your Warlock Felsteed quest",
+                    "Visit your Warlock trainer to begin your Warlock Felsteed quest.",
+                    starterQuestID = 4490,
+                    starterQuestIDByRace = { [1] = 4488, [2] = 4489, [5] = 4489, [7] = 4487, [8] = 4489 },
+                    starterSentence = true,
+                },
                 { "No materials are required", "Speaking with Strahad completes the short Felsteed quest." },
             },
         },

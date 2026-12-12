@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.110 - 2026-12-12
+
+- Replaced generic class-mount preparation wording with the recorded trainer or
+  quest giver and zone for the player's race.
+- Made class-mount starter rows place the same configurable map pin used by
+  quest and vendor rows.
+- Corrected race matching for class milestones and trainer records so each
+  character receives the intended race-specific guidance.
+- Corrected Paladin Warhorse and Warlock Felsteed completion checks so a
+  breadcrumb (or an unrelated nearby quest ID) cannot hide the milestone early.
+
 ## 0.9.109 - 2026-12-12
 
 - Replaced the redundant Library Collection summary row with the live section
