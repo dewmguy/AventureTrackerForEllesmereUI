@@ -386,8 +386,8 @@ function ns.ShowQuestStarterLocation(context)
         local label = location.entrancePin
             and string.format("%s entrance — %s is inside", location.zoneName, source)
             or string.format("%s — %s", source, location.zoneName)
-        return ns.PrintMapPinLink(location.mapID, location.x, location.y,
-            label)
+        return ns.ActivateMapPin(location.mapID, location.x, location.y,
+            label, ns.Get("questPlaceMapPinsDirectly"))
     end
     if location.insideDungeon then
         print(string.format("|cff0cd29fAdventure Tracker:|r %s — inside %s. Exact interior coordinates are not recorded.",
@@ -1633,7 +1633,11 @@ local function QuestRow(candidate, zone)
     }
     if context.starterKind == "npc" or context.starterKind == "item" then
         row.onClick = function() ns.ShowQuestStarterLocation(context) end
-        row.clickHint = "Click to show the best recorded quest location."
+        row.clickHint = function()
+            return ns.Get("questPlaceMapPinsDirectly")
+                and "Click to place and track the best recorded quest location."
+                or "Click to send the best recorded quest location to chat."
+        end
     end
     return row
 end

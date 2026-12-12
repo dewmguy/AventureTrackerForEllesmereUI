@@ -151,7 +151,7 @@ local QUEST_KEYS = {
     "showZoneQuests", "questSortMode", "questZoneSortMode", "questContinentSortMode",
     "questDifficultyFilter", "questHistoryScope", "questShowNPCStarters",
     "questShowObjectStarters", "questShowItemStarters", "questMaxPerZone",
-    "questNearbyLowLevelAlerts", "questNearbyRadiusPercent",
+    "questNearbyLowLevelAlerts", "questNearbyRadiusPercent", "questPlaceMapPinsDirectly",
     "zoneQuestExpandedByCharacter", "zoneQuestContinentExpandedByCharacter",
     "zoneQuestVisitedByCharacter",
     "warnFutureQuestItems", "futureQuestItemsByCharacter",
@@ -552,6 +552,13 @@ local function BuildQuests(pageName, parent, yOffset)
             "Gives nearby trivial quests in the current zone a yellow glow without changing the world map or querying QuestieDB again while you move."),
         Slider("questNearbyRadiusPercent", "Nearby Quest Radius", 1, 15, 1,
             "How close a recorded quest starter must be, measured as an approximate percentage of the current zone map."))
+    y = y - h
+
+    _, h = W:SectionHeader(parent, "MAP PINS", y); y = y - h
+    _, h = W:DualRow(parent, y,
+        Toggle("questPlaceMapPinsDirectly", "Place Quest Pins Immediately",
+            "Left-clicking an applicable quest immediately places and tracks its best recorded location. Disable this to send a clickable native map-pin link to chat instead."),
+        Label("Direct placement replaces the current native user waypoint. If the client cannot place it directly, Adventure Tracker falls back to the chat link."))
     y = y - h
 
     _, h = W:SectionHeader(parent, "SORTING", y); y = y - h

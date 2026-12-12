@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.106 - 2026-12-12
+
+- Quest location clicks now place and super-track the native user waypoint
+  immediately instead of requiring a second click on a chat hyperlink.
+- Added a Quest Progress setting to restore the chat-link behavior. Direct
+  placement also falls back to the link when the client rejects the waypoint.
+
 ## 0.9.105 - 2026-12-12
 
 - Added an optional nearby low-level quest alert. Eligible trivial quests in

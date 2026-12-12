@@ -233,6 +233,7 @@ local DEFAULTS = {
     questMaxPerZone = 0,
     questNearbyLowLevelAlerts = true,
     questNearbyRadiusPercent = 5,
+    questPlaceMapPinsDirectly = true,
     zoneQuestExpandedByCharacter = {},
     zoneQuestContinentExpandedByCharacter = {},
     zoneQuestVisitedByCharacter = {},
@@ -388,7 +389,7 @@ RegisterSettingProviders({ "zone-quests" }, {
     "showZoneQuests", "questSortMode", "questZoneSortMode", "questContinentSortMode",
     "questDifficultyFilter", "questHistoryScope", "questShowNPCStarters",
     "questShowObjectStarters", "questShowItemStarters", "questMaxPerZone",
-    "questNearbyLowLevelAlerts", "questNearbyRadiusPercent",
+    "questNearbyLowLevelAlerts", "questNearbyRadiusPercent", "questPlaceMapPinsDirectly",
     "zoneQuestVisitedByCharacter", "zoneQuestContinentExpandedByCharacter",
     "hiddenZoneQuestsByCharacter",
     "warnFutureQuestItems", "futureQuestItemsByCharacter",
@@ -575,9 +576,8 @@ function ns.GetZoneName()
     return GetRealZoneText and GetRealZoneText() or "Unknown zone", nil
 end
 
--- Build Blizzard's native map-pin hyperlink without calling the protected
--- waypoint setters.  Keeping this in Core gives every provider one safe,
--- consistent click action for locations it already displays.
+-- Build Blizzard's native map-pin hyperlink as a compatible fallback for
+-- clients or maps that reject direct user-waypoint placement.
 function ns.GetMapPinLink(mapID, x, y, label)
     mapID, x, y = tonumber(mapID), tonumber(x), tonumber(y)
     if not (mapID and x and y) then return nil end
@@ -605,6 +605,47 @@ function ns.PrintMapPinLink(mapID, x, y, label)
     print(string.format("|cff0cd29fAdventure Tracker:|r %s %s |cff9ca3af(%.1f, %.1f)|r",
         link, label or "Map Pin", x, y))
     return true
+end
+
+local function SetDirectMapPin(mapID, x, y)
+    if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint) then return false end
+    local point
+    if type(UiMapPoint.CreateFromCoordinates) == "function" then
+        local ok, value = pcall(UiMapPoint.CreateFromCoordinates, mapID, x / 100, y / 100)
+        if ok then point = value end
+    elseif type(UiMapPoint.CreateFromVector2D) == "function" and type(CreateVector2D) == "function" then
+        local vectorOK, vector = pcall(CreateVector2D, x / 100, y / 100)
+        if vectorOK and vector then
+            local ok, value = pcall(UiMapPoint.CreateFromVector2D, mapID, vector)
+            if ok then point = value end
+        end
+    end
+    if not point then return false end
+    local ok, wasSet = pcall(C_Map.SetUserWaypoint, point)
+    if not ok or wasSet == false then return false end
+    if C_SuperTrack and type(C_SuperTrack.SetSuperTrackedUserWaypoint) == "function" then
+        pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+    end
+    return true
+end
+
+function ns.ActivateMapPin(mapID, x, y, label, direct)
+    mapID, x, y = tonumber(mapID), tonumber(x), tonumber(y)
+    if InCombatLockdown and InCombatLockdown() then
+        print("|cff0cd29fAdventure Tracker:|r Map pins are available after combat.")
+        return false
+    end
+    if not (mapID and x and y) then
+        print("|cff0cd29fAdventure Tracker:|r A native map pin is not available for this location.")
+        return false
+    end
+    if C_Map and C_Map.CanSetUserWaypointOnMap
+        and not C_Map.CanSetUserWaypointOnMap(mapID) then
+        print("|cff0cd29fAdventure Tracker:|r A native map pin cannot be placed on this map.")
+        return false
+    end
+    if direct ~= false and SetDirectMapPin(mapID, x, y) then return true end
+    return ns.PrintMapPinLink(mapID, x, y, label)
 end
 
 local providers = {}
