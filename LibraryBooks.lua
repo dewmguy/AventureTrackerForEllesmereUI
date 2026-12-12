@@ -621,4 +621,3 @@ end)
 if C_Timer and C_Timer.NewTicker then
     C_Timer.NewTicker(5, RefreshNearbyBooks)
 end
-
