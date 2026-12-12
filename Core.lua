@@ -234,6 +234,10 @@ local DEFAULTS = {
     questNearbyLowLevelAlerts = true,
     questNearbyRadiusPercent = 5,
     questPlaceMapPinsDirectly = true,
+    showLibraryBooks = true,
+    libraryBookNearbyAlerts = true,
+    libraryBookNearbyRadiusPercent = 5,
+    libraryBookExpandedByCharacter = {},
     zoneQuestExpandedByCharacter = {},
     zoneQuestContinentExpandedByCharacter = {},
     zoneQuestVisitedByCharacter = {},
@@ -354,7 +358,8 @@ for _, key in ipairs({
     "titleAlignment", "titleSeparatorSize", "titleSeparatorColorMode", "titleSeparatorColor",
     "hideInCombat", "hideInInstances", "hideWhenReady", "showContext", "collapsedSectionsByCharacter",
     "characterMilestoneExpandedByCharacter",
-    "zoneQuestExpandedByCharacter", "zoneQuestContinentExpandedByCharacter", "professionRecipeCatalogExpandedByCharacter",
+    "zoneQuestExpandedByCharacter", "zoneQuestContinentExpandedByCharacter",
+    "libraryBookExpandedByCharacter", "professionRecipeCatalogExpandedByCharacter",
     "readinessIconSize", "readinessIconSpacing", "readinessIconBorderTexture", "readinessIconBorderSize",
     "readinessIconReadyBorderColorMode", "readinessIconReadyBorderColor", "readinessIconWarningBorderColorMode", "readinessIconWarningBorderColor",
     "readinessIconMissingBorderColorMode", "readinessIconMissingBorderColor", "readinessIconUnavailableBorderColorMode", "readinessIconUnavailableBorderColor",
@@ -393,6 +398,9 @@ RegisterSettingProviders({ "zone-quests" }, {
     "zoneQuestVisitedByCharacter", "zoneQuestContinentExpandedByCharacter",
     "hiddenZoneQuestsByCharacter",
     "warnFutureQuestItems", "futureQuestItemsByCharacter",
+})
+RegisterSettingProviders({ "library-books" }, {
+    "showLibraryBooks", "libraryBookNearbyAlerts", "libraryBookNearbyRadiusPercent",
 })
 RegisterSettingProviders({ "professions" }, {
     "showProfessions", "showProfessionProgress", "showProfessionSynergy", "showProfessionGear",

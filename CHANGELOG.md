@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.107 - 2026-12-12
+
+- Added a separate Library Books section for 39 obtainable WoW Forever books,
+  including Fury of the Land and every recorded source coordinate.
+- Missing books are grouped current-zone first, then by other zones; collected
+  books are grouped with the appropriate faction turn-in location, while
+  already donated books stay hidden.
+- Individual book locations and turn-ins place the same direct native map pins
+  used by Quest Progress. Books with multiple known locations expose each pin.
+- Added an optional five-second nearby-book alert with its own adjustable
+  radius. It compares only the compact current-zone catalogue and performs no
+  QuestieDB lookup or provider rebuild while the player moves.
+- Credited and retained the MIT license for the Librarian catalogue source.
+
 ## 0.9.106 - 2026-12-12
 
 - Quest location clicks now place and super-track the native user waypoint

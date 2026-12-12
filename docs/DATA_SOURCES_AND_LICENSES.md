@@ -1,13 +1,14 @@
 # Data Sources and Licensing
 
-Date: 2026-11-27
+Date: 2026-12-12
 
 This document records which external resources Adventure Tracker may use and
 how. It is an engineering policy and inventory. Version 0.7.0 ships a
 coordinate-free Forever Nodes aggregate, Cooking recipe/output discovery seeds,
 an attributed build-stamped recipe catalogue, a static Forever class-training
-catalogue and OneCast-derived Fishing thresholds; retained notices are in the
-root `THIRD_PARTY_NOTICES.md`.
+catalogue, OneCast-derived Fishing thresholds and an attributed Librarian
+book-location snapshot; retained notices are in the root
+`THIRD_PARTY_NOTICES.md`.
 
 ## Rules
 
@@ -22,8 +23,9 @@ root `THIRD_PARTY_NOTICES.md`.
   game-file extracts.
 - Generate compact facts needed by the tracker. Do not vendor complete upstream
   databases when an aggregate or optional runtime adapter is sufficient.
-- Never ship source coordinates, player/install pseudonyms, API keys or scraped
-  website content.
+- Never ship player/install pseudonyms, API keys or scraped website content.
+  Ship coordinates only when location is the feature itself and the reusable
+  source's license and provenance are retained.
 - Treat missing data as Unknown, not zero. Ship sample sizes and confidence with
   every observed rate or ordering.
 
@@ -56,6 +58,22 @@ root `THIRD_PARTY_NOTICES.md`.
   mixed Wowhead, Classic database and player-report provenance.
 - Required notice: credit OneCast/rynmon and link the MIT declaration. Preserve
   its documented attribution to the Classic databases behind baseline values.
+
+### Librarian
+
+- Source: <https://github.com/thoriphes/Librarian>
+- Declared licence: MIT, copyright 2026 Nacho Roca (thoriphes).
+- Intended use: the Forever library-book item IDs, donation quest IDs, tiers,
+  zones, coordinates and concise location metadata needed for direct map pins.
+- Included beginning in 0.9.107 as `Data/LibraryBooks.lua`, pinned to upstream
+  blob `d69cc944d2589c524290048c2b395e68d4aaea01`.
+- Boundary: the tracker excludes the source record explicitly marked
+  unavailable in Forever, does not expose upstream research/debug notes, and
+  performs no QuestieDB lookup for books. The source catalogue credits Forever
+  Changes, Wowhead Forever and Zockify for the underlying factual research.
+- Required notice: retain Nacho Roca's MIT text in
+  `Data/LICENSE-Librarian.txt` and the attribution in
+  `THIRD_PARTY_NOTICES.md`.
 
 ### Everloot observed data
 

@@ -152,6 +152,8 @@ local QUEST_KEYS = {
     "questDifficultyFilter", "questHistoryScope", "questShowNPCStarters",
     "questShowObjectStarters", "questShowItemStarters", "questMaxPerZone",
     "questNearbyLowLevelAlerts", "questNearbyRadiusPercent", "questPlaceMapPinsDirectly",
+    "showLibraryBooks", "libraryBookNearbyAlerts", "libraryBookNearbyRadiusPercent",
+    "libraryBookExpandedByCharacter",
     "zoneQuestExpandedByCharacter", "zoneQuestContinentExpandedByCharacter",
     "zoneQuestVisitedByCharacter",
     "warnFutureQuestItems", "futureQuestItemsByCharacter",
@@ -554,10 +556,24 @@ local function BuildQuests(pageName, parent, yOffset)
             "How close a recorded quest starter must be, measured as an approximate percentage of the current zone map."))
     y = y - h
 
+    _, h = W:SectionHeader(parent, "LIBRARY BOOKS", y); y = y - h
+    _, h = W:DualRow(parent, y,
+        Toggle("showLibraryBooks", "Library Books",
+            "Shows the separate Forever library-book collection, with current-zone locations, collected-book turn-ins and missing books grouped by zone."),
+        Toggle("libraryBookNearbyAlerts", "Nearby Library Book Alerts",
+            "Gives a missing library book and its current-zone summary a yellow glow when its recorded location is close to the player."))
+    y = y - h
+    _, h = W:DualRow(parent, y,
+        Slider("libraryBookNearbyRadiusPercent", "Nearby Book Radius", 1, 15, 1,
+            "How close a library book must be, measured as an approximate percentage of the current zone map."),
+        Label("39 obtainable library books are included.",
+            "Locations come from the credited, MIT-licensed Librarian catalogue. Delivered books are hidden; collected books are grouped with their turn-in location."))
+    y = y - h
+
     _, h = W:SectionHeader(parent, "MAP PINS", y); y = y - h
     _, h = W:DualRow(parent, y,
-        Toggle("questPlaceMapPinsDirectly", "Place Quest Pins Immediately",
-            "Left-clicking an applicable quest immediately places and tracks its best recorded location. Disable this to send a clickable native map-pin link to chat instead."),
+        Toggle("questPlaceMapPinsDirectly", "Place Map Pins Immediately",
+            "Left-clicking an applicable quest, library book or other tracker location immediately places and tracks its recorded coordinates. Disable this to send a clickable native map-pin link to chat instead."),
         Label("Direct placement replaces the current native user waypoint. If the client cannot place it directly, Adventure Tracker falls back to the chat link."))
     y = y - h
 
@@ -928,7 +944,7 @@ local function Register()
             },
             {
                 key = "quests", title = "Quests",
-                description = "Current-zone quests, one worldwide PvP group, and visited-zone summaries by continent.",
+                description = "Quest progress, dungeon and special categories, plus the separate Forever library-book collection.",
                 pages = { "Progress" }, buildPage = BuildQuests,
                 onReset = function() ns.ResetKeys(QUEST_KEYS) end,
             },

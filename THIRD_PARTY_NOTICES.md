@@ -113,6 +113,23 @@ Source:
 
 World of Warcraft game data and names are © Blizzard Entertainment, Inc.
 
+## Librarian
+
+`Data/LibraryBooks.lua` is adapted from Librarian's generated
+`Data/Books.lua` catalogue at blob
+`d69cc944d2589c524290048c2b395e68d4aaea01`. It retains the book item and
+turn-in quest IDs, zones, coordinates, tiers and concise location metadata
+needed by Adventure Tracker. The source catalogue credits Forever Changes,
+Wowhead Forever and Zockify for the underlying factual research.
+
+Librarian is copyright © 2026 Nacho Roca (thoriphes) and distributed under the
+MIT License. The complete retained license is in
+`Data/LICENSE-Librarian.txt`.
+
+Source:
+
+- <https://github.com/thoriphes/Librarian>
+
 ## What's Training?
 
 The static WoW: Forever class-trainer catalog in `Data/ClassTraining/` and the

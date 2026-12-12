@@ -103,6 +103,11 @@ Version 0.9.2 includes:
   applicable profession, class and PvP quests plus quests for the currently
   active holiday or event; every quest appears in only one category, with
   dungeon grouping taking priority over zone and special-category placement;
+- a separate Library Books section for the obtainable Forever collection,
+  showing current-zone books first, collected books with their faction turn-in,
+  and every other missing book nested by zone; each recorded coordinate places
+  a native map pin, while an optional cached five-second proximity check gives
+  nearby books the same yellow breathing alert as nearby low-level quests;
 - Quest Progress sorting for quests, zones and continents plus filters for
   displayed difficulty, historical scope, NPC/object/item starters and a
   post-sort per-zone limit; these operate on cached eligible candidates and
@@ -267,6 +272,8 @@ Long forms `/advtracker` and `/adventuretracker` are also available.
   Encounter Journal upgrade drops
 - `Quests.lua` — visited-zone quest progress, aggregate rewards and future
   quest-material merchant warnings without route guidance
+- `LibraryBooks.lua` — library collection state, grouped locations, native
+  map pins and lightweight current-zone proximity alerts
 - `Flight.lua` — independent in-tracker flight timing, route learning and
   progress-bar data
 - `Status.lua` — contextual activity states, session duration and `/played`
@@ -274,6 +281,8 @@ Long forms `/advtracker` and `/adventuretracker` are also available.
 - `tools/Generate-CurrencyIcons.ps1` — deterministic source generator for those
   transparent power-of-two PNG assets
 - `Data/GatheringCatalog.lua` — generated per-zone node types and known-position counts
+- `Data/LibraryBooks.lua` — attributed Forever library-book collection and
+  location snapshot
 - `Data/CookingFoods.lua` — Cooking recipe/output discovery seeds
 - `Data/ClassTraining/` — attributed static Forever class-trainer catalog
 - `Data/RecipeCatalog.lua` — attributed build-stamped recipe and reagent facts
