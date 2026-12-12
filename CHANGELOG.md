@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.105 - 2026-12-12
+
+- Added an optional nearby low-level quest alert. Eligible trivial quests in
+  the current zone now glow yellow when their cached starter coordinates are
+  close to the player.
+- Added an adjustable proximity radius under Quest Progress settings. Position
+  checks run every five seconds and never rescan QuestieDB or rebuild quest
+  recommendations while the player moves.
+- The current-zone summary and collapsed Quest Progress header inherit the
+  alert when a nearby quest's individual row is hidden.
+
 ## 0.9.104 - 2026-12-12
 
 - Fixed the character milestone summary remaining expanded after it was clicked

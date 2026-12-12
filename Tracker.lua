@@ -1148,6 +1148,23 @@ local function SectionAttention(rows)
     return attention
 end
 
+-- Lightweight proximity and timer features can change attention without
+-- rebuilding a provider or relaying out the tracker. Re-evaluate only the
+-- rows and collapsed section headings in the current presentation.
+function ns.RefreshVisibleTrackerAttention()
+    for _, row in pairs(visibleRowsByKey) do
+        if row and row:IsShown() and row.data then
+            SetAttention(row, DataValue(row.data, "attention"), 2)
+        end
+    end
+    for _, heading in pairs(visibleSectionsByID) do
+        if heading and heading:IsShown() then
+            SetAttention(heading,
+                heading.sectionCollapsed and SectionAttention(heading.sectionRows or {}) or nil, 1)
+        end
+    end
+end
+
 local function SnapshotAttention(snapshot)
     local attention = SectionAttention(snapshot.statuses or {})
     if attention == "critical" then return attention end
@@ -1238,6 +1255,7 @@ local function TryPatchProviderResult(previous, current)
         local heading = visibleSectionsByID[sectionID]
         if not heading then return false end
         heading.sectionTitle = section.title or sectionID
+        heading.sectionRows = section.rows or {}
         heading.text:SetText(string.format("%s %s", collapsed and "+" or "−", string.upper(heading.sectionTitle)))
         SetAttention(heading, collapsed and SectionAttention(section.rows or {}) or nil, 1)
         for rowIndex = 1, #(section.rows or {}) do
@@ -1850,6 +1868,7 @@ local function RenderBody(snapshot)
             heading.sectionID = sectionID
             heading.sectionTitle = sectionTitle
             heading.sectionCollapsed = sectionCollapsed
+            heading.sectionRows = rows
             heading.ToggleSection = ToggleSection
             visibleSectionsByID[sectionID] = heading
             heading:ClearAllPoints()

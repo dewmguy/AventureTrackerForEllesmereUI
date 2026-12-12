@@ -151,6 +151,7 @@ local QUEST_KEYS = {
     "showZoneQuests", "questSortMode", "questZoneSortMode", "questContinentSortMode",
     "questDifficultyFilter", "questHistoryScope", "questShowNPCStarters",
     "questShowObjectStarters", "questShowItemStarters", "questMaxPerZone",
+    "questNearbyLowLevelAlerts", "questNearbyRadiusPercent",
     "zoneQuestExpandedByCharacter", "zoneQuestContinentExpandedByCharacter",
     "zoneQuestVisitedByCharacter",
     "warnFutureQuestItems", "futureQuestItemsByCharacter",
@@ -543,6 +544,14 @@ local function BuildQuests(pageName, parent, yOffset)
           onClick = function() if ns.ShowQuestReportExport then ns.ShowQuestReportExport() end end },
         { type = "button", text = "Restore Hidden Quests", tooltip = "Restores every quest hidden through the right-click menu for this character. A confirmation is required.",
           onClick = function() if ns.ConfirmRestoreHiddenQuests then ns.ConfirmRestoreHiddenQuests() end end })
+    y = y - h
+
+    _, h = W:SectionHeader(parent, "NEARBY QUESTS", y); y = y - h
+    _, h = W:DualRow(parent, y,
+        Toggle("questNearbyLowLevelAlerts", "Nearby Low-Level Quest Alerts",
+            "Gives nearby trivial quests in the current zone a yellow glow without changing the world map or querying QuestieDB again while you move."),
+        Slider("questNearbyRadiusPercent", "Nearby Quest Radius", 1, 15, 1,
+            "How close a recorded quest starter must be, measured as an approximate percentage of the current zone map."))
     y = y - h
 
     _, h = W:SectionHeader(parent, "SORTING", y); y = y - h

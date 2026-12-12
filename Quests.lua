@@ -46,6 +46,9 @@ local lastRecordedAreaID
 local merchantOpen, merchantInitialized = false, false
 local buybackSnapshot = {}
 local buybackScanQueued = false
+local nearbyQuestWatch = { quests = {} }
+local nearbyLowLevelQuests = {}
+local nearbyLowLevelQuestCount = 0
 
 local function IsSecret(value)
     return _G.issecretvalue and _G.issecretvalue(value)
@@ -662,6 +665,134 @@ local function TrivialQuestRange()
         if ok and not IsSecret(value) then trivialRange = tonumber(value) or trivialRange end
     end
     return trivialRange
+end
+
+local function AddEntityProximityPoints(points, entityDB, entityID, preferredAreaID, preferredMapID)
+    entityID = tonumber(entityID)
+    if not entityID then return end
+    local spawns = ns.QuestData and ns.QuestData.Value(entityDB, "spawns", entityID)
+    if type(spawns) ~= "table" then return end
+    for rawAreaID, coordinates in pairs(spawns) do
+        local areaID = tonumber(rawAreaID)
+        local mapID = areaID and AreaMapID(areaID)
+        if type(coordinates) == "table"
+            and (areaID == preferredAreaID or mapID == preferredMapID) then
+            for _, coordinate in pairs(coordinates) do
+                local x = type(coordinate) == "table" and tonumber(coordinate[1]) or nil
+                local y = type(coordinate) == "table" and tonumber(coordinate[2]) or nil
+                if x and y and x >= 0 and x <= 100 and y >= 0 and y <= 100 then
+                    points[#points + 1] = { x = x / 100, y = y / 100 }
+                end
+                if ns.YieldForBudget then ns.YieldForBudget() end
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+end
+
+local function QuestProximityPoints(questDB, npcDB, itemDB, objectDB, questID, areaID, mapID)
+    local points = {}
+    local startedBy = ns.QuestData and ns.QuestData.Value(questDB, "startedBy", questID)
+    if type(startedBy) ~= "table" then return points end
+
+    for _, npcID in pairs(type(startedBy[1]) == "table" and startedBy[1] or {}) do
+        if QuestGiverAllowed(npcDB, npcID) then
+            AddEntityProximityPoints(points, npcDB, npcID, areaID, mapID)
+        end
+    end
+    for _, objectID in pairs(type(startedBy[2]) == "table" and startedBy[2] or {}) do
+        AddEntityProximityPoints(points, objectDB, objectID, areaID, mapID)
+    end
+    for _, rawItemID in pairs(type(startedBy[3]) == "table" and startedBy[3] or {}) do
+        local itemID = tonumber(rawItemID)
+        local npcDrops = itemID and ns.QuestData.Value(itemDB, "npcDrops", itemID)
+        for _, npcID in pairs(type(npcDrops) == "table" and npcDrops or {}) do
+            AddEntityProximityPoints(points, npcDB, npcID, areaID, mapID)
+        end
+        local objectDrops = itemID and ns.QuestData.Value(itemDB, "objectDrops", itemID)
+        for _, objectID in pairs(type(objectDrops) == "table" and objectDrops or {}) do
+            AddEntityProximityPoints(points, objectDB, objectID, areaID, mapID)
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return points
+end
+
+local function NearbyQuestStateChanged(nextState, nextCount)
+    if nextCount ~= nearbyLowLevelQuestCount then return true end
+    for questID in pairs(nextState) do
+        if not nearbyLowLevelQuests[questID] then return true end
+    end
+    for questID in pairs(nearbyLowLevelQuests) do
+        if not nextState[questID] then return true end
+    end
+    return false
+end
+
+local function RefreshNearbyLowLevelQuests()
+    local nextState, nextCount = {}, 0
+    local watch = nearbyQuestWatch
+    if ns.Get("questNearbyLowLevelAlerts") and watch and watch.mapID and next(watch.quests or {})
+        and C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+        local currentMapID = C_Map.GetBestMapForUnit("player")
+        local currentAreaID = CurrentAreaID(currentMapID)
+        local position = currentAreaID == watch.areaID
+            and C_Map.GetPlayerMapPosition(watch.mapID, "player") or nil
+        local x, y
+        if position and type(position.GetXY) == "function" then
+            local ok, px, py = pcall(position.GetXY, position)
+            if ok and not IsSecret(px) and not IsSecret(py) then x, y = tonumber(px), tonumber(py) end
+        elseif position then
+            x, y = tonumber(position.x), tonumber(position.y)
+        end
+        if x and y then
+            local radius = math.max(1, math.min(15,
+                tonumber(ns.Get("questNearbyRadiusPercent")) or 5)) / 100
+            local radiusSquared = radius * radius
+            for questID, entry in pairs(watch.quests) do
+                for index = 1, #entry.points do
+                    local point = entry.points[index]
+                    local dx, dy = x - point.x, y - point.y
+                    if dx * dx + dy * dy <= radiusSquared then
+                        nextState[questID] = true
+                        nextCount = nextCount + 1
+                        break
+                    end
+                end
+            end
+        end
+    end
+
+    local changed = NearbyQuestStateChanged(nextState, nextCount)
+    nearbyLowLevelQuests = nextState
+    nearbyLowLevelQuestCount = nextCount
+    if changed and ns.RefreshVisibleTrackerAttention then
+        ns.RefreshVisibleTrackerAttention()
+    end
+end
+
+local function PrepareNearbyQuestWatch(candidates, questDB, npcDB, itemDB, objectDB, areaID, mapID)
+    local watch = { areaID = tonumber(areaID), mapID = tonumber(mapID), quests = {} }
+    if ns.Get("questNearbyLowLevelAlerts") and watch.areaID and watch.mapID then
+        local playerLevel = UnitLevel and UnitLevel("player") or 0
+        local trivialRange = TrivialQuestRange()
+        for index = 1, #(candidates or {}) do
+            local candidate = candidates[index]
+            local questLevel = tonumber(candidate.questLevel) or 0
+            if questLevel > 0 and questLevel - playerLevel < -trivialRange then
+                local points = QuestProximityPoints(questDB, npcDB, itemDB, objectDB,
+                    candidate.id, watch.areaID, watch.mapID)
+                if #points > 0 then watch.quests[candidate.id] = { points = points } end
+            end
+            if ns.YieldForBudget then ns.YieldForBudget() end
+        end
+    end
+    nearbyQuestWatch = watch
+    RefreshNearbyLowLevelQuests()
+end
+
+local function NearbyQuestAttention(questID)
+    return nearbyLowLevelQuests[tonumber(questID)] and "warning" or nil
 end
 
 local function QuestIsNonTrivial(questDB, questID, playerLevel)
@@ -1494,6 +1625,7 @@ local function QuestRow(candidate, zone)
         state = "info",
         icon = candidate.icon or QUEST_ICON,
         indentLevel = 1,
+        attention = function() return NearbyQuestAttention(candidate.id) end,
         onRightClick = function(owner)
             if ns.ShowQuestContextMenu then ns.ShowQuestContextMenu(owner, context) end
         end,
@@ -1773,6 +1905,9 @@ local function AppendZoneRows(rows, zone, options)
         onClick = function() ToggleExpanded(zoneAreaID) end,
         disclosure = true,
         expanded = ZoneExpanded,
+        attention = function()
+            return options.nearbyCurrent and nearbyLowLevelQuestCount > 0 and "warning" or nil
+        end,
     }
     rows[#rows + 1] = summary
     for candidateIndex = 1, #zone.candidates do
@@ -1889,6 +2024,9 @@ local function Build()
         end
     end
 
+    PrepareNearbyQuestWatch(currentZone and currentZone.candidates or nil,
+        questDB, npcDB, itemDB, objectDB, currentAreaID, currentMapID)
+
     local specialCached = CachedCandidatesForSpecialCategories(
         data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
     local specialExcluded = CopyTable(dungeonQuestIDs)
@@ -1970,7 +2108,7 @@ local function Build()
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
 
-    if currentZone then AppendZoneRows(rows, currentZone) end
+    if currentZone then AppendZoneRows(rows, currentZone, { nearbyCurrent = true }) end
 
     local continentSortMode = ns.Get("questContinentSortMode")
     ns.BudgetedSort(continents, function(a, b)
@@ -2123,3 +2261,7 @@ events:SetScript("OnEvent", function(_, event, ...)
     end
     if ns.RequestRefresh then ns.RequestRefresh("zone-quests", event) end
 end)
+
+if C_Timer and C_Timer.NewTicker then
+    C_Timer.NewTicker(5, RefreshNearbyLowLevelQuests)
+end
