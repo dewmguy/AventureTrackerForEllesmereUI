@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.104 - 2026-12-12
+
+- Fixed the character milestone summary remaining expanded after it was clicked
+  a second time. The saved per-character expansion state now clears correctly.
+
 ## 0.9.103 - 2026-12-11
 
 - Added a collapsible next-character-milestone recommendation with preparation

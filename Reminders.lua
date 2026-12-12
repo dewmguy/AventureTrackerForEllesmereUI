@@ -325,7 +325,11 @@ local function ToggleMilestone(key)
         db.characterMilestoneExpandedByCharacter = {}
     end
     local character = ns.CharacterKey()
-    db.characterMilestoneExpandedByCharacter[character] = MilestoneExpanded(key) and nil or key
+    if MilestoneExpanded(key) then
+        db.characterMilestoneExpandedByCharacter[character] = nil
+    else
+        db.characterMilestoneExpandedByCharacter[character] = key
+    end
     if ns.RequestPresentationRefresh then
         ns.RequestPresentationRefresh("character milestone expansion")
     elseif ns.RequestRefresh then
