@@ -108,6 +108,8 @@ Version 0.9.2 includes:
   and every other missing book nested by zone; each recorded coordinate places
   a native map pin, while an optional cached five-second proximity check gives
   nearby books the same yellow breathing alert as nearby low-level quests;
+  their donation quest records are excluded from Quest Progress so the two
+  systems never duplicate one another;
 - Quest Progress sorting for quests, zones and continents plus filters for
   displayed difficulty, historical scope, NPC/object/item starters and a
   post-sort per-zone limit; these operate on cached eligible candidates and

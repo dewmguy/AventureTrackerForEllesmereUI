@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.108 - 2026-12-12
+
+- Removed every library donation and collection-reward quest from Quest
+  Progress. The library system now appears only in its dedicated section,
+  regardless of which QuestieDB zone, dungeon or special category contains the
+  underlying quest record.
+
 ## 0.9.107 - 2026-12-12
 
 - Added a separate Library Books section for 39 obtainable WoW Forever books,

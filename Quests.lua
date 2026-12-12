@@ -54,6 +54,12 @@ local function IsSecret(value)
     return _G.issecretvalue and _G.issecretvalue(value)
 end
 
+local function IsLibraryBookQuest(questID)
+    local library = ns.LibraryBookData
+    local questIDs = type(library) == "table" and library.questIDs or nil
+    return type(questIDs) == "table" and questIDs[tonumber(questID)] == true
+end
+
 local function Materialize(value)
     if type(value) == "table" then return value end
     if type(value) ~= "string" or type(loadstring) ~= "function" then return nil end
@@ -802,6 +808,7 @@ local function QuestIsNonTrivial(questDB, questID, playerLevel)
 end
 
 local function QuestMatchesCharacter(data, questDB, questID, visited, playerLevel)
+    if IsLibraryBookQuest(questID) then return false end
     if data.IsComplete(questID) or data.IsInLog(questID) then return false end
     if data.IsKnownUnavailable and data.IsKnownUnavailable(questID) then return false end
     if ns.IsQuestEventAvailable and not ns.IsQuestEventAvailable(questDB, questID) then return false end
@@ -1393,6 +1400,7 @@ local function QuestScore(questDB, questID, source)
 end
 
 local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier)
+    if IsLibraryBookQuest(questID) then return nil end
     local specialFlags = tonumber(data.Value(questDB, "specialFlags", questID)) or 0
     local questFlags = tonumber(data.Value(questDB, "questFlags", questID)) or 0
     local recurring = BitSet(specialFlags, 1) or BitSet(questFlags, 4096) or BitSet(questFlags, 32768)

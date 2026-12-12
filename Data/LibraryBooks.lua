@@ -384,3 +384,11 @@ data.books = {
         },
     },
 }
+
+data.questIDs = {}
+for _, entries in ipairs({ data.books, data.goals }) do
+    for _, entry in ipairs(entries) do
+        local questID = tonumber(entry.quest)
+        if questID then data.questIDs[questID] = true end
+    end
+end
