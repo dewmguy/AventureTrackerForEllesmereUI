@@ -573,8 +573,8 @@ local function BuildQuests(pageName, parent, yOffset)
     _, h = W:SectionHeader(parent, "MAP PINS", y); y = y - h
     _, h = W:DualRow(parent, y,
         Toggle("questPlaceMapPinsDirectly", "Place Map Pins Immediately",
-            "Left-clicking an applicable quest, library book or other tracker location immediately places and tracks its recorded coordinates. Disable this to send a clickable native map-pin link to chat instead."),
-        Label("Direct placement replaces the current native user waypoint. If the client cannot place it directly, Adventure Tracker falls back to the chat link."))
+            "Left-clicking an applicable quest, vendor, library book or other tracker location immediately places and tracks its recorded coordinates, opens the map there and also prints a clickable chat link. Disable this to print only the chat link."),
+        Label("Direct placement replaces the current native user waypoint. The chat link remains available as a useful record and fallback."))
     y = y - h
 
     _, h = W:SectionHeader(parent, "SORTING", y); y = y - h

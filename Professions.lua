@@ -1538,9 +1538,13 @@ end
 local function RankMapPinAction(goal)
     local point = RankMapPin(goal)
     if not point then return nil, nil end
+    local hint = ns.Get("questPlaceMapPinsDirectly")
+        and "Click to pin and open this location, and print its chat link."
+        or "Click to send this location's map-pin link to chat."
     return function()
-        ns.PrintMapPinLink(point.mapID, point.x, point.y, point.label)
-    end, "Click to send this location's map-pin link to chat."
+        ns.ActivateMapPin(point.mapID, point.x, point.y, point.label,
+            ns.Get("questPlaceMapPinsDirectly"))
+    end, hint
 end
 
 local function RankItemCount(itemID)

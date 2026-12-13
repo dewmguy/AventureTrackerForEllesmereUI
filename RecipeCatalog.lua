@@ -941,11 +941,18 @@ local function CandidateDetail(candidate, sourceDetail)
     return requirement ~= "" and requirement or classification
 end
 
-local function PrintVendorMapLink(source)
+local function ActivateVendorMapPin(source)
     local mapID = AreaMapID(source.vendorAreaID)
     local label = string.format("%s — %s", source.vendorName or "Recipe vendor",
         source.zoneName or "Vendor location")
-    ns.PrintMapPinLink(mapID, source.vendorX, source.vendorY, label)
+    ns.ActivateMapPin(mapID, source.vendorX, source.vendorY, label,
+        ns.Get("questPlaceMapPinsDirectly"))
+end
+
+local function VendorMapPinHint()
+    return ns.Get("questPlaceMapPinsDirectly")
+        and "Click to pin and open this vendor, and print its chat link."
+        or "Click to send this vendor's map-pin link to chat."
 end
 
 local function CandidateRow(candidate, indent, group)
@@ -977,13 +984,13 @@ local function CandidateRow(candidate, indent, group)
         -- item itself. Source information remains in the row detail while the
         -- native tooltip supplies the exact taught recipe and requirements.
         row.tooltipFunc = RecipeItemTooltip(source.itemID, source.vendorAreaID
-            and "Click to send this vendor's map-pin link to chat." or nil)
+            and VendorMapPinHint() or nil)
     else
         row.tooltip = source.tooltip
     end
     if source.vendorAreaID and source.vendorX and source.vendorY then
-        row.onClick = function() PrintVendorMapLink(source) end
-        row.clickHint = "Click to send this vendor's map-pin link to chat."
+        row.onClick = function() ActivateVendorMapPin(source) end
+        row.clickHint = VendorMapPinHint
     end
     return row
 end

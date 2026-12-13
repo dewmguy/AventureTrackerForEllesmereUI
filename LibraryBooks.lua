@@ -179,8 +179,8 @@ end
 local function PinHint(kind)
     if ns.Get("questPlaceMapPinsDirectly") then
         return kind == "turnin"
-            and "Click to place and track the turn-in location."
-            or "Click to place and track this library book."
+            and "Click to pin and open the turn-in location, and print its chat link."
+            or "Click to pin and open this library book, and print its chat link."
     end
     return kind == "turnin"
         and "Click to send the turn-in location to chat."

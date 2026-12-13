@@ -512,7 +512,7 @@ local function AddCharacterMilestoneRows(rows)
             clickHint = starterContext and function()
                 if starterLocation then
                     return ns.Get("questPlaceMapPinsDirectly")
-                        and string.format("Click to place a map pin at %s.", starterLocation.npcName)
+                        and string.format("Click to pin and open %s's location, and print its chat link.", starterLocation.npcName)
                         or string.format("Click to send %s's map pin to chat.", starterLocation.npcName)
                 end
                 return "Click to show the best recorded quest-giver location."

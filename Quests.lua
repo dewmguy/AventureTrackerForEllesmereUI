@@ -1643,7 +1643,7 @@ local function QuestRow(candidate, zone)
         row.onClick = function() ns.ShowQuestStarterLocation(context) end
         row.clickHint = function()
             return ns.Get("questPlaceMapPinsDirectly")
-                and "Click to place and track the best recorded quest location."
+                and "Click to pin and open the best recorded quest location, and print its chat link."
                 or "Click to send the best recorded quest location to chat."
         end
     end

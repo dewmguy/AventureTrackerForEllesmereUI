@@ -637,6 +637,23 @@ local function SetDirectMapPin(mapID, x, y)
     return true
 end
 
+local function OpenMapAtPin(mapID)
+    if not (C_Map and type(C_Map.OpenWorldMap) == "function") then return false end
+    local ok = pcall(C_Map.OpenWorldMap, mapID)
+    return ok
+end
+
+function ns.PlaceMapPin(mapID, x, y, openMap)
+    mapID, x, y = tonumber(mapID), tonumber(x), tonumber(y)
+    if InCombatLockdown and InCombatLockdown() then return false end
+    if not (mapID and x and y) then return false end
+    if C_Map and C_Map.CanSetUserWaypointOnMap
+        and not C_Map.CanSetUserWaypointOnMap(mapID) then return false end
+    if not SetDirectMapPin(mapID, x, y) then return false end
+    if openMap ~= false then OpenMapAtPin(mapID) end
+    return true
+end
+
 function ns.ActivateMapPin(mapID, x, y, label, direct)
     mapID, x, y = tonumber(mapID), tonumber(x), tonumber(y)
     if InCombatLockdown and InCombatLockdown() then
@@ -652,8 +669,9 @@ function ns.ActivateMapPin(mapID, x, y, label, direct)
         print("|cff0cd29fAdventure Tracker:|r A native map pin cannot be placed on this map.")
         return false
     end
-    if direct ~= false and SetDirectMapPin(mapID, x, y) then return true end
-    return ns.PrintMapPinLink(mapID, x, y, label)
+    local placed = direct ~= false and ns.PlaceMapPin(mapID, x, y, true) or false
+    local printed = ns.PrintMapPinLink(mapID, x, y, label)
+    return placed or printed
 end
 
 local providers = {}

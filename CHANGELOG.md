@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.111 - 2026-12-12
+
+- Unified quest, class-milestone, library, profession-rank, recipe-vendor and
+  sleeping-bag location clicks around immediate native waypoint placement.
+- Direct location clicks now open the world map at the pinned zone while
+  retaining the clickable coordinate link in chat as a record and fallback.
+- Updated the direct-placement option and row hints to describe the combined
+  pin, map and chat behavior.
+
 ## 0.9.110 - 2026-12-12
 
 - Replaced generic class-mount preparation wording with the recorded trainer or

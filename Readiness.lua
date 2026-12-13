@@ -572,6 +572,10 @@ local function PrintSleepingBagRoute(route)
         print("|cff0cd29fAdventure Tracker:|r Sleeping-bag map links are available after combat.")
         return
     end
+    local nextStop = route.points[1]
+    if nextStop and ns.Get("questPlaceMapPinsDirectly") and ns.PlaceMapPin then
+        ns.PlaceMapPin(nextStop.mapID, nextStop.x, nextStop.y, true)
+    end
     local links = {}
     for index = 1, #route.points do links[#links + 1] = SleepingBagMapLink(route.points[index]) end
     print("|cff0cd29fAdventure Tracker:|r Next sleeping-bag stop: " .. table.concat(links, "  →  "))
@@ -1185,7 +1189,7 @@ local function BuildSleeping(statuses, rows, warnSeconds)
                 status.detail = route.detail
                 status.tooltip = route.tooltip .. "\n\nFull route: Westfall and The Barrens → Stonetalon Mountains → Loch Modan → Thoradin's Wall."
                 status.onClick = function() PrintSleepingBagRoute(route) end
-                status.clickHint = "Click to print native map links for the next stop."
+                status.clickHint = "Click to pin and open the next stop, and print the route links to chat."
             else
                 status.detail = "Cozy Sleeping Bag not found in your bags."
             end
