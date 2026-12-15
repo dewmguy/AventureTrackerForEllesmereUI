@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.112 - 2026-12-14
+
+- Fixed the Character reminder staying lit after the last talent point was
+  spent. It now checks the active build's saved balance and rechecks once
+  after talent changes. Previewing a change keeps the reminder visible until
+  you apply it.
+
 ## 0.9.111 - 2026-12-12
 
 - Unified quest, class-milestone, library, profession-rank, recipe-vendor and

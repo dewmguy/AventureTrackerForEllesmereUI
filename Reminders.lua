@@ -8,26 +8,48 @@ local function IsSecret(value)
     return _G.issecretvalue and _G.issecretvalue(value)
 end
 
+-- Forever shares one pool across the three talent groups of the active build.
+-- Exclude staged changes so a preview or a cancelled edit cannot clear the reminder.
+local function ActiveTalentPoints()
+    local configID = C_ClassTalents.GetActiveConfigID()
+    if IsSecret(configID) or not configID then return end
+    local config = C_Traits.GetConfigInfo(configID)
+    local treeID = config and config.treeIDs and config.treeIDs[1]
+    if IsSecret(treeID) or not treeID then return end
+    local pools = C_Traits.GetTreeCurrencyInfo(configID, treeID, true)
+    if not pools or not pools[1] or pools[2] then return end
+    local points = pools[1].quantity
+    if not IsSecret(points) and type(points) == "number" then return math.max(0, points) end
+end
+
 local function UnspentTalents()
     if not (C_SpecializationInfo and C_SpecializationInfo.CanPlayerUseTalentUI
-        and C_ClassTalents and C_ClassTalents.HasUnspentTalentPoints) then
-        return false, 0
-    end
+        and C_ClassTalents) then return 0 end
     local ok, available = pcall(C_SpecializationInfo.CanPlayerUseTalentUI)
-    if not ok or IsSecret(available) or not available then return false, 0 end
-    local normalOK, normal, classPoints, specPoints = pcall(C_ClassTalents.HasUnspentTalentPoints)
-    local heroOK, hero, heroPoints = true, false, 0
+    if not ok or IsSecret(available) or not available then return 0 end
+    if C_ClassTalents.GetActiveConfigID and C_Traits and C_Traits.GetConfigInfo
+        and C_Traits.GetTreeCurrencyInfo then
+        local read, points = pcall(ActiveTalentPoints)
+        if read and points ~= nil then return points end
+    end
+
+    -- During login or a build switch the tree can be temporarily unavailable.
+    -- A notification flag alone is insufficient to show a numbered reminder.
+    local count = 0
+    if C_ClassTalents.HasUnspentTalentPoints then
+        local read, hasPoints, class, spec = pcall(C_ClassTalents.HasUnspentTalentPoints)
+        if read and not IsSecret(hasPoints) and hasPoints == true
+            and not IsSecret(class) and not IsSecret(spec) then
+            count = math.max(0, tonumber(class) or 0) + math.max(0, tonumber(spec) or 0)
+        end
+    end
     if C_ClassTalents.HasUnspentHeroTalentPoints then
-        heroOK, hero, heroPoints = pcall(C_ClassTalents.HasUnspentHeroTalentPoints)
+        local read, hasPoints, hero = pcall(C_ClassTalents.HasUnspentHeroTalentPoints)
+        if read and not IsSecret(hasPoints) and hasPoints == true and not IsSecret(hero) then
+            count = count + math.max(0, tonumber(hero) or 0)
+        end
     end
-    if not normalOK or not heroOK or IsSecret(normal) or IsSecret(hero)
-        or IsSecret(classPoints) or IsSecret(specPoints) or IsSecret(heroPoints) then
-        return false, 0
-    end
-    classPoints = tonumber(classPoints) or 0
-    specPoints = tonumber(specPoints) or 0
-    heroPoints = tonumber(heroPoints) or 0
-    return normal == true or hero == true, classPoints + specPoints + heroPoints
+    return count
 end
 
 local function OpenTalents()
@@ -739,15 +761,17 @@ function ns.ScanClassTrainer()
     return true
 end
 
+local lastTalentCount
 local function Build()
     local rows = {}
     if ns.Get("showTalentReminder") then
-        local hasPoints, count = UnspentTalents()
-        if hasPoints then
+        local count = UnspentTalents()
+        lastTalentCount = count
+        if count > 0 then
             rows[#rows + 1] = {
                 key = "unspent-talents",
                 label = string.format("%d unspent talent point%s", count, count == 1 and "" or "s"),
-                detail = "Open Talents to spend them.",
+                detail = count == 1 and "Open Talents to spend it." or "Open Talents to spend them.",
                 state = "warning",
                 attention = "warning",
                 icon = TalentIcon(),
@@ -841,6 +865,32 @@ end
 
 ns.RegisterProvider("character-reminders", 5, Build)
 
+-- Talent events can arrive before the new balance. Recheck once after the
+-- burst, without invalidating the trainer cache or other providers.
+local talentCheck
+local function CheckTalentBalance()
+    talentCheck = nil
+    if not ns.Get("showTalentReminder") then return end
+    if ns.IsCombatRestricted() or UnspentTalents() ~= lastTalentCount then
+        ns.RequestRefresh("character-reminders", "talent balance changed")
+    end
+end
+
+local talentEvents = CreateFrame("Frame")
+for _, event in ipairs({
+    "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED", "PLAYER_TALENT_UPDATE",
+    "CHARACTER_POINTS_CHANGED",
+    "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED",
+    "TRAIT_NODE_CHANGED", "TRAIT_TREE_CURRENCY_INFO_UPDATED", "TRAIT_CONFIG_UPDATED",
+}) do
+    pcall(talentEvents.RegisterEvent, talentEvents, event)
+end
+talentEvents:SetScript("OnEvent", function()
+    if not ns.Get("showTalentReminder") then return end
+    if talentCheck then talentCheck:Cancel() end
+    talentCheck = C_Timer.NewTimer(0.3, CheckTalentBalance)
+end)
+
 local catalogEvents = CreateFrame("Frame")
 for _, event in ipairs({
     "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED",
@@ -906,8 +956,7 @@ function ns.ApplyTalentAlertSuppression()
         pcall(button.EvaluateAlertVisibility, button)
         return
     end
-    local hasPoints = UnspentTalents()
-    if hasPoints then HideTalentAlert(button, nil, true) end
+    if UnspentTalents() > 0 then HideTalentAlert(button, nil, true) end
 end
 
 local alertHooked = false
