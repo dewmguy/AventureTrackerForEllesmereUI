@@ -20,6 +20,8 @@ local COLORS = {
 }
 
 local frame = CreateFrame("Frame", "EllesmereUIAdventureTrackerFrame", UIParent, "BackdropTemplate")
+-- Point anchors require nonzero dimensions before the first data render.
+frame:SetSize(340, 48)
 frame:SetFrameStrata("MEDIUM")
 frame:SetClampedToScreen(true)
 frame:SetMovable(true)
@@ -89,10 +91,14 @@ scrollFrame:SetPoint("TOPLEFT", fixedFrame, "BOTTOMLEFT")
 scrollFrame:SetPoint("TOPRIGHT", fixedFrame, "BOTTOMRIGHT")
 scrollFrame:EnableMouseWheel(true)
 
-local content = CreateFrame("Frame", nil, scrollFrame)
-content:SetPoint("TOPLEFT")
+-- Normally only recommendations scroll. A short viewport can also contain
+-- the status block without rebuilding or reparenting individual rows.
+local scrollChild = CreateFrame("Frame", nil, scrollFrame)
+scrollChild:SetSize(1, 1)
+scrollFrame:SetScrollChild(scrollChild)
+local content = CreateFrame("Frame", nil, scrollChild)
+content:SetPoint("TOPLEFT", scrollChild, "TOPLEFT")
 content:SetSize(1, 1)
-scrollFrame:SetScrollChild(content)
 
 local contextButton = CreateFrame("Button", nil, fixedFrame)
 contextButton:SetPoint("TOPLEFT", 2, 0)
@@ -516,13 +522,14 @@ end
 local function PositionSecureActionButton(button, owner)
     if HasUnlockAnchor and HasUnlockAnchor() then return false end
     if not (frame:IsShown() and owner and owner:IsShown()) then return false end
-    local clipFrame = owner._trackerFixedAction and fixedFrame or scrollFrame
+    local clipFrame = owner._trackerFixedAction and fixedFrame:GetParent() == frame and fixedFrame or scrollFrame
     if not clipFrame:IsShown() then return false end
     local left, right, top, bottom = owner:GetLeft(), owner:GetRight(), owner:GetTop(), owner:GetBottom()
     local scrollLeft, scrollRight = clipFrame:GetLeft(), clipFrame:GetRight()
     local scrollTop, scrollBottom = clipFrame:GetTop(), clipFrame:GetBottom()
     if not (left and right and top and bottom and scrollLeft and scrollRight and scrollTop and scrollBottom) then return false end
     if right <= scrollLeft or left >= scrollRight or bottom >= scrollTop or top <= scrollBottom then return false end
+    top, bottom = math.min(top, scrollTop), math.max(bottom, scrollBottom)
     local uiScale = math.max(0.01, UIParent:GetEffectiveScale() or 1)
     local ownerScale = math.max(0.01, owner:GetEffectiveScale() or 1)
     local ratio = ownerScale / uiScale
@@ -571,6 +578,10 @@ end
 local function SyncSecureActionButtons()
     secureActionSyncQueued = false
     if InCombatLockdown and InCombatLockdown() then return end
+    if HasUnlockAnchor and HasUnlockAnchor() then
+        HideSecureActionButtons()
+        return
+    end
     local actionIndex = 0
     local function SyncPool(pool)
         for ownerIndex = 1, #pool do
@@ -1304,7 +1315,7 @@ function ns.QueueProviderPresentation(providerID, previous, current)
 end
 
 local function MaximumScroll()
-    return math.max(0, (content:GetHeight() or 0) - (scrollFrame:GetHeight() or 0))
+    return math.max(0, (scrollChild:GetHeight() or 0) - (scrollFrame:GetHeight() or 0))
 end
 
 local function SetScroll(value)
@@ -1337,10 +1348,6 @@ local function TitleSeparatorSize()
     return Clamp(ns.Get("titleSeparatorSize"), 0, 4, 0)
 end
 
-local function ChromeHeight()
-    return TitleBarHeight() + TitleSeparatorSize() + PanePadding() * 2
-end
-
 local function GrowthDirection()
     return ns.Get("paneGrowthDirection") == "UP" and "UP" or "DOWN"
 end
@@ -1356,68 +1363,151 @@ local function IsUnlockAnchored()
     return EUI.IsUnlockAnchored and EUI.IsUnlockAnchored(UNLOCK_KEY) == true
 end
 
-local function AvailablePanelHeight()
-    local frameScale = math.max(0.01, frame:GetEffectiveScale() or frame:GetScale() or 1)
-    local parentScale = math.max(0.01, UIParent and UIParent:GetEffectiveScale() or 1)
-    local scaleRatio = frameScale / parentScale
-    local screenHeight = UIParent and UIParent:GetHeight() or 768
-    local screenTop = UIParent and UIParent:GetTop()
-    local screenBottom = UIParent and UIParent:GetBottom()
-    screenTop = screenTop or screenHeight
-    screenBottom = screenBottom or 0
-
-    -- Measure from the point that actually owns the frame, not from the edge
-    -- implied by a setting. A CENTER-anchored frame changes both GetTop() and
-    -- GetBottom() when its height changes; measuring one of those moving edges
-    -- creates a geometric feedback loop (100% -> 75% -> 62.5% -> ...). Dynamic
-    -- side links likewise have an implicit source edge that is not stored.
-    local sourceEdge = AnchorVertical(frame:GetPoint(1))
-
-    local top, bottom = frame:GetTop(), frame:GetBottom()
-    if not top or not bottom then return math.max(48, math.floor(screenHeight / scaleRatio)) end
-    top, bottom = top * scaleRatio, bottom * scaleRatio
-
-    local available
-    if sourceEdge == "TOP" then
-        available = top - screenBottom
-    elseif sourceEdge == "BOTTOM" then
-        available = screenTop - bottom
-    else
-        -- A center point grows symmetrically regardless of the requested visual
-        -- direction. Use the largest stable height that fits on both sides.
-        local center = (top + bottom) * 0.5
-        available = math.max(0, math.min(screenTop - center, center - screenBottom) * 2)
+-- Read the requested anchor in UIParent coordinates. The visible edges of a
+-- clamped pane may still reflect the previous height while its target moves.
+local function PaneAnchor(ratio)
+    local point, relative, relativePoint, _, y = frame:GetPoint(1)
+    if issecretvalue and (issecretvalue(point) or issecretvalue(relative)
+            or issecretvalue(relativePoint) or issecretvalue(y)) then return end
+    if not point then return end
+    local edge = AnchorVertical(point)
+    -- Older side attachments are placed as CENTER even though Ellesmere
+    -- preserves the child's near edge on each resize.
+    if edge == "CENTER" and IsUnlockAnchored() and EUI.GetAnchorTargetEdgesUI then
+        local anchors = _G.EllesmereUIDB and _G.EllesmereUIDB.unlockAnchors
+        local link = anchors and anchors[UNLOCK_KEY]
+        if link and link.mode ~= "POINT" and (link.side == "TOP" or link.side == "BOTTOM") then
+            local _, _, top, bottom = EUI.GetAnchorTargetEdgesUI(UNLOCK_KEY)
+            if not top or not bottom then return end
+            local offset = tonumber(link.offsetY) or 0
+            if link.side == "BOTTOM" then return "TOP", bottom + offset end
+            return "BOTTOM", top + offset
+        end
     end
-    -- Leave a small viewport gutter so borders and shadows are never clipped.
-    return math.max(48, math.floor((available - 4) / scaleRatio))
+    relative = relative or UIParent
+    local target = AnchorVertical(relativePoint or point)
+    local top, bottom = relative:GetTop(), relative:GetBottom()
+    if issecretvalue and (issecretvalue(top) or issecretvalue(bottom)) then return end
+    if not top or not bottom then return end
+    local baseline = target == "TOP" and top or target == "BOTTOM" and bottom or (top + bottom) / 2
+    return edge, baseline * relative:GetEffectiveScale() / UIParent:GetEffectiveScale() + (y or 0) * ratio
 end
 
+local lastAvailable
 local function MaximumPanelHeight()
-    local available = AvailablePanelHeight()
-    local frameScale = math.max(0.01, frame:GetEffectiveScale() or frame:GetScale() or 1)
-    local parentScale = math.max(0.01, UIParent and UIParent:GetEffectiveScale() or 1)
-    local scaleRatio = frameScale / parentScale
-    local screenHeight = UIParent and UIParent:GetHeight() or 768
-    local limitMode = tostring(ns.Get("paneHeightLimitMode") or "AUTO"):upper()
-    if limitMode == "PERCENT" then
-        local percent = Clamp(ns.Get("paneHeightLimitPercent"), 10, 100, 75)
-        local limit = math.floor((screenHeight * percent / 100) / scaleRatio)
-        return math.max(48, math.min(limit, available))
-    elseif limitMode == "PIXELS" then
-        local pixels = Clamp(ns.Get("paneHeightLimitPixels"), 120, 1600, 600)
-        local limit = math.floor(pixels / scaleRatio)
-        return math.max(48, math.min(limit, available))
+    local scale = frame:GetEffectiveScale()
+    local ratio = scale / UIParent:GetEffectiveScale()
+    local height = UIParent:GetHeight()
+    local bottom = UIParent:GetBottom() or 0
+    local top = bottom + height
+    local ok, edge, anchor = pcall(PaneAnchor, ratio)
+    -- Retain the previous usable span during a temporary detach or a
+    -- restricted position read. Never size from a half-resolved frame.
+    if ok and edge and anchor then
+        local span = edge == "TOP" and anchor - bottom
+            or edge == "BOTTOM" and top - anchor
+            or 2 * math.min(top - anchor, anchor - bottom)
+        if span > 0 then lastAvailable = span end
     end
-
-    -- A live unlock-mode anchor already imposes the meaningful height limit:
-    -- the space between its fixed edge and the viewport.  Applying the normal
-    -- 75% cap on top of that leaves an arbitrary gap at the far screen edge.
-    if IsUnlockAnchored() or ns.Get("maximizePaneHeight") == true then
-        return available
+    local available = math.min(height, lastAvailable or height)
+    local mode = ns.Get("paneHeightLimitMode")
+    if mode == "PERCENT" then
+        available = math.min(available, height * Clamp(ns.Get("paneHeightLimitPercent"), 10, 100, 75) / 100)
+    elseif mode == "PIXELS" then
+        available = math.min(available, Clamp(ns.Get("paneHeightLimitPixels"), 120, 1600, 600))
     end
+    -- Ellesmere snaps the anchor's center based on the pane's physical pixel
+    -- height. Rounding to whole UI units here can alternate by a pixel forever.
+    local pixel = EUI.PP and EUI.PP.perfect and EUI.PP.perfect / scale or 1
+    return math.max(1, math.floor(available / ratio / pixel + 0.001) * pixel)
+end
 
-    local normalLimit = math.floor((screenHeight * 0.75) / scaleRatio)
-    return math.max(48, math.min(normalLimit, available))
+-- Only the final measurements of a completed render belong to the viewport.
+-- A moving anchor can then resize the scroll window without touching the
+-- section pools or asking any provider to rebuild its data.
+local paneLayout = {}
+local function FitPane(fromRender)
+    local layout = paneLayout
+    if not layout.fixed or not frame:IsShown() then return end
+    local fixed, rows = layout.fixed, layout.rows
+    local padding = PanePadding()
+    local titleHeight = TitleBarHeight() + TitleSeparatorSize()
+    local limit = MaximumPanelHeight()
+    local inset = math.min(padding, math.max(0, math.floor((limit - titleHeight - 12) / 2)))
+    local chrome = titleHeight + inset * 2
+    local room = math.max(1, limit - chrome)
+    local compact = room < fixed + math.min(rows, 37)
+    local pinned = compact and 0 or fixed
+    local childHeight = fixed - pinned + rows
+    local visible = math.min(childHeight, room - pinned)
+    local height = chrome + pinned + visible
+    local scroll = scrollFrame:GetVerticalScroll()
+    local top = titleHeight + inset
+    local switched = compact ~= layout.compact
+    local rowOffset = fixed - pinned
+    if not fromRender and not switched and layout.height == height and layout.top == top
+            and layout.padding == padding then return end
+
+    if switched or layout.top ~= top or layout.padding ~= padding or layout.pinned ~= pinned
+            or layout.rowOffset ~= rowOffset then
+        fixedFrame:ClearAllPoints()
+        scrollFrame:ClearAllPoints()
+        content:ClearAllPoints()
+        if switched then fixedFrame:SetParent(compact and scrollChild or frame) end
+        if compact then
+            fixedFrame:SetPoint("TOPLEFT", scrollChild, "TOPLEFT")
+            fixedFrame:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT")
+        else
+            fixedFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", padding, -top)
+            fixedFrame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -padding, -top)
+        end
+        scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", padding, -top - pinned)
+        scrollFrame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -padding, -top - pinned)
+        content:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -rowOffset)
+        if TitleBarMode() == "hidden" then
+            collapseButton:ClearAllPoints()
+            collapseButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -padding, -top + math.min(4, inset))
+        end
+    end
+    if rows == 0 and layout.expanded then
+        layout.savedScroll = math.max(0, scroll - (layout.rowOffset or 0))
+        scroll = 0
+    elseif rows > 0 and not layout.expanded then
+        scroll = layout.savedScroll or 0
+        if scroll > 0 then scroll = scroll + rowOffset end
+    elseif switched and scroll > 0 then
+        scroll = scroll + (compact and fixed or -fixed)
+    end
+    layout.expanded = rows > 0
+    layout.compact, layout.pinned, layout.rowOffset = compact, pinned, rowOffset
+    layout.height, layout.top, layout.padding = height, top, padding
+    SetHeightIfChanged(scrollChild, math.max(1, childHeight))
+    SetHeightIfChanged(scrollFrame, math.max(1, visible))
+    content:SetShown(rows > 0)
+    scrollFrame:SetShown(visible > 0)
+    SetHeightIfChanged(frame, height)
+    if visible > 0 then
+        if scrollFrame.UpdateScrollChildRect then scrollFrame:UpdateScrollChildRect() end
+        scrollFrame:SetVerticalScroll(Clamp(scroll, 0, MaximumScroll(), 0))
+    end
+    local anchored = HasUnlockAnchor()
+    if fromRender or not anchored or anchored ~= layout.anchored then QueueSecureActionSync() end
+    layout.anchored = anchored
+end
+
+local function CommitPaneLayout(fixedHeight, contentHeight)
+    paneLayout.fixed, paneLayout.rows = fixedHeight, contentHeight
+    FitPane(true)
+end
+
+local fitQueued
+function ns.RequestPaneLayout()
+    if fitQueued or not frame:IsShown() then return end
+    fitQueued = true
+    C_Timer.After(0, function()
+        fitQueued = false
+        if not renderInProgress then FitPane(false) end
+    end)
 end
 
 local function TitleControlColor()
@@ -1533,19 +1623,8 @@ local function ApplyWindowStyle()
     headerSeparator:SetColorTexture(sr, sg, sb, sa)
     headerSeparator:SetShown(mode ~= "hidden" and separatorSize > 0)
 
-    local padding = PanePadding()
-    local topInset = headerHeight + separatorSize + padding
-    fixedFrame:ClearAllPoints()
-    fixedFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", padding, -topInset)
-    fixedFrame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -padding, -topInset)
-    scrollFrame:ClearAllPoints()
-    scrollFrame:SetPoint("TOPLEFT", fixedFrame, "BOTTOMLEFT")
-    scrollFrame:SetPoint("TOPRIGHT", fixedFrame, "BOTTOMRIGHT")
-    if mode == "hidden" then
-        collapseButton:SetPoint("TOPRIGHT", fixedFrame, "TOPRIGHT", 0, math.min(4, padding))
-    end
-    content:ClearAllPoints()
-    content:SetPoint("TOPLEFT", scrollFrame, "TOPLEFT")
+    -- Reapply insets and the hidden-title toggle on the next layout pass.
+    paneLayout.top = nil
     contextButton:ClearAllPoints()
     contextButton:SetPoint("TOPLEFT", fixedFrame, "TOPLEFT", 2, 0)
     contextButton:SetPoint("TOPRIGHT", fixedFrame, "TOPRIGHT", mode == "hidden" and -28 or -2, 0)
@@ -1772,13 +1851,13 @@ local function RenderBody(snapshot)
     local padding = PanePadding()
     local contentWidth = math.max(1, width - padding * 2)
     SetWidthIfChanged(frame, width)
+    SetWidthIfChanged(scrollChild, contentWidth)
     SetWidthIfChanged(content, contentWidth)
     if ApplyGrowthAnchor() and not HasUnlockAnchor() then SavePosition() end
     local collapsed = ns.Get("collapsed") == true
     collapseButton.text:SetText(collapsed and "+" or "−")
     SetAttention(collapseButton, collapsed and SnapshotAttention(snapshot) or nil, 1)
     fixedFrame:Show()
-    scrollFrame:SetShown(not collapsed)
 
     local fixedY = 0
     local contextLine, playtimeLine
@@ -1846,11 +1925,7 @@ local function RenderBody(snapshot)
     if collapsed then
         HideUnusedPools(iconCount, 0, 0)
         ApplyTextAppearance(iconCount, 0, 0)
-        -- The registered Ellesmere resize observer re-applies a dynamic anchor
-        -- exactly once when this height really changes. Calling it again here
-        -- used to duplicate the cascade and its settle pass on every render.
-        SetHeightIfChanged(frame, ChromeHeight() + fixedHeight)
-        if QueueSecureActionSync then QueueSecureActionSync() end
+        CommitPaneLayout(fixedHeight, 0)
         UpdateLockFade()
         return
     end
@@ -1931,14 +2006,7 @@ local function RenderBody(snapshot)
         ApplyDataTypography(rowPool[index], rowPool[index].data)
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
-    local viewportHeight = math.min(contentHeight,
-        math.max(12, MaximumPanelHeight() - ChromeHeight() - fixedHeight))
-    SetHeightIfChanged(scrollFrame, viewportHeight)
-    -- EllesmereUI hooks this registered outer frame's OnSizeChanged event. It
-    -- owns the single size-aware anchor reapply and downstream propagation.
-    SetHeightIfChanged(frame, ChromeHeight() + fixedHeight + viewportHeight)
-    SetScroll(scrollFrame:GetVerticalScroll())
-    if QueueSecureActionSync then QueueSecureActionSync() end
+    CommitPaneLayout(fixedHeight, contentHeight)
     UpdateLockFade()
     for key, pending in pairs(pendingDisclosuresByKey) do
         local renderedState = renderedDisclosures[key]
@@ -2027,8 +2095,9 @@ local function RegisterUnlockElement()
         end,
         setWidth = function(_, width)
             if width then ns.Set("width", math.floor(Clamp(width, 280, 480, 340) + 0.5), true) end
-            frame:SetWidth(Clamp(ns.Get("width"), 280, 480, 340))
-            Render()
+            if SetWidthIfChanged(frame, Clamp(ns.Get("width"), 280, 480, 340)) then
+                ns.RequestRender("unlock width changed")
+            end
         end,
         savePos = function(_, point, relativePoint, x, y)
             if not point then return end
@@ -2066,22 +2135,25 @@ local function RegisterUnlockElement()
 end
 RegisterUnlockElement()
 
--- A dynamic target can rebuild through several sizes after login. Follow every
--- movement immediately through EllesmereUI, but perform our viewport-height
--- calculation only once the target has been quiet for a short window.
-local anchorGeometryTimer
+-- A meter can change several times in a frame. Fit once on the next frame,
+-- even during a continuous resize. A direct follow link can move without
+-- another SetPoint, so watch its relative point as well.
+local followWatch
 if hooksecurefunc then
-    hooksecurefunc(frame, "SetPoint", function()
-        if not HasUnlockAnchor() or not (C_Timer and C_Timer.NewTimer) then return end
-        if anchorGeometryTimer then anchorGeometryTimer:Cancel() end
-        anchorGeometryTimer = C_Timer.NewTimer(0.35, function()
-            anchorGeometryTimer = nil
-            if HasUnlockAnchor() and ns.RequestRefresh then
-                ns.RequestRefresh(false, "dynamic anchor settled")
-            end
-        end)
+    hooksecurefunc(frame, "SetPoint", function(_, point, relative, relativePoint)
+        ns.RequestPaneLayout()
+        if followWatch then followWatch:ClearAllPoints() end
+        if issecretvalue and (issecretvalue(relative) or issecretvalue(relativePoint)) then return end
+        if not relative or relative == UIParent or type(relativePoint) ~= "string" then return end
+        if not followWatch then
+            followWatch = CreateFrame("Frame", nil, frame)
+            followWatch:SetScript("OnSizeChanged", ns.RequestPaneLayout)
+        end
+        followWatch:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT")
+        followWatch:SetPoint("TOPRIGHT", relative, relativePoint)
     end)
 end
+frame:HookScript("OnShow", ns.RequestPaneLayout)
 
 local events = CreateFrame("Frame")
 local eventNames = {
@@ -2465,16 +2537,14 @@ events:SetScript("OnEvent", function(_, event, ...)
         ns.ApplySettings()
         QueueBagSignatureUpdate(true)
         QueueProfessionLoginRecovery()
-        -- Re-measure once WoW has resolved the saved point. Ongoing aura state is
-        -- event-driven; exact warning-threshold transitions use one-shot timers.
-        C_Timer.After(0, function()
-            if ns.RequestRefresh then ns.RequestRefresh(false, "initial geometry settled") end
-        end)
+        ns.RequestPaneLayout()
+    elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
+        ns.RequestPaneLayout()
     elseif event == "ADDON_LOADED" then
         local loadedAddon = ...
         if loadedAddon == "EllesmereUIDamageMeters" then
             UpdateLockIcon()
-            ns.RequestRefresh(false, "damage meter loaded")
+            ns.RequestPaneLayout()
         elseif loadedAddon == "PallyPower" then
             ns.RequestRefresh({ "readiness" }, "PallyPower loaded")
         end

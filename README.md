@@ -26,13 +26,11 @@ Version 0.9.2 includes:
   the overall collapse control, plus a soft synchronized background tint on
   alerted section headers and recommendation entries; child entries inside
   expandable skill and recipe lists are inset as a visually distinct sub-list;
-- mouse-wheel scrolling when the tracker contents exceed its screen-relative
-  maximum height, with optional full-viewport sizing and explicit upward or
-  downward pane growth; a vertical EllesmereUI anchor remains authoritative and
-  uses the full safe span between its fixed edge and the viewport, while
-  context/status lines and readiness icons remain fixed above the scrolling
-  recommendation sections; an optional custom limit can cap total pane height
-  by viewport percentage or absolute UI pixels without crossing that safe span;
+- a pane that grows with its contents up to the screen edge and adapts when
+  an attached window changes size. Choose upward or downward growth for a
+  free-standing pane. Use **Pane Height Limit** to cap its total height by
+  screen percentage or UI pixels. Status and buff rows stay pinned unless
+  there's too little room for a recommendation, when the whole list scrolls.
 - one combined Tracker settings page with customizable pane padding, independent
   pane/section/entry backgrounds, font face, outline and text sizes, plus compact
   Class, Accent and Custom color swatches for every configurable appearance color

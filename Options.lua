@@ -22,6 +22,15 @@ local function Toggle(key, text, tooltip, refreshPage)
     }
 end
 
+local function ApplyAppearanceSetting(key)
+    if ns.RequestPaneLayout and (key == "paneHeightLimitMode" or key == "paneHeightLimitPixels"
+            or key == "paneHeightLimitPercent") then
+        ns.RequestPaneLayout()
+    elseif ns.ApplySettings then
+        ns.ApplySettings()
+    end
+end
+
 local function Slider(key, text, minimum, maximum, step, tooltip, disabled)
     return {
         type = "slider",
@@ -35,7 +44,7 @@ local function Slider(key, text, minimum, maximum, step, tooltip, disabled)
         setValue = function(value)
             ns.Set(key, value, true)
             if ns.InvalidateForSetting then ns.InvalidateForSetting(key) end
-            if ns.ApplySettings then ns.ApplySettings() end
+            ApplyAppearanceSetting(key)
         end,
     }
 end
@@ -47,7 +56,7 @@ end
 local function AppearanceSet(key, value, refreshPage)
     ns.Set(key, value, true)
     if ns.InvalidateForSetting then ns.InvalidateForSetting(key, "appearance setting") end
-    if ns.ApplySettings then ns.ApplySettings() end
+    ApplyAppearanceSetting(key)
     if refreshPage and EUI.RefreshPage then EUI:RefreshPage() end
 end
 
@@ -122,7 +131,7 @@ local function ColorSwatches(modeKey, colorKey, text, disabled)
 end
 
 local TRACKER_KEYS = {
-    "enabled", "locked", "width", "scale", "frameStrata", "maximizePaneHeight", "paneGrowthDirection", "paneHeightLimitMode", "paneHeightLimitPercent", "paneHeightLimitPixels", "opacity", "position", "hideInCombat", "hideInInstances", "hideWhenReady", "showContext", "collapsedSectionsByCharacter",
+    "enabled", "locked", "width", "scale", "frameStrata", "paneGrowthDirection", "paneHeightLimitMode", "paneHeightLimitPercent", "paneHeightLimitPixels", "opacity", "position", "hideInCombat", "hideInInstances", "hideWhenReady", "showContext", "collapsedSectionsByCharacter",
     "panePadding", "backgroundColorMode", "backgroundColor", "sectionBackgroundColorMode", "sectionBackgroundColor",
     "sectionHoverBackgroundColorMode", "sectionHoverBackgroundColor", "entryBackgroundColorMode", "entryBackgroundColor",
     "entryHoverBackgroundColorMode", "entryHoverBackgroundColor", "borderTexture", "borderSize", "borderColorMode", "borderColor",
@@ -205,7 +214,7 @@ local function BuildTracker(pageName, parent, yOffset)
     y = y - h
     _, h = W:DualRow(parent, y,
         { type = "button", text = "Reset Position", tooltip = "Returns the tracker to its default screen position, width, scale, growth behavior and height limit.",
-          onClick = function() ns.ResetKeys({ "position", "width", "scale", "maximizePaneHeight", "paneGrowthDirection", "paneHeightLimitMode", "paneHeightLimitPercent", "paneHeightLimitPixels" }) end },
+          onClick = function() ns.ResetKeys({ "position", "width", "scale", "paneGrowthDirection", "paneHeightLimitMode", "paneHeightLimitPercent", "paneHeightLimitPixels" }) end },
         { type = "button", text = "Reset Appearance", tooltip = "Restores spacing, backgrounds, border, title bar and text defaults.",
           onClick = function()
               ns.ResetKeys({ "frameStrata", "opacity", "panePadding", "backgroundColorMode", "backgroundColor",
@@ -228,22 +237,18 @@ local function BuildTracker(pageName, parent, yOffset)
         Slider("panePadding", "Pane Padding", 0, 24, 1, "Space between the pane edges and tracker contents on all sides."),
         Toggle("showContext", "Show Zone, Level, Class, Spec, Group and Role", "Shows the current zone, character level, class, dominant Forever talent tree, live Solo, Party or Raid context, and any specifically selected activity role above the readiness icons."))
     y = y - h
-    _, h = W:DualRow(parent, y,
-        Toggle("maximizePaneHeight", "Allow Full Viewport Height", "Allows an unanchored pane to use all safe screen space in the selected growth direction instead of the normal 75% screen-height limit. A dynamic EllesmereUI anchor always uses the safe space between its fixed edge and the viewport."),
-        Dropdown("paneGrowthDirection", "Pane Growth Direction", { DOWN = "Down", UP = "Up" }, { "DOWN", "UP" }, "Keeps an unanchored pane's top edge fixed when growing down, or its bottom edge fixed when growing up. A vertical EllesmereUI anchor determines the anchored pane's growth edge."))
-    y = y - h
     local percentLimitDisabled = function() return ns.Get("paneHeightLimitMode") ~= "PERCENT" end
     local pixelLimitDisabled = function() return ns.Get("paneHeightLimitMode") ~= "PIXELS" end
     _, h = W:DualRow(parent, y,
+        Dropdown("paneGrowthDirection", "Pane Growth Direction", { DOWN = "Down", UP = "Up" }, { "DOWN", "UP" }, "Choose which way the tracker grows. An anchor in Unlock Mode keeps its attached edge in place."),
         Dropdown("paneHeightLimitMode", "Pane Height Limit", {
-            AUTO = "Automatic", PERCENT = "Viewport Percent", PIXELS = "UI Pixels",
+            AUTO = "Available Space", PERCENT = "Viewport Percent", PIXELS = "UI Pixels",
         }, { "AUTO", "PERCENT", "PIXELS" },
-            "Optionally caps the total pane height to a percentage of the viewport or an absolute number of UI pixels. The pane never exceeds the safe space available from its fixed edge.", nil, true),
-        Label("A custom limit overrides the normal or full-viewport cap, but never overrides a dynamic anchor or the screen edge."))
+            "The tracker grows with your list up to the screen edge. Choose a percentage or a pixel limit to keep it shorter.", nil, true))
     y = y - h
     _, h = W:DualRow(parent, y,
         Slider("paneHeightLimitPercent", "Height Limit (%)", 10, 100, 1, "Maximum total pane height as a percentage of the full viewport height.", percentLimitDisabled),
-        Slider("paneHeightLimitPixels", "Height Limit (UI px)", 120, 1600, 10, "Maximum total pane height in UI pixels before the tracker reaches its anchored or selected viewport edge.", pixelLimitDisabled))
+        Slider("paneHeightLimitPixels", "Height Limit (UI px)", 120, 1600, 10, "Maximum total height in UI pixels, including the title and buffs.", pixelLimitDisabled))
     y = y - h
 
     _, h = W:SectionHeader(parent, "VISIBILITY", y); y = y - h

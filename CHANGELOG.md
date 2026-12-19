@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.113 - 2026-12-19
+
+- The tracker now uses the available space by default. The percentage and
+  pixel settings only limit its height. Existing custom limits are preserved.
+- Moving an attached damage meter resizes the scroll area without rebuilding
+  recommendations. Fixed rows join the scroll area when space is tight.
+- Fixed an Unlock Mode width change that could leave rows at the wrong width.
+
 ## 0.9.112 - 2026-12-14
 
 - Fixed the Character reminder staying lit after the last talent point was

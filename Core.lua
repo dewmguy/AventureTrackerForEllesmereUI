@@ -114,7 +114,6 @@ local DEFAULTS = {
     width = 340,
     scale = 1.0,
     frameStrata = "MEDIUM",
-    maximizePaneHeight = false,
     paneGrowthDirection = "DOWN",
     paneHeightLimitMode = "AUTO",
     paneHeightLimitPercent = 75,
@@ -344,7 +343,7 @@ local NO_RENDER_SETTINGS = {
 }
 local RENDER_ONLY_SETTINGS = {}
 for _, key in ipairs({
-    "enabled", "collapsed", "width", "scale", "frameStrata", "maximizePaneHeight",
+    "enabled", "collapsed", "width", "scale", "frameStrata",
     "paneGrowthDirection", "paneHeightLimitMode", "paneHeightLimitPercent", "paneHeightLimitPixels",
     "opacity", "panePadding", "backgroundColorMode", "backgroundColor", "sectionBackgroundColorMode", "sectionBackgroundColor",
     "sectionHoverBackgroundColorMode", "sectionHoverBackgroundColor", "entryBackgroundColorMode", "entryBackgroundColor",
