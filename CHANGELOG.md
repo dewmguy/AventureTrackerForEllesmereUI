@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.115 - 2026-12-19
+
+- Added Explore Azeroth under Legacy Progress. Expand the current zone or
+  browse Kalimdor and the Eastern Kingdoms for areas this character still
+  needs. Click an area to pin a discovery spot.
+- Exploration uses cached progress for 43 zones and 549 required areas.
+  Opening or closing a list reuses those results. The feature can be
+  turned off in Adventure Tracker's Legacy settings.
+- Fixed the Legacy challenge reward lookup for the current Forever client.
+
 ## 0.9.114 - 2026-12-19
 
 - Secrets of the Dreamers now pins the scrolls inside the Cavern of Mists.

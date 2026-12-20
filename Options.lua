@@ -155,7 +155,10 @@ local REMINDER_KEYS = {
     "characterMilestoneExpandedByCharacter", "hideBlizzardTalentReminder",
 }
 local WORLD_BUFF_KEYS = { "showWorldBuffs", "showActiveWorldBuffs", "showMissingWorldBuffs", "worldBuffCurrentZoneOnly", "worldBuffWarnMinutes" }
-local LEGACY_KEYS = { "showLegacy", "showUnspentLegacy", "showLegacyProfessionGoals", "showLegacyChallenges", "legacyChallengeLimit" }
+local LEGACY_KEYS = {
+    "showLegacy", "showUnspentLegacy", "showLegacyProfessionGoals", "showLegacyExploration",
+    "legacyExplorationExpandedByCharacter", "showLegacyChallenges", "legacyChallengeLimit",
+}
 local QUEST_KEYS = {
     "showZoneQuests", "questSortMode", "questZoneSortMode", "questContinentSortMode",
     "questDifficultyFilter", "questHistoryScope", "questShowNPCStarters",
@@ -517,6 +520,14 @@ local function BuildLegacy(pageName, parent, yOffset)
             "Uses the live achievement-to-Legacy-currency relationship and shows incomplete goals relevant to your zone, level, class, professions or current progress."),
         Slider("legacyChallengeLimit", "Maximum Challenge Suggestions", 1, 10, 1,
             "Limits contextual challenge rows after relevance and progress ranking."))
+    y = y - h
+
+    _, h = W:SectionHeader(parent, "EXPLORATION", y); y = y - h
+    _, h = W:DualRow(parent, y,
+        Toggle("showLegacyExploration", "Explore Azeroth",
+            "Shows undiscovered areas in your current zone first, then other zones by continent. Click an area to pin a spot that reveals it."),
+        Label("Earn 1 Legacy point for exploring Azeroth.",
+            "Complete both continents on one character. The tracker hides the list once the Explorer point is earned."))
     y = y - h
 
     _, h = W:SectionHeader(parent, "RECOMMENDATIONS", y); y = y - h

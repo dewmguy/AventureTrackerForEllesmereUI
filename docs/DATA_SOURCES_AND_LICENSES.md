@@ -59,6 +59,27 @@ book-location snapshot; retained notices are in the root
 - Required notice: credit OneCast/rynmon and link the MIT declaration. Preserve
   its documented attribution to the Classic databases behind baseline values.
 
+### Explore Azeroth
+
+The [Explorer reward](https://www.wowhead.com/forever/achievement=62382/explorer)
+requires [Explore Azeroth](https://www.wowhead.com/forever/achievement=62053/explore-azeroth)
+on one character. The live character's achievement criteria determine
+completion. The catalogue supplies map IDs, names and discovery points.
+
+To update `Data/Exploration.lua`, follow the two continent criteria from
+achievement 62053 in the Forever client's `Achievement`, `CriteriaTree` and
+`Criteria` tables. Resolve each zone's type 43 criteria to `WorldMapOverlay`.
+Use the zone and parent continent from `UiMap`. Build 1.60.1.71542 contains
+23 Eastern Kingdoms zones and 20 Kalimdor zones with 549 required overlays.
+
+Match each overlay to [OpenMap's exploration data](https://github.com/openmap-world/openmap/blob/cb40f458f81d3bf12d868185f23fa854596e1b80/OpenMap/Data/Forever/Explore.lua)
+using the zone achievement, texture width, height, offsets and area IDs.
+Convert the normalized x and y to zone percentages. All 548 outdoor pins
+passed a check against the corresponding discovery outlines. For Undercity,
+the only indoor record, use the [Forever exploration guide](https://www.wowhead.com/forever/guide/explore-azeroth-legacy-challenge-coordinates-and-tomtom-commands-wow-forever-35397)
+point at 61.9, 72.3 in Tirisfal Glades. Retain the OpenMap MIT notice and
+license in `THIRD_PARTY_NOTICES.md` and `Data/LICENSE-OpenMap.txt`.
+
 ### Librarian
 
 - Source: <https://github.com/thoriphes/Librarian>

@@ -6,6 +6,21 @@ Forever. It answers two questions in one small window:
 - What important preparation am I missing before I head out?
 - What useful progress can I make in the zone I am already in?
 
+## Exploring Azeroth
+
+Open **Legacy Progress → Explore Azeroth** to see the places this character
+still needs for the Explorer Legacy point. The current zone appears first.
+Expand **Kalimdor** or **Eastern Kingdoms** to browse other unfinished zones,
+including places you have never visited.
+
+Click an area to pin a discovery spot, open its map and keep the link in chat.
+The existing map pin setting also supports chat links alone. Travel on foot
+to the marked area if you fly over it without getting credit. Undercity is
+underground. Enter the city beneath the Ruins of Lordaeron.
+
+Finish both continents on one character to earn the point. You can hide this
+list in **Adventure Tracker → Legacy → Explore Azeroth**.
+
 ## First preview
 
 Version 0.9.2 includes:
@@ -266,6 +281,7 @@ Long forms `/advtracker` and `/adventuretracker` are also available.
 - `Readiness.lua` — preparation and buff-family interpretation
 - `WorldBuffs.lua` — world-buff presence, timers and acquisition sources
 - `Legacy.lua` — Legacy points and current-zone provider
+- `Exploration.lua` and `Data/Exploration.lua` — Explorer progress and discovery pins
 - `Prices.lua` — optional TradeSkillMaster and Auctionator market adapters
 - `Professions.lua` — rank goals, learned-recipe plans, gear and local resources
 - `QuestEvents.lua` — live-calendar gating for holiday and recurring-event quests

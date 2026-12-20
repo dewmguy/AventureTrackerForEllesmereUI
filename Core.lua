@@ -217,6 +217,8 @@ local DEFAULTS = {
     showLegacy = true,
     showUnspentLegacy = true,
     showLegacyProfessionGoals = true,
+    showLegacyExploration = true,
+    legacyExplorationExpandedByCharacter = {},
     showLegacyChallenges = true,
     legacyChallengeLimit = 4,
 
@@ -387,7 +389,7 @@ RegisterSettingProviders({ "world-buffs" }, {
     "worldBuffCurrentZoneOnly", "worldBuffWarnMinutes",
 })
 RegisterSettingProviders({ "legacy" }, {
-    "showLegacy", "showUnspentLegacy", "showLegacyProfessionGoals", "showLegacyChallenges", "legacyChallengeLimit",
+    "showLegacy", "showUnspentLegacy", "showLegacyProfessionGoals", "showLegacyExploration", "showLegacyChallenges", "legacyChallengeLimit",
 })
 RegisterSettingProviders({ "zone-quests" }, {
     "showZoneQuests", "questSortMode", "questZoneSortMode", "questContinentSortMode",

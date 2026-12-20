@@ -59,6 +59,12 @@ end
 local function TraitAward(achievementID)
     local api = C_Traits and C_Traits.GetTraitCurrencyForAchievement
     if type(api) ~= "function" then return nil end
+    local currency = _G.Constants and Constants.LegacyConsts and Constants.LegacyConsts.LEGACY_POINTS_TRAIT_CURRENCY_ID
+    if currency then
+        local ok, amount = pcall(api, currency, achievementID)
+        if ok and PublicNumber(amount) and amount > 0 then return amount end
+        return nil
+    end
     local results = { pcall(api, achievementID) }
     if not results[1] then return nil end
     local found, numbers = false, {}
@@ -118,7 +124,9 @@ end
 
 local function ScanChallenges()
     if challengeCatalog then return challengeCatalog end
-    challengeCatalog = {}
+    -- A discovery can invalidate the catalogue while this scan yields.
+    local catalog = {}
+    challengeCatalog = catalog
     if type(GetCategoryList) ~= "function" or type(GetCategoryNumAchievements) ~= "function"
         or type(GetAchievementInfo) ~= "function" then return challengeCatalog end
     local ok, categories = pcall(GetCategoryList)
@@ -137,7 +145,7 @@ local function ScanChallenges()
             local info = { pcall(GetAchievementInfo, categoryID, achievementIndex) }
             local achievementID = info[1] and PublicNumber(info[2]) or nil
             local completed = info[5] == true
-            if achievementID and not completed and not seen[achievementID] then
+            if achievementID and not completed and not seen[achievementID] and not ns.IsExplorerChallenge(achievementID) then
                 seen[achievementID] = true
                 local points = TraitAward(achievementID)
                 if points then
@@ -156,7 +164,7 @@ local function ScanChallenges()
                         for criteriaIndex = 1, #criteria do
                             textParts[#textParts + 1] = criteria[criteriaIndex].name
                         end
-                        challengeCatalog[#challengeCatalog + 1] = {
+                        catalog[#catalog + 1] = {
                             id = achievementID,
                             name = name,
                             description = description,
@@ -176,7 +184,7 @@ local function ScanChallenges()
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
-    return challengeCatalog
+    return catalog
 end
 
 local function Contains(text, value)
@@ -292,7 +300,7 @@ local function BuildChallengeRows(professions)
             key = "legacy-challenge-" .. tostring(entry.id),
             label = entry.name,
             detail = ChallengeDetail(entry, candidate.reasons),
-            tooltip = tooltip .. "\n\nAdventure Tracker found this through the live achievement-to-Legacy-currency relationship.",
+            tooltip = tooltip,
             state = (entry.progress or 0) >= 0.75 and "warning" or "info",
             icon = entry.icon,
             onClick = OpenLegacy,
@@ -340,9 +348,12 @@ local function Build()
         end
     end
 
+    local section = { id = "legacy", title = "Legacy Progress", rows = rows }
+    local after = #rows
     local challengeRows = BuildChallengeRows(professions)
     for index = 1, #challengeRows do rows[#rows + 1] = challengeRows[index] end
-    return { id = "legacy", title = "Legacy Progress", rows = rows }
+    ns.AttachExploration(section, after)
+    return section
 end
 
 function ns.InvalidateLegacyChallenges()
@@ -352,10 +363,17 @@ end
 ns.RegisterProvider("legacy", 20, Build)
 
 local events = CreateFrame("Frame")
-for _, event in ipairs({ "PLAYER_LOGIN", "ACHIEVEMENT_EARNED", "CRITERIA_UPDATE", "RECEIVED_ACHIEVEMENT_LIST" }) do
+for _, event in ipairs({
+    "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ACHIEVEMENT_EARNED",
+    "CRITERIA_UPDATE", "RECEIVED_ACHIEVEMENT_LIST", "MAP_EXPLORATION_UPDATED",
+}) do
     pcall(events.RegisterEvent, events, event)
 end
-events:SetScript("OnEvent", function(_, event)
-    challengeCatalog = nil
+events:SetScript("OnEvent", function(_, event, achievementID)
+    ns.InvalidateExploration(event, achievementID)
+    -- Tracker.lua already schedules a refresh after a map change. Recheck the
+    -- destination in case discovery fired before the player map switched.
+    if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then return end
+    if event ~= "MAP_EXPLORATION_UPDATED" then challengeCatalog = nil end
     if ns.RequestRefresh then ns.RequestRefresh("legacy", event) end
 end)
