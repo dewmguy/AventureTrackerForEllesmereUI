@@ -19,14 +19,14 @@ data.goals = {
 }
 
 data.librarians = {
-    { npc = 211033, name = "Garion Wendell", side = "Alliance", map = 1453, x = 37.6, y = 80.8, area = "Mage Quarter" },
+    { npc = 211033, name = "Garion Wendell", side = "Alliance", map = 1453, x = 49.0, y = 86.4, area = "Mage Tower" },
     { npc = 211022, name = "Owen Thadd", side = "Horde", map = 1458, x = 73.4, y = 33.0, area = "Magic Quarter" },
 }
 
 -- Turn-in for the level 60 set (books with trainer = true).
 data.trainers = {
-    { npc = 5497, name = "Jennea Cannon", side = "Alliance", map = 1453, x = 38.5, y = 79.5, area = "Mage Quarter" },
-    { npc = 7825, name = "Oran Snakewrithe", side = "Horde", map = 1458, x = 73.5, y = 32.5, area = "Magic Quarter" },
+    { npc = 5497, name = "Jennea Cannon", side = "Alliance", map = 1453, x = 49.6, y = 85.8, area = "Mage Quarter" },
+    { npc = 7825, name = "Oran Snakewrithe", side = "Horde", map = 1458, x = 73.1, y = 32.9, area = "Magic Quarter" },
 }
 
 -- uiMapID -> zone. continent: 1414 Kalimdor, 1415 Eastern Kingdoms.
@@ -63,6 +63,8 @@ data.zones = {
     [1455] = { name = "Ironforge", continent = 1415, side = "Alliance" },
 }
 
+-- Every spot pins the pickup in its zone map's coordinates, including underground.
+-- interior holds a second reading for the cave map, for display only.
 -- spot.area = the game's area ID for the place (the addon reads its localised name).
 -- tier = the quest level of the set (20 first set, 35 / 45 / 60 later sets).
 -- noForeverQuest = the turn-in quest is missing from
@@ -76,7 +78,7 @@ data.books = {
         name = "Archmage Theocritus' Research Journal",
         flavour = "Research notes from the Tower of Azora.",
         spots = {
-            { map = 1429, x = 65.4, y = 70.1, area = 91, container = "Library Book", place = "Tower of Azora" },
+            { map = 1429, x = 65.4, y = 70.1, area = 91, container = "Library Book", place = "Tower of Azora", hint = "On the top floor, check the table by the stairs." },
         },
     },
     {
@@ -84,7 +86,7 @@ data.books = {
         name = "Archmage Antonidas: The Unabridged Autobiography",
         flavour = "Somewhat self-indulgent, but nevertheless a fine addition to any library's collection.",
         spots = {
-            { map = 1455, x = 75.7, y = 10.5, container = "Library Book", note = "Horde characters can take it too. A Horde reader looted it here, and the librarian in Undercity offered its quest. They told us on September 30, 2026." },
+            { map = 1455, x = 75.7, y = 10.5, container = "Library Book", place = "Hall of Explorers", hint = "Look on the table in the back room." },
         },
     },
     {
@@ -100,8 +102,8 @@ data.books = {
         name = "Rumi of Gnomeregan: The Collected Works",
         flavour = "The writings of a notable Gnome mage.",
         spots = {
-            { map = 1436, x = 52.7, y = 53.8, area = 108, container = "Gnomish Tome", place = "Sentinel Hill" },
-            { map = 1432, x = 35.6, y = 48.9, area = 144, container = "Gnomish Tome", place = "Thelsamar" },
+            { map = 1436, x = 52.7, y = 53.8, area = 108, container = "Gnomish Tome", place = "Sentinel Hill", hint = "Inside the inn, look between the beds." },
+            { map = 1432, x = 35.6, y = 48.9, area = 144, container = "Gnomish Tome", place = "Thelsamar", hint = "Check the table upstairs in the inn." },
         },
     },
     {
@@ -109,7 +111,7 @@ data.books = {
         name = "Crimes Against Anatomy",
         flavour = "Written by Doctor Krastinov.",
         spots = {
-            { map = 1431, x = 16.6, y = 28.5, area = 799, container = "Spellbook", place = "The Darkened Bank", note = "Inside the catacomb there, in the last room, on a wooden table at the far end. A reader found it there on September 29, 2026." },
+            { map = 1431, x = 16.6, y = 28.5, container = "Spellbook", place = "Dawning Wood Catacombs", hint = "Follow the western crypt to the last room. Check the table on the left." },
         },
     },
     {
@@ -117,7 +119,7 @@ data.books = {
         name = "Runes of the Sorcerer-Kings",
         flavour = "A relic of the mighty ogre empires of Draenor.",
         spots = {
-            { map = 1432, x = 77.4, y = 14.0, area = 143, container = "Scrolls", place = "Mo'grosh Stronghold" },
+            { map = 1432, x = 77.4, y = 14.0, area = 143, container = "Scrolls", place = "Mo'grosh Stronghold", hint = "Look in the side room off the middle cave." },
         },
     },
     {
@@ -141,7 +143,7 @@ data.books = {
         name = "Ataeric: On Arcane Curiosities",
         flavour = "The writings of a notable Kirin Tor archmage.",
         spots = {
-            { map = 1421, x = 43.4, y = 41.2, area = 228, container = "Arcane Secrets", place = "The Sepulcher", note = "In The Sepulcher: downstairs in the main building, on a shelf beside Sebastian Meloche, the armorer. Inside the Sepulcher's inn: go down the stairs, and it lies in the corner on the right." },
+            { map = 1421, x = 43.4, y = 41.2, area = 228, container = "Arcane Secrets", place = "The Sepulcher", hint = "Downstairs in the inn, check the shelf by the armorer." },
         },
     },
     {
@@ -157,7 +159,7 @@ data.books = {
         name = "Nar'thalas Almanac, Vol. 74",
         flavour = "Arcane research of the ancient quel'dorei.",
         spots = {
-            { map = 1439, x = 59.8, y = 22.3, area = 443, container = "Scrolls", place = "Ruins of Mathystra" },
+            { map = 1439, x = 59.6, y = 22.2, area = 443, container = "Scrolls", place = "Ruins of Mathystra", hint = "Go down the stairs to the landing." },
         },
     },
     {
@@ -181,7 +183,9 @@ data.books = {
         name = "Secrets of the Dreamers",
         flavour = "Observations and insights on the Emerald Dream.",
         spots = {
-            { map = 1413, x = 46.0, y = 36.5, place = "cave entrance", note = "Location and Scrolls container confirmed by two players on September 22, 2026. Enter the cave at Lushwater Oasis (The Barrens, 46.0, 36.5), then head to the Cavern of Mists, near the Wailing Caverns instance entrance. Look for Scrolls at 52.8, 54.7 on the cave map." },
+            { map = 1413, x = 49.3, y = 33.04, container = "Scrolls", place = "Cavern of Mists",
+              interior = { x = 52.83, y = 54.70 },
+              hint = "Stay outside the dungeon. Look for the scrolls on the ground by the twin pillars across from the pool." },
         },
     },
     {
@@ -205,7 +209,7 @@ data.books = {
         name = "Basilisks: Should Petrification be Feared?",
         flavour = "Attempted research on the use of basilisk parts as reagents.",
         spots = {
-            { map = 1434, x = 41.4, y = 50.9, area = 310, container = "Research Notes", place = "Crystalvein Mine", note = "On a wooden platform to the right of the mine's mouth, so you never go into the mine itself." },
+            { map = 1434, x = 41.4, y = 50.9, area = 310, container = "Research Notes", place = "Crystalvein Mine", hint = "Check the wooden platform to the right of the mine, outside the cave." },
         },
     },
     {
@@ -253,7 +257,7 @@ data.books = {
         name = "Mummies: A Guide to the Unsavory Undead",
         flavour = "Tales frightening enough to scare even the most hardy of warriors.",
         spots = {
-            { map = 1418, x = 56.7, y = 39.9, container = "Scrolls" },
+            { map = 1418, x = 56.7, y = 39.9, container = "Scrolls", hint = "Look beside the skeletons in the crypt southeast of Angor Fortress." },
         },
     },
     {
@@ -261,7 +265,7 @@ data.books = {
         name = "Sanguine Sorcery",
         flavour = "Outlines a variety of powerful blood rituals.",
         spots = {
-            { map = 1435, x = 70.0, y = 51.0, area = 74, place = "Pool of Tears", note = "On top of the Sunken Temple, outside the dungeon." },
+            { map = 1435, x = 70.0, y = 51.0, area = 74, place = "Temple of Atal'Hakkar", hint = "Climb to the back of the temple roof. Stay outside the dungeon." },
         },
     },
     {
@@ -277,7 +281,7 @@ data.books = {
         name = "Stonewrought Design",
         flavour = "Sturdy architectural techniques capable of withstanding all but the most cataclysmic disasters.",
         spots = {
-            { map = 1428, x = 29.0, y = 28.9, area = 25, place = "Blackrock Mountain", note = "On the altar of the tomb in the middle of Blackrock Mountain, where a dwarf's ghost stands. You reach it without entering a dungeon. Another report places it inside Blackrock Mountain, Center Vault, on the large platform (about 48.6, 64.2 on the Blackrock Mountain map)." },
+            { map = 1428, x = 29.0, y = 28.9, area = 25, place = "Blackrock Mountain", hint = "Cross the chain to the central tomb. Look on the altar beside Franclorn Forgewright." },
         },
     },
     {
@@ -285,7 +289,7 @@ data.books = {
         name = "Northern Kalimdor - A Comprehensive Guide",
         flavour = "The definitive guidebook for touring the northern reaches of Kalimdor.",
         spots = {
-            { map = 1448, x = 65.2, y = 3.3, container = "Book", note = "In the cave of Timbermaw Hold, the tunnel between Felwood and Winterspring. A player found it there on September 24, 2026." },
+            { map = 1448, x = 65.2, y = 3.3, container = "Book", place = "Timbermaw Hold", hint = "Inside the tunnel, check the left side of the middle bridge." },
         },
     },
     {
@@ -293,7 +297,7 @@ data.books = {
         name = "Necromancy 101",
         flavour = "A beginner's guide to one's first foray into raising the dead.",
         spots = {
-            { map = 1422, x = 69.4, y = 72.8, area = 2298, place = "Caer Darrow", note = "On a table in the ruined keep of Caer Darrow, at the top of the Scholomance building, outside the dungeon. Two players found it there on September 23 and 24, 2026." },
+            { map = 1422, x = 69.4, y = 72.8, area = 2298, place = "Caer Darrow", hint = "Check the upstairs table in the ruined keep above Scholomance." },
         },
     },
     {
@@ -309,7 +313,7 @@ data.books = {
         name = "The Knight and the Lady",
         flavour = "A well-worn fictional novel with handwritten notes in the margins.",
         spots = {
-            { map = 1423, x = 47.2, y = 42.3, container = "Book", note = "In a burned house by the lake (zockify.com, wowsod.pro). Players reach it on a death run. A reader picked it up at 47.2, 42.3 on October 4, 2026, and the Forever database has a spawn there too." },
+            { map = 1423, x = 47.3, y = 42.3, container = "Book", place = "Blackwood Lake", hint = "Look on the floor of the burned house on the eastern shore." },
         },
     },
     {
@@ -324,7 +328,7 @@ data.books = {
         item = 215824, quest = 79953, tier = 35, noForeverQuest = true,
         name = "A Luddite's Guide to Caring for Your Demonic Pet",
         spots = {
-            { map = 1435, x = 61.4, y = 22.4, area = 76, container = "Book", place = "Fallow Sanctuary", note = "Players report that the book sits inside a cage that opens with the Rusted Cage Key. The Forever database has the key dropping from the Lost One Hunters (about 3%) and Lost One Riftseekers (about 2%) of the swamp. The key's tooltip says Classes: Mage, and no player has told us they got the book on another class. Looting it through the bars no longer works in Forever (Wowhead comment, 2026-09-30)." },
+            { map = 1435, x = 61.4, y = 22.4, area = 76, container = "Book", place = "Fallow Sanctuary", hint = "The book is inside the cage. Bring a Rusted Cage Key.", note = "Players report that the book sits inside a cage that opens with the Rusted Cage Key. The Forever database has the key dropping from the Lost One Hunters (about 3%) and Lost One Riftseekers (about 2%) of the swamp. The key's tooltip says Classes: Mage, and no player has told us they got the book on another class. Looting it through the bars no longer works in Forever (Wowhead comment, 2026-09-30)." },
         },
     },
     {
@@ -366,21 +370,21 @@ data.books = {
         item = 228132, quest = 84395, tier = 60, trainer = true,
         name = "Undead Potatoes",
         spots = {
-            { map = 1422, x = 38.2, y = 54.6, area = 199, container = "Book", place = "Felstone Field", note = "Picked up alone on September 30, 2026, in a video." },
+            { map = 1422, x = 38.2, y = 54.6, area = 199, container = "Book", place = "Felstone Field", hint = "Look upstairs in the farmhouse." },
         },
     },
     {
         item = 228140, quest = 84401, tier = 60, trainer = true,
         name = "Scourge: Undead Menace or Misunderstood?",
         spots = {
-            { map = 1423, x = 26.5, y = 15.0, container = "Book", place = "Stratholme bridge", note = "On a table to the right before crossing the bridge to Stratholme, outside the instance (zockify.com, wowsod.pro). Two undead stand close by." },
+            { map = 1423, x = 26.5, y = 15.1, container = "Book", place = "Stratholme bridge", hint = "Look to your right just before crossing the bridge to Stratholme." },
         },
     },
     {
         item = 228133, quest = 84396, tier = 60, trainer = true, extra = true,
         name = "Magma or Lava?",
         spots = {
-            { map = 1428, x = 26.0, y = 22.0, area = 25, place = "Blackrock Mountain", note = "Inside Blackrock Mountain, not in an instance: down by the Molten Core entrance, where a player found it in November 2026. An older report puts it on a platform before the Blackrock Depths entrance." },
+            { map = 1428, x = 26.1, y = 22.3, area = 25, place = "Blackrock Mountain", hint = "Pass Lothos Riftwaker and turn right. Look on the floor just inside the Grinding Quarry." },
         },
     },
 }

@@ -67,6 +67,21 @@ book-location snapshot; retained notices are in the root
   zones, coordinates and concise location metadata needed for direct map pins.
 - Included beginning in 0.9.107 as `Data/LibraryBooks.lua`, pinned to upstream
   blob `d69cc944d2589c524290048c2b395e68d4aaea01`.
+- In 0.9.114 we checked all 40 pickups for the 39 tracked books, including
+  both copies of Rumi. We compared the installed QuestieDB object locations
+  with [Talents Forever](https://talentsforever.com/library-books),
+  [Method](https://www.method.gg/wow-forever/wow-forever-all-library-books-locations-and-rewards)
+  and [Wowhead Forever](https://www.wowhead.com/forever/guide/library-book-locations-and-rewards).
+  These checks are offline. Keep the zone coordinates of the collectible in
+  `spot.map`, `spot.x` and `spot.y` for pins and proximity. Reserve
+  `spot.interior` for the same pickup on a different map.
+  - [Secrets of the Dreamers](https://www.wowhead.com/forever/object=409692/scrolls)
+    is at 49.30, 33.04 in the Barrens and 52.83, 54.70 on the cave map.
+    The 46.0, 36.5 waypoint leads to the cave mouth.
+  - For [Magma or Lava?](https://www.wowhead.com/forever/item=228133/magma-or-lava)
+    use the [reported pickup](https://www.almostgaming.com/forever/library-books-guide/)
+    just inside the Grinding Quarry. The point near Lothos Riftwaker and
+    the altar for Stonewrought Design are both earlier stops on the way.
 - Boundary: the tracker excludes the source record explicitly marked
   unavailable in Forever, does not expose upstream research/debug notes, and
   performs no QuestieDB lookup for books. The source catalogue credits Forever

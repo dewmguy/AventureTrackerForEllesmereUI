@@ -171,6 +171,9 @@ local function TurnInFor(book)
 end
 
 local function LocationText(spot)
+    if spot.interior then
+        return string.format("%s • %s %.2f, %.2f", spot.place, MapName(spot.map), spot.x, spot.y)
+    end
     local place = spot.place or spot.container
     local coordinates = string.format("%.1f, %.1f", tonumber(spot.x) or 0, tonumber(spot.y) or 0)
     return place and string.format("%s • %s", place, coordinates) or coordinates
@@ -283,10 +286,16 @@ end
 local function BookTooltip(book, spot, clickKind)
     return function(owner)
         local lines = {}
-        if spot then
+        if spot and spot.interior then
+            lines[#lines + 1] = string.format("%s map • %.2f, %.2f",
+                MapName(spot.map), spot.x, spot.y)
+            lines[#lines + 1] = string.format("%s map • %.2f, %.2f",
+                spot.place, spot.interior.x, spot.interior.y)
+        elseif spot then
             lines[#lines + 1] = string.format("%s in %s.",
                 LocationText(spot), MapName(spot.map))
         end
+        if spot and spot.hint then lines[#lines + 1] = spot.hint end
         return ShowBookTooltip(owner, book, lines, clickKind)
     end
 end

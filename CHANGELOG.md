@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.114 - 2026-12-19
+
+- Secrets of the Dreamers now pins the scrolls inside the Cavern of Mists.
+  Its tooltip labels the Barrens and cave map coordinates separately.
+- Checked all 40 library pickup locations. Refined pins for Nar'thalas Almanac,
+  The Knight and the Lady, Scourge and Magma or Lava? and corrected three
+  library turn-in pins. Added directions for hard-to-find books.
+
 ## 0.9.113 - 2026-12-19
 
 - The tracker now uses the available space by default. The percentage and
