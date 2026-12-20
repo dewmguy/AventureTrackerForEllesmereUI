@@ -203,6 +203,7 @@ local function DungeonEntranceForArea(areaID)
         y = entrance.y,
     }
 end
+ns.GetDungeonEntranceForArea = DungeonEntranceForArea
 
 local function PinZoneName(areaID, mapID)
     local info = mapID and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)

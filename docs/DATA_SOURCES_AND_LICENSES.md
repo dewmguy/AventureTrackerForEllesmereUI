@@ -183,6 +183,13 @@ license in `THIRD_PARTY_NOTICES.md` and `Data/LICENSE-OpenMap.txt`.
   trainer cost and level gate. It does not copy What's Training's interface,
   navigation, route planner, weapon-master data, saved variables or
   ignored-spell system. Live trainer reads remain a quiet refinement.
+- When updating Cooking, check the [individual teachers](https://github.com/fusionpit/WhatsTraining/blob/72ded5098ac2d30ae10ceeb292dd87465bd94e7c/WhatsTraining_RecipeSources/Camelot/Cooking.lua).
+  Two lessons at 175 skill belong outside the ordinary trainer list.
+  [Henry Stern](https://www.wowhead.com/forever/spell=13028/goldthorn-tea)
+  teaches Goldthorn Tea inside Razorfen Downs.
+  [Slagg](https://www.foreverwiki.net/w/Slagg/) teaches Barbecued Buzzard Wing
+  to Horde cooks. Keep [recipe item 4609](https://www.wowhead.com/forever/item=4609/recipe-barbecued-buzzard-wing)
+  linked to spell 4094 for the vendor and quest options.
 - Required notice: the What's Training MIT text in
   `THIRD_PARTY_NOTICES.md` and an attribution header on every imported table.
 

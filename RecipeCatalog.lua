@@ -673,7 +673,7 @@ function ns.GetRecipeAcquisitionFact(entry, mapID)
     return RecipeSource(entry, areaID)
 end
 
-RecipeSource = function(entry, areaID)
+RecipeSource = function(entry, areaID, skillReady)
     if sourceIndexState ~= "ready" then return nil end
     local itemIDs = recipeItemsBySpell[entry.spellID]
     if type(itemIDs) == "number" then itemIDs = { itemIDs } end
@@ -687,6 +687,15 @@ RecipeSource = function(entry, areaID)
             best = source
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    -- Keep an owned scroll first. Named teachers have their own group and
+    -- must stay out of the general trainer list and its levelling shortcuts.
+    local teachers = ns.ProfessionTrainingData and ns.ProfessionTrainingData.specialists
+    local teacher = teachers and teachers[entry.spellID]
+    if teacher and skillReady ~= false and not (best and best.kind == "owned")
+        and (not teacher.faction or (UnitFactionGroup and UnitFactionGroup("player") == teacher.faction)) then
+        return { kind = "specialist", teacher = teacher,
+            detail = teacher.name .. " • " .. teacher.location .. " • " .. teacher.price }
     end
     return best
 end
@@ -955,6 +964,29 @@ local function VendorMapPinHint()
         or "Click to send this vendor's map-pin link to chat."
 end
 
+local function SpecialistPin(row, teacher)
+    local point, label
+    if teacher.dungeonAreaID then
+        point = ns.GetDungeonEntranceForArea and ns.GetDungeonEntranceForArea(teacher.dungeonAreaID)
+        label = teacher.location .. " entrance"
+    else
+        local _, npcDB = ns.QuestData.GetEntities()
+        local location = NpcVendorLocation(npcDB, teacher.npcID)
+        if location then
+            point = { mapID = AreaMapID(location.areaID), x = location.x, y = location.y }
+        end
+        label = teacher.name
+    end
+    if not (point and point.mapID) then return end
+    row.onClick = function()
+        ns.ActivateMapPin(point.mapID, point.x, point.y, label, ns.Get("questPlaceMapPinsDirectly"))
+    end
+    row.clickHint = function()
+        return ns.Get("questPlaceMapPinsDirectly") and ("Click to pin " .. label .. ".")
+            or ("Click to send a map pin for " .. label .. " to chat.")
+    end
+end
+
 local function CandidateRow(candidate, indent, group)
     local entry, source = candidate.entry, candidate.source
     local productName = ItemName(entry.productID)
@@ -979,7 +1011,11 @@ local function CandidateRow(candidate, indent, group)
         icon = ItemIcon(entry.productID),
         indentLevel = indent,
     }
-    if source.itemID then
+    if source.teacher then
+        row.spellID = entry.spellID
+        row.tooltip = ""
+        SpecialistPin(row, source.teacher)
+    elseif source.itemID then
         -- Every item-taught profession recipe should behave like the recipe
         -- item itself. Source information remains in the row detail while the
         -- native tooltip supplies the exact taught recipe and requirements.
@@ -1018,7 +1054,7 @@ local function CatalogCandidates(profession, mapID, learned, excludedSpells)
             and not RecipeIsKnown(entry.spellID, learned)
             and not (excludedSpells and excludedSpells[entry.spellID])
             and not hidden[entry.productID] then
-            local source = RecipeSource(entry, areaID)
+            local source = RecipeSource(entry, areaID, rank >= filterSkill)
             local owned = source and source.kind == "owned"
             if source and (owned or (filterSkill <= rank + 15
                 and (not requiredLevel or requiredLevel <= playerLevel + 5))) then
@@ -1173,6 +1209,7 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
     local grouped = {
         ownedBags = {},
         ownedBank = {},
+        specialist = {},
         vendor = {},
         eventVendor = {},
         quest = {},
@@ -1212,6 +1249,11 @@ function ns.AddRecipeCatalogRows(rows, profession, professions, mapID)
         OwnedRecipeDetail(profession, grouped.ownedBank),
         "Expand this list to review the " .. pluralTerm .. " in your bank.", "info", nil,
         function() return pluralTitle .. " available in your bank" end)
+
+    AddCandidateGroup(rows, profession, "specialists", grouped.specialist,
+        singularTerm, pluralTerm, RecipeCountText(profession, #grouped.specialist),
+        "Visit the named cook to learn each recipe.",
+        nil, nil, function() return pluralTitle .. " taught by specialists" end)
 
     AddCandidateGroup(rows, profession, "vendor-purchased", grouped.vendor,
         "vendor-purchased " .. singularTerm, "vendor-purchased " .. pluralTerm,

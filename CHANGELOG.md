@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.117 - 2026-12-20
+
+- Removed Goldthorn Tea and Barbecued Buzzard Wing from ordinary Cooking
+  trainer lists, training totals and trainer-based leveling suggestions.
+- At 175 Cooking, Recipes taught by specialists points to Henry Stern in
+  Razorfen Downs and, for Horde cooks, Slagg in Hammerfall. Owned recipes
+  take priority. Alliance cooks still see the vendor or quest for the wing.
+
 ## 0.9.116 - 2026-12-20
 
 - Both factions' Children's Week quests now appear only during the holiday.

@@ -6,6 +6,12 @@ local _, ns = ...
 ns.ProfessionTrainingData = {
   revision = "59763c2105428ccf99926919824c23d850bfbaa4",
   build = "WoW Forever 1.60",
+  -- Named lessons are separate from the services offered by ordinary
+  -- profession trainers. The skill requirement stays in the recipe row.
+  specialists = {
+    [4094] = { npcID = 2818, name = "Slagg", faction = "Horde", location = "Hammerfall, Arathi Highlands", price = "5s base" },
+    [13028] = { npcID = 8696, name = "Henry Stern", location = "Razorfen Downs", dungeonAreaID = 722, price = "Free" },
+  },
   recipes = {
     [129] = { -- First Aid
       { 3275, 1, 1251, "auto", 0, 0, 0, "auto" },
@@ -1215,10 +1221,10 @@ ns.ProfessionTrainingData = {
       { 3399, 150, 3728, "quest", 0, 3736, 30, "" },
       { 24418, 150, 20074, "vendor", 0, 20075, 0, "" },
       { 3400, 175, 3729, "quest", 0, 3737, 28, "" },
-      { 4094, 175, 4457, "quest+vendor+trainer", 500, 4609, 33, "bound" },
+      { 4094, 175, 4457, "quest+vendor+specialist", 0, 4609, 33, "bound" },
       { 7213, 175, 6038, "vendor", 0, 6039, 0, "" },
       { 7828, 175, 4594, "vendor", 0, 6369, 0, "" },
-      { 13028, 175, 10841, "trainer", 0, 0, 0, "" },
+      { 13028, 175, 10841, "specialist", 0, 0, 0, "" },
       { 15855, 175, 12210, "vendor", 0, 12228, 0, "bound" },
       { 15856, 175, 13851, "vendor", 0, 12229, 0, "bound" },
       { 15861, 175, 12212, "vendor", 0, 12231, 0, "bound" },
