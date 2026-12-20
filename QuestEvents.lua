@@ -30,6 +30,17 @@ local EVENT_ZONES = {
     [5861] = "darkmoon_faire",
 }
 
+-- Forever QuestieDB groups both orphan chains under Special (-284).
+-- Neither that sort nor the matron alone identifies a holiday quest.
+local CHILDRENS_WEEK_QUESTS = {
+    -- Stormwind
+    [1468] = true, [1479] = true, [1558] = true, [1687] = true,
+    [558] = true, [4822] = true, [171] = true,
+    -- Orgrimmar
+    [172] = true, [910] = true, [911] = true, [1800] = true,
+    [915] = true, [925] = true, [5502] = true,
+}
+
 local EVENT_ORDER = {
     "winter_veil", "harvest_festival", "childrens_week",
     "love_is_in_the_air", "pilgrims_bounty", "noblegarden", "brewfest",
@@ -243,6 +254,7 @@ function ns.GetQuestEventRevision()
 end
 
 local function QuestEventCategory(questDB, questID)
+    if CHILDRENS_WEEK_QUESTS[tonumber(questID)] then return "childrens_week" end
     local sort = tonumber(QuestValue(questDB, "zoneOrSort", questID))
     local category = EVENT_SORTS[sort] or EVENT_ZONES[sort]
     if category == "seasonal" then

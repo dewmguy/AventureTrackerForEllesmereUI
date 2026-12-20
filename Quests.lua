@@ -1254,8 +1254,10 @@ local function StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, areaID)
         end
         if classQuest then buildingSpecialCache.class[#buildingSpecialCache.class + 1] = questID end
         if eventQuest then buildingSpecialCache.event[#buildingSpecialCache.event + 1] = questID end
+        -- Event quests belong to the holiday even while standing beside the
+        -- giver. Keep the index independent of whether the event is active.
         local seenAreas = {}
-        local startedBy = ns.QuestData.Value(questDB, "startedBy", questID)
+        local startedBy = not eventQuest and ns.QuestData.Value(questDB, "startedBy", questID)
         if type(startedBy) == "table" then
             if type(startedBy[1]) == "table" then
                 for _, npcID in pairs(startedBy[1]) do
@@ -1289,9 +1291,9 @@ local function StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, areaID)
                 end
             end
         end
-        if not next(seenAreas) then
+        if not eventQuest and not next(seenAreas) then
             AddStarterCandidate(buildingCache, seenAreas,
-                ns.QuestData.Value(questDB, "zoneOrSort", questID), questID)
+                areaOrSort, questID)
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
@@ -2014,8 +2016,8 @@ local function Build()
     end
 
     -- Dungeon quests stay together globally even when their giver happens to
-    -- stand in the current zone. The current zone owns every remaining quest
-    -- before the class, profession and event categories are considered.
+    -- stand in the current zone. Holiday quests have their own index. The
+    -- current zone takes precedence over class and profession categories.
     local currentZone, currentQuestIDs = nil, {}
     for index = 1, #zones do
         local zone = zones[index]

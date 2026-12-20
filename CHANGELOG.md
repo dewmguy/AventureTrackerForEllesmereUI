@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.116 - 2026-12-20
+
+- Both factions' Children's Week quests now appear only during the holiday.
+- Active holiday quests stay in their event group even when you visit the
+  quest giver's zone.
+
 ## 0.9.115 - 2026-12-19
 
 - Added Explore Azeroth under Legacy Progress. Expand the current zone or
