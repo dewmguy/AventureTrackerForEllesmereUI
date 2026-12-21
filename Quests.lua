@@ -4,6 +4,23 @@
 local _, ns = ...
 
 local QUEST_ICON = "Interface\\Icons\\INV_Misc_Note_01"
+-- Capital cloth turn-ins, one row per quartermaster in QuestieDB Forever.
+-- Columns: Wool, Silk, Mageweave, Runecloth, Additional Runecloth.
+-- The IDs are interleaved with unrelated quests. Filter before computing
+-- zone totals or warning about sold materials, regardless of client locale.
+local CLOTH_DONATIONS = {
+    [7791] = true, [7793] = true, [7794] = true, [7795] = true, [7796] = true,
+    [7792] = true, [7798] = true, [7799] = true, [7800] = true, [7801] = true,
+    [7802] = true, [7803] = true, [7804] = true, [7805] = true, [7806] = true,
+    [7807] = true, [7808] = true, [7809] = true, [7811] = true, [7812] = true,
+    [7813] = true, [7814] = true, [7817] = true, [7818] = true, [7819] = true,
+    [7820] = true, [7821] = true, [7822] = true, [7823] = true, [7825] = true,
+    [7826] = true, [7827] = true, [7831] = true, [7824] = true, [7832] = true,
+    [7833] = true, [7834] = true, [7835] = true, [7836] = true, [7837] = true,
+    [99191] = true, [99192] = true, [99193] = true, [99194] = true, [99195] = true,
+    [99196] = true, [99197] = true, [99198] = true, [99199] = true, [99200] = true,
+}
+
 local PVP_GROUP_KEY = "pvp"
 local DUNGEON_GROUP_KEY = "dungeons"
 local PVP_SORT_FALLBACK = -25
@@ -54,10 +71,12 @@ local function IsSecret(value)
     return _G.issecretvalue and _G.issecretvalue(value)
 end
 
-local function IsLibraryBookQuest(questID)
+local function ExcludedFromQuestProgress(questID)
+    questID = tonumber(questID)
+    if CLOTH_DONATIONS[questID] then return true end
     local library = ns.LibraryBookData
     local questIDs = type(library) == "table" and library.questIDs or nil
-    return type(questIDs) == "table" and questIDs[tonumber(questID)] == true
+    return type(questIDs) == "table" and questIDs[questID] == true
 end
 
 local function Materialize(value)
@@ -809,7 +828,7 @@ local function QuestIsNonTrivial(questDB, questID, playerLevel)
 end
 
 local function QuestMatchesCharacter(data, questDB, questID, visited, playerLevel)
-    if IsLibraryBookQuest(questID) then return false end
+    if ExcludedFromQuestProgress(questID) then return false end
     if data.IsComplete(questID) or data.IsInLog(questID) then return false end
     if data.IsKnownUnavailable and data.IsKnownUnavailable(questID) then return false end
     if ns.IsQuestEventAvailable and not ns.IsQuestEventAvailable(questDB, questID) then return false end
@@ -1403,7 +1422,7 @@ local function QuestScore(questDB, questID, source)
 end
 
 local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier)
-    if IsLibraryBookQuest(questID) then return nil end
+    if ExcludedFromQuestProgress(questID) then return nil end
     local specialFlags = tonumber(data.Value(questDB, "specialFlags", questID)) or 0
     local questFlags = tonumber(data.Value(questDB, "questFlags", questID)) or 0
     local recurring = BitSet(specialFlags, 1) or BitSet(questFlags, 4096) or BitSet(questFlags, 32768)

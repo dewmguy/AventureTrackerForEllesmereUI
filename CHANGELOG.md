@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.122 - 2026-12-20
+
+- Hid capital city cloth donations and their Additional Runecloth follow-ups
+  from Quest Progress, reward totals, and vendor buyback warnings.
+
 ## 0.9.121 - 2026-12-20
 
 - Legacy Progress now checks the current character's professions before
