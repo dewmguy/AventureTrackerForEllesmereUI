@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.118 - 2026-12-20
+
+- Profession routes now treat recipes trainable at the current skill as equal
+  to recipes already learned; ordinary training fees no longer distort the
+  recommendation.
+- Material comparisons now use the actual reagent cost without assuming that
+  the crafted output will immediately sell at its estimated market value.
+
 ## 0.9.117 - 2026-12-20
 
 - Removed Goldthorn Tea and Barbecued Buzzard Wing from ordinary Cooking

@@ -229,10 +229,9 @@ local function CandidateMaterials(entry, crafts)
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     if haveCrafts == math.huge then haveCrafts = 0 end
-    local outputValue, _, _, outputKnown = UnitValue(entry.productID)
-    if priced and outputKnown and outputValue then
-        totalCost = math.max(0, totalCost - outputValue * (tonumber(entry.minimum) or 1))
-    end
+    -- Levelling recommendations should compare the materials the player must
+    -- actually spend. Crediting a crafted item's market value assumes an
+    -- immediate sale and can make an expensive route look artificially cheap.
     return {
         costPerCraft = totalCost,
         units = totalUnits,
@@ -293,8 +292,11 @@ local function CandidateList(profession, mapID)
             local difficulty = DifficultyAt(entry, rank)
             local tier = difficulty == "orange" and 5 or difficulty == "yellow" and 4
                 or difficulty == "green" and 3 or 2
+            -- A recipe that can be trained now is part of the normal levelling
+            -- path. Do not let its nominal training fee or a trip to the trainer
+            -- outweigh the materials consumed by an already-known recipe.
             local score = tier * 100000000
-                + (known and 2500000 or easy and 1500000
+                + ((known or easy) and 2500000
                     or acquisition.localSource and 1000000 or 400000)
                 + InventoryRouteBonus(materials, crafts)
                 + math.floor(chance * 1000000)
@@ -302,7 +304,7 @@ local function CandidateList(profession, mapID)
                 + math.min(50, utility[entry.productID] or 0) * 10000
                 - math.min(2000000, (materials.costPerCraft or 0) / math.max(chance, 0.1))
                 - materials.units * 100
-                - (fact and fact.cost or 0)
+                - (not easy and fact and fact.cost or 0)
             candidates[#candidates + 1] = {
                 entry = entry,
                 training = fact,
