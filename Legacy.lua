@@ -4,12 +4,12 @@
 local _, ns = ...
 
 local LEGACY_PROFESSIONS = {
-    [164] = true, -- Blacksmithing
-    [165] = true, -- Leatherworking
-    [171] = true, -- Alchemy
-    [197] = true, -- Tailoring
-    [202] = true, -- Engineering
-    [333] = true, -- Enchanting
+    [164] = { "blacksmithing", "blacksmith" },
+    [165] = { "leatherworking", "leatherworker" },
+    [171] = { "alchemy", "alchemist" },
+    [197] = { "tailoring", "tailor" },
+    [202] = { "engineering", "engineer" },
+    [333] = { "enchanting", "enchanter" },
 }
 local CHECKPOINTS = { 150, 225, 300 }
 local CHALLENGE_ICON = 236544
@@ -22,9 +22,9 @@ local function PublicNumber(value)
 end
 
 local function Readable(value)
-    if type(value) ~= "string" or value == "" then return nil end
+    if type(value) ~= "string" then return nil end
     if _G.issecretvalue and _G.issecretvalue(value) then return nil end
-    return value
+    return value ~= "" and value or nil
 end
 
 local function NextCheckpoint(rank)
@@ -88,8 +88,43 @@ local function TraitAward(achievementID)
     return 1
 end
 
+-- Legacy progress is account-wide. Cache the required skill, never whether
+-- the character who happened to trigger the scan currently has that skill.
+local localizedProfessions
+local function ChallengeProfession(category, name, text)
+    if not localizedProfessions then
+        localizedProfessions = {}
+        local lookup = C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID
+        if lookup then
+            for id in pairs(LEGACY_PROFESSIONS) do
+                local ok, info = pcall(lookup, id)
+                local label = ok and type(info) == "table" and Readable(info.professionName)
+                if label then localizedProfessions[label] = id end
+            end
+        end
+    end
+    if localizedProfessions[category] then return localizedProfessions[category] end
+    for label, id in pairs(localizedProfessions) do
+        if text:find(label:lower(), 1, true) then return id end
+    end
+    -- Some clients supply only the category, description or rank title.
+    local title = name:lower()
+    for id, names in pairs(LEGACY_PROFESSIONS) do
+        if text:find("%f[%a]" .. names[1] .. "%f[%A]")
+            or title:find("%f[%a]" .. names[2] .. "$") then return id end
+    end
+end
+
+local function IsSkillCheckpoint(goal, text)
+    for _, target in ipairs(CHECKPOINTS) do
+        if goal == target or text:find("%f[%d]" .. target .. "%f[%D]") then return true end
+    end
+    return false
+end
+
 local function Criteria(achievementID)
     local rows, complete, quantity, required = {}, 0, 0, 0
+    local skillLineID, skillGoal
     local count = 0
     if type(GetAchievementNumCriteria) == "function" then
         local ok, value = pcall(GetAchievementNumCriteria, achievementID)
@@ -102,6 +137,12 @@ local function Criteria(achievementID)
             local done = result[4] == true
             local current = PublicNumber(result[5]) or 0
             local goal = PublicNumber(result[6]) or 0
+            -- Only a skill criterion uses its asset as a skill-line ID.
+            -- Quest, creature and exploration assets can share these numbers.
+            if PublicNumber(result[3]) == 7 then
+                local asset = PublicNumber(result[9])
+                if LEGACY_PROFESSIONS[asset] then skillLineID, skillGoal = asset, goal end
+            end
             if name then
                 rows[#rows + 1] = { name = name, complete = done, quantity = current, required = goal }
             end
@@ -119,7 +160,7 @@ local function Criteria(achievementID)
     elseif count > 0 then
         progress = complete / count
     end
-    return rows, complete, count, progress
+    return rows, complete, count, progress, skillLineID, skillGoal
 end
 
 local function ScanChallenges()
@@ -155,7 +196,7 @@ local function ScanChallenges()
                         if eligibleOK and value == false then eligible = false end
                     end
                     if eligible then
-                        local criteria, criteriaDone, criteriaCount, progress = Criteria(achievementID)
+                        local criteria, criteriaDone, criteriaCount, progress, skillLineID, skillGoal = Criteria(achievementID)
                         local name = Readable(info[3]) or ("Legacy Challenge " .. tostring(achievementID))
                         local description = Readable(info[9])
                         local textParts = { name }
@@ -164,6 +205,8 @@ local function ScanChallenges()
                         for criteriaIndex = 1, #criteria do
                             textParts[#textParts + 1] = criteria[criteriaIndex].name
                         end
+                        local searchText = string.lower(table.concat(textParts, " "))
+                        local professionID = skillLineID or ChallengeProfession(categoryName, name, searchText)
                         catalog[#catalog + 1] = {
                             id = achievementID,
                             name = name,
@@ -175,7 +218,9 @@ local function ScanChallenges()
                             criteriaDone = criteriaDone,
                             criteriaCount = criteriaCount,
                             progress = progress,
-                            searchText = string.lower(table.concat(textParts, " ")),
+                            searchText = searchText,
+                            professionID = professionID,
+                            isCheckpoint = professionID and IsSkillCheckpoint(skillGoal, searchText),
                         }
                     end
                 end
@@ -192,7 +237,12 @@ local function Contains(text, value)
     return value and text:find(string.lower(value), 1, true) ~= nil
 end
 
-local function ChallengeScore(entry, professions)
+local function ChallengeScore(entry, activeProfessions)
+    -- Only the dedicated checkpoint rows use the character's actual rank.
+    -- Don't promote later milestones on the strength of account progress.
+    if entry.isCheckpoint then return 0 end
+    local profession = activeProfessions[entry.professionID]
+    if entry.professionID and not profession then return 0 end
     local score, reasons = 0, {}
     local zoneName = ns.GetZoneName()
     if Contains(entry.searchText, zoneName) then
@@ -212,13 +262,9 @@ local function ChallengeScore(entry, professions)
         reasons[#reasons + 1] = "your class"
     end
 
-    for index = 1, #professions do
-        if LEGACY_PROFESSIONS[professions[index].skillLineID]
-            and Contains(entry.searchText, professions[index].name) then
-            score = score + 80
-            reasons[#reasons + 1] = professions[index].name
-            break
-        end
+    if profession then
+        score = score + 80
+        reasons[#reasons + 1] = profession.name
     end
 
     local playerLevel = UnitLevel and UnitLevel("player") or 0
@@ -236,16 +282,6 @@ local function ChallengeScore(entry, professions)
         reasons[#reasons + 1] = "already in progress"
     end
     return score, reasons
-end
-
-local function CheckpointDuplicate(entry, professions)
-    for index = 1, #professions do
-        local profession = professions[index]
-        local checkpoint = LEGACY_PROFESSIONS[profession.skillLineID] and NextCheckpoint(profession.rank)
-        if checkpoint and Contains(entry.searchText, profession.name)
-            and entry.searchText:find(tostring(checkpoint), 1, true) then return true end
-    end
-    return false
 end
 
 local function ChallengeDetail(entry, reasons)
@@ -270,14 +306,14 @@ local function ChallengeDetail(entry, reasons)
     return table.concat(parts, " • ") .. "."
 end
 
-local function BuildChallengeRows(professions)
+local function BuildChallengeRows(activeProfessions)
     if not ns.Get("showLegacyChallenges") then return {} end
     local catalog = ScanChallenges()
     local candidates = {}
     for index = 1, #catalog do
         local entry = catalog[index]
-        local score, reasons = ChallengeScore(entry, professions)
-        if score > 0 and not CheckpointDuplicate(entry, professions) then
+        local score, reasons = ChallengeScore(entry, activeProfessions)
+        if score > 0 then
             candidates[#candidates + 1] = { entry = entry, score = score, reasons = reasons }
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
@@ -328,10 +364,14 @@ local function Build()
     end
 
     local professions = ns.GetProfessionList and ns.GetProfessionList() or {}
-    if ns.Get("showLegacyProfessionGoals") then
-        for index = 1, #professions do
-            local profession = professions[index]
-            if LEGACY_PROFESSIONS[profession.skillLineID] then
+    local activeProfessions = {}
+    local showGoals = ns.Get("showLegacyProfessionGoals")
+    for index = 1, #professions do
+        local profession = professions[index]
+        if LEGACY_PROFESSIONS[profession.skillLineID] and profession.isPrimary ~= false
+            and (tonumber(profession.rank) or 0) > 0 then
+            activeProfessions[profession.skillLineID] = profession
+            if showGoals then
                 local checkpoint = NextCheckpoint(profession.rank)
                 if checkpoint then
                     local remaining = checkpoint - profession.rank
@@ -344,13 +384,13 @@ local function Build()
                     }
                 end
             end
-            if ns.YieldForBudget then ns.YieldForBudget() end
         end
+        if ns.YieldForBudget then ns.YieldForBudget() end
     end
 
     local section = { id = "legacy", title = "Legacy Progress", rows = rows }
     local after = #rows
-    local challengeRows = BuildChallengeRows(professions)
+    local challengeRows = BuildChallengeRows(activeProfessions)
     for index = 1, #challengeRows do rows[#rows + 1] = challengeRows[index] end
     ns.AttachExploration(section, after)
     return section

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.121 - 2026-12-20
+
+- Legacy Progress now checks the current character's professions before
+  suggesting profession challenges. Progress on another character can no
+  longer bring an unlearned profession into the list.
+- Crafting milestones appear once, at the next checkpoint for the current
+  character's skill.
+
 ## 0.9.120 - 2026-12-20
 
 - Fishing's Gather for Cooking row now suggests a body of water and a zone.

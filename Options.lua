@@ -510,14 +510,14 @@ local function BuildLegacy(pageName, parent, yOffset)
         Toggle("showUnspentLegacy", "Unspent Point Reminder", "Shows a row when the current character has Legacy points available to spend."))
     y = y - h
     _, h = W:DualRow(parent, y,
-        Toggle("showLegacyProfessionGoals", "Profession Checkpoint Goals", "Shows the next 150, 225 or 300 crafting-skill goal in the Legacy section."),
+        Toggle("showLegacyProfessionGoals", "Profession Checkpoint Goals", "Shows the next skill goal at 150, 225 or 300 for each crafting profession this character knows."),
         { type = "button", text = "Open Legacy Window", onClick = function()
             if not InCombatLockdown() and ToggleLegacySystemUI then ToggleLegacySystemUI() end
           end })
     y = y - h
     _, h = W:DualRow(parent, y,
         Toggle("showLegacyChallenges", "Contextual Legacy Challenges",
-            "Uses the live achievement-to-Legacy-currency relationship and shows incomplete goals relevant to your zone, level, class, professions or current progress."),
+            "Suggests unfinished Legacy challenges for your zone, level, class and professions, with priority for goals already in progress."),
         Slider("legacyChallengeLimit", "Maximum Challenge Suggestions", 1, 10, 1,
             "Limits contextual challenge rows after relevance and progress ranking."))
     y = y - h
