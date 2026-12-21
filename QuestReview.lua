@@ -5,7 +5,7 @@
 local _, ns = ...
 
 local WOWHEAD_QUEST_URL = "https://www.wowhead.com/forever/quest=%d"
-local CONFIRM_DIALOG = "EUI_ADVENTURE_TRACKER_QUEST_CONFIRM"
+local CONFIRM_DIALOG = "EUI_ADVENTURE_TRACKER_CONFIRM"
 local NOTE_DIALOG = "EUI_ADVENTURE_TRACKER_QUEST_NOTE"
 local hiddenRevision = 0
 local copyFrame
@@ -76,6 +76,7 @@ local function Confirm(message, accept)
     local popup = StaticPopup_Show(CONFIRM_DIALOG, message, nil, { accept = accept })
     return popup ~= nil
 end
+ns.ConfirmTrackerAction = Confirm
 
 local function CharacterHiddenTable()
     local source = ns.Get("hiddenZoneQuestsByCharacter")

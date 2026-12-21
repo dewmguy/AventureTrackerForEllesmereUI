@@ -649,23 +649,24 @@ local function ToggleLocalMining(mapID)
     end
 end
 
-local function ObservedFishingExpansionKey(mapID)
-    return string.format("%s:356:observed-catches:%s",
+local function ObservedFishingExpansionKey(mapID, itemID)
+    local key = string.format("%s:356:observed-catches:%s",
         tostring(ns.CharacterKey()), tostring(mapID or 0))
+    return itemID and (key .. ":" .. tostring(itemID)) or key
 end
 
-local function ObservedFishingExpanded(mapID)
+local function ObservedFishingExpanded(mapID, itemID)
     local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
-    return type(source) == "table" and source[ObservedFishingExpansionKey(mapID)] == true
+    return type(source) == "table" and source[ObservedFishingExpansionKey(mapID, itemID)] == true
 end
 
-local function ToggleObservedFishing(mapID)
+local function ToggleObservedFishing(mapID, itemID)
     local source = ns.Get("professionRecipeCatalogExpandedByCharacter")
     local copy = {}
     if type(source) == "table" then
         for key, value in pairs(source) do copy[key] = value end
     end
-    local key = ObservedFishingExpansionKey(mapID)
+    local key = ObservedFishingExpansionKey(mapID, itemID)
     copy[key] = not (copy[key] == true)
     ns.Set("professionRecipeCatalogExpandedByCharacter", copy, true)
     if ns.RequestPresentationRefresh then
@@ -1240,19 +1241,74 @@ local function AddMiningProgression(rows, profession, mapID)
     end
 end
 
+local function ItemTooltip(itemID, clickHint)
+    return function(owner)
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+        local handled = false
+        if GameTooltip.SetItemByID then
+            handled = pcall(GameTooltip.SetItemByID, GameTooltip, itemID)
+        end
+        if not handled and GameTooltip.SetHyperlink then
+            handled = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(itemID))
+        end
+        if not handled then return false end
+        if clickHint then GameTooltip:AddLine(clickHint, 0.55, 0.82, 1, true) end
+        GameTooltip:Show()
+        return true
+    end
+end
+
+local function AddContainerContents(rows, row, mapID, item, name, displayName, fallbackIcon)
+    local contents = item.contents
+    if not (contents and contents.items and next(contents.items)) then return end
+    local function ExpandedNow() return ObservedFishingExpanded(mapID, item.itemID) end
+    local function Visible() return ObservedFishingExpanded(mapID) and ExpandedNow() end
+    row.disclosure = true
+    row.expanded = ExpandedNow
+    row.label = function() return (ExpandedNow() and "− " or "+ ") .. name end
+    row.onClick = function() ToggleObservedFishing(mapID, item.itemID) end
+    row.clickHint = function() return ExpandedNow() and "Click to hide contents." or "Click to show contents." end
+    local found = {}
+    for _, loot in pairs(contents.items) do found[#found + 1] = loot end
+    ns.BudgetedSort(found, function(a, b)
+        if a.windows ~= b.windows then return a.windows > b.windows end
+        return tostring(a.name or a.itemID) < tostring(b.name or b.itemID)
+    end)
+    for _, loot in ipairs(found) do
+        rows[#rows + 1] = {
+            key = row.key .. "-contents-" .. tostring(loot.itemID),
+            label = string.format("%dx %s", loot.count, displayName(loot)),
+            detail = contents.windows == 1 and ("Found in " .. name)
+                or string.format("Found in %d of %d containers", loot.windows, contents.windows),
+            icon = MiningItemIcon(loot, fallbackIcon),
+            tooltipFunc = ItemTooltip(loot.itemID),
+            state = "info",
+            indentLevel = 2,
+            visible = Visible,
+        }
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+end
+
 local function ObservedGatheringSummary(mapID, kind, zoneName, fallbackIcon)
     if not ns.Get("showObservedGathering") or not ns.GetObservedGathering then return nil end
     local bucketKind = kind == "fish" and "fishing" or kind == "skin" and "skinning" or nil
     if not bucketKind then return nil end
     local bucket = ns.GetObservedGathering(mapID, bucketKind)
     if not bucket or type(bucket.items) ~= "table" or (tonumber(bucket.windows) or 0) <= 0 then return nil end
+    local windows = tonumber(bucket.windows)
+    local zoneLabel = type(zoneName) == "string" and zoneName ~= "" and zoneName or "this zone"
+    local function ObservationCount(item)
+        if bucketKind == "fishing" then return ns.ObservedCatchCount(item, windows) end
+        return tonumber(item.count) or 0
+    end
     local items = {}
     for _, item in pairs(bucket.items) do
         if type(item) == "table" and tonumber(item.itemID) then items[#items + 1] = item end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     ns.BudgetedSort(items, function(a, b)
-        local aCount, bCount = tonumber(a.count) or 0, tonumber(b.count) or 0
+        local aCount, bCount = ObservationCount(a), ObservationCount(b)
         if aCount ~= bCount then return aCount > bCount end
         return tostring(a.name or a.itemID) < tostring(b.name or b.itemID)
     end)
@@ -1265,11 +1321,10 @@ local function ObservedGatheringSummary(mapID, kind, zoneName, fallbackIcon)
     local parts = {}
     for index = 1, math.min(3, #items) do
         local item = items[index]
-        parts[#parts + 1] = string.format("%s ×%d", DisplayName(item), tonumber(item.count) or 0)
+        parts[#parts + 1] = string.format("%s ×%d", DisplayName(item), ObservationCount(item))
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     if #items > 3 then parts[#parts + 1] = string.format("+%d more", #items - 3) end
-    local windows = tonumber(bucket.windows) or 0
     local sampleLabel = bucketKind == "fishing"
         and (windows == 1 and "catch" or "catches")
         or (windows == 1 and "skinning window" or "skinning windows")
@@ -1285,24 +1340,27 @@ local function ObservedGatheringSummary(mapID, kind, zoneName, fallbackIcon)
         childRows = {}
         for index = 1, #items do
             local item = items[index]
-            local observedWindows = tonumber(item.windows)
-            if not observedWindows or observedWindows <= 0 then
-                observedWindows = tonumber(item.count) or 0
-            end
-            observedWindows = math.min(windows, math.max(0, observedWindows))
-            local percentage = windows > 0 and observedWindows / windows * 100 or 0
+            local observedWindows = ObservationCount(item)
+            local name = DisplayName(item)
+            local percentage = observedWindows / windows * 100
             catchLines[#catchLines + 1] = string.format("%dx %s • %.1f%%",
-                tonumber(item.count) or 0, DisplayName(item), percentage)
-            childRows[#childRows + 1] = {
+                observedWindows, name, percentage)
+            local row = {
                 key = string.format("observed-356-%s-%s", tostring(mapID or 0), tostring(item.itemID)),
-                label = DisplayName(item),
+                label = name,
                 detail = string.format("%d caught • %.1f%% of catches",
-                    tonumber(item.count) or 0, percentage),
+                    observedWindows, percentage),
+                rightClickHint = "Right-click to remove one incorrect catch.",
+                onRightClick = not item.contents and function()
+                    ns.ConfirmRemoveObservedCatch(mapID, item, name, zoneLabel)
+                end or nil,
                 state = "info",
                 icon = MiningItemIcon(item, fallbackIcon),
                 indentLevel = 1,
                 visible = ExpandedNow,
             }
+            childRows[#childRows + 1] = row
+            AddContainerContents(childRows, row, mapID, item, name, DisplayName, fallbackIcon)
             if ns.YieldForBudget then ns.YieldForBudget() end
         end
         tooltip = table.concat(catchLines, "\n")
@@ -1310,7 +1368,6 @@ local function ObservedGatheringSummary(mapID, kind, zoneName, fallbackIcon)
         tooltip = string.format("Account-wide observations recorded by Adventure Tracker in this zone. Sample: %d %s. This history stays local and is never uploaded.",
             windows, sampleLabel)
     end
-    local zoneLabel = type(zoneName) == "string" and zoneName ~= "" and zoneName or "this zone"
     local summary = {
         label = bucketKind == "fishing" and function()
             return string.format("%s Observed catches in %s",
@@ -1965,23 +2022,6 @@ local function ProfessionRecipeTerms(profession)
         return "plan", "plans", "Plans"
     end
     return "recipe", "recipes", "Recipes"
-end
-
-local function ItemTooltip(itemID, clickHint)
-    return function(owner)
-        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-        local handled = false
-        if GameTooltip.SetItemByID then
-            handled = pcall(GameTooltip.SetItemByID, GameTooltip, itemID)
-        end
-        if not handled and GameTooltip.SetHyperlink then
-            handled = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(itemID))
-        end
-        if not handled then return false end
-        if clickHint then GameTooltip:AddLine(clickHint, 0.55, 0.82, 1, true) end
-        GameTooltip:Show()
-        return true
-    end
 end
 
 local function EquippedComparison(item)

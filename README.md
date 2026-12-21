@@ -230,11 +230,11 @@ Version 0.9.2 includes:
   name in each row;
 - one current-zone Fishing opportunity row recommending a named lake, river,
   shoreline or city fishing area when a reliable suggestion is known, together
-  with a concise recommended skill; possible and recorded catches remain in
-  tooltips instead of crowding tracker rows;
-- local account-wide fishing and skinning observations ranked by item count,
-  with explicit per-zone catch/window sample sizes, no uploads and a dedicated
-  clear-history control;
+  with a concise recommended skill and possible catches in the tooltip
+- account-wide fishing and skinning history stored locally by zone. Fishing
+  ranks items by the number of successful casts that yielded each item.
+  Expand a fished bottle or chest to see its contents after opening it.
+  Right-click a miscounted catch to correct it, or clear all history in settings.
 - an `Adventure Tracker` sidebar section in EllesmereUI with Tracker,
   Readiness, World Buffs, Travel & Status, Instances, Quests, Legacy and Professions
   submenu groups.

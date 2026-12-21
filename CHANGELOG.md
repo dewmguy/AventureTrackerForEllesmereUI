@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.119 - 2026-12-20
+
+- Observed catches now count each item once per successful cast, even when
+  a cast yields a stack. Existing catch counts and percentages use the same
+  saved cast history.
+- Only confirmed fishing loot adds a catch. Expand a fished bottle or chest
+  to see the items found inside, grouped by the zone where you caught it.
+- Right-click an incorrect entry in Observed catches to remove one catch
+  after confirmation. Existing history stays intact until you edit it.
+
 ## 0.9.118 - 2026-12-20
 
 - Profession routes now treat recipes trainable at the current skill as equal
