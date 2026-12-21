@@ -25,6 +25,19 @@ local KNOWN_UNAVAILABLE_QUESTS = {
     [60860] = true, -- Your Reward has Arrived!
 }
 
+-- Same starter and objectives, but the alternate records in QuestieDB Forever
+-- lack the profession and sometimes chain requirements. Offer the complete
+-- record once and honor progress recorded under either ID.
+local PROFESSION_QUEST_ALTERNATES = {
+    [2758] = 80241, -- The Origins of Smithing
+    [2849] = 82657, [2856] = 82656, -- Wild Leather Vest
+    [5283] = 85713, [5301] = 85712, -- The Art of the Armorsmith
+    [5284] = 82662, -- The Way of the Weaponsmith
+}
+for _, alternate in pairs(PROFESSION_QUEST_ALTERNATES) do
+    KNOWN_UNAVAILABLE_QUESTS[alternate] = true
+end
+
 -- QuestieDB's Forever record for this quest omits the restrictions shown by
 -- the live catalogue. Its prerequisite is not identified by quest ID, so the
 -- conservative chain marker keeps it hidden while the other requirements keep
@@ -266,6 +279,8 @@ local function UpdateInstance()
 end
 
 local function IsQuestComplete(questID)
+    local alternate = PROFESSION_QUEST_ALTERNATES[questID]
+    if alternate and IsQuestComplete(alternate) then return true end
     if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
         local ok, complete = pcall(C_QuestLog.IsQuestFlaggedCompleted, questID)
         if ok then return complete == true end
@@ -282,6 +297,8 @@ local function IsKnownUnavailableQuest(questID)
 end
 
 local function IsQuestInLog(questID)
+    local alternate = PROFESSION_QUEST_ALTERNATES[questID]
+    if alternate and IsQuestInLog(alternate) then return true end
     if C_QuestLog and C_QuestLog.IsOnQuest then
         local ok, onQuest = pcall(C_QuestLog.IsOnQuest, questID)
         if ok then return onQuest == true end
@@ -409,56 +426,85 @@ local function NoneComplete(list)
     return true
 end
 
-local function ProfessionRequirementMet(required)
-    if required == nil or required == 0 then return true end
-    local skillLineID, rank
-    if type(required) == "table" then
-        skillLineID, rank = tonumber(required[1]), tonumber(required[2]) or 1
-    else
-        skillLineID, rank = tonumber(required), 1
+-- Build once per special-category refresh, never share skill levels across
+-- characters. Other quest consumers can request a snapshot only when needed.
+local function QuestProfessionSkills()
+    local skills = {}
+    for _, profession in ipairs(ns.GetProfessionList and ns.GetProfessionList() or {}) do
+        local id = tonumber(profession.skillLineID)
+        if id then skills[id] = profession end
     end
-    if not skillLineID or skillLineID <= 0 then return true end
-    if not ns.GetProfessionList then return false end
-    local professions = ns.GetProfessionList()
-    for index = 1, #professions do
-        if professions[index].skillLineID == skillLineID then
-            return (tonumber(professions[index].rank) or 0) >= rank
-        end
-        if ns.YieldForBudget then ns.YieldForBudget() end
-    end
-    return false
+    return skills
 end
 
-local function ProfessionRankRequirementsMet(required)
-    if type(required) ~= "table" then return true end
-    if not ns.GetProfessionList then return false end
-    local professions = ns.GetProfessionList()
-    local bySkill = {}
-    for index = 1, #professions do
-        bySkill[professions[index].skillLineID] = professions[index]
-        if ns.YieldForBudget then ns.YieldForBudget() end
+local function QuestSpellKnown(id)
+    -- Without a profession argument this checks the live player spellbook.
+    if ns.IsProfessionRecipeKnown then return ns.IsProfessionRecipeKnown(id) end
+    return (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id)) or false
+end
+
+local RANK_CAPS = { 75, 150, 225, 300 }
+local RANK_NAMES = { "Apprentice", "Journeyman", "Expert", "Artisan" }
+
+local function ProfessionRequirementsMet(questDB, questID, skills)
+    local pair = EntityValue(questDB, "requiredSkill", questID)
+    local id = tonumber(type(pair) == "table" and pair[1] or pair) or 0
+    local ranks = EntityValue(questDB, "requiredRanks", questID)
+    local spec = tonumber(EntityValue(questDB, "requiredSpecialization", questID)) or 0
+    if id <= 0 and spec <= 0 and (type(ranks) ~= "table" or not next(ranks)) then return true end
+
+    skills = skills or QuestProfessionSkills()
+    local requirement
+    if id > 0 then
+        local skill = skills[id]
+        local minimum = type(pair) == "table" and tonumber(pair[2]) or 0
+        if not skill or (tonumber(skill.rank) or 0) < minimum then return false end
+        requirement = minimum > 0 and string.format("%d %s", minimum, skill.name) or skill.name
     end
-    local found = false
-    local rankCaps = { [1] = 75, [2] = 150, [3] = 225, [4] = 300 }
-    for _, pair in pairs(required) do
-        if type(pair) == "table" then
-            local skillLineID, rank = tonumber(pair[1]), tonumber(pair[2])
-            if skillLineID and rank then
-                found = true
-                local profession = bySkill[skillLineID]
-                if profession then
-                    if rank < 0 then
-                        local cap = rankCaps[-rank]
-                        if cap and (tonumber(profession.maxRank) or 0) >= cap then return true end
-                    elseif (tonumber(profession.rank) or 0) >= rank then
-                        return true
+
+    -- requiredRanks uses training tiers, not skill points. Positive tiers
+    -- are alternatives. Negative tiers exclude that exact training rank.
+    if type(ranks) == "table" then
+        local needsRank, match
+        for _, entry in pairs(ranks) do
+            if type(entry) == "table" then
+                local skill, tier = skills[tonumber(entry[1])], tonumber(entry[2]) or 0
+                local cap = skill and tonumber(skill.maxRank) or 0
+                if tier < 0 and cap == RANK_CAPS[-tier] then return false end
+                if tier > 0 then
+                    needsRank = true
+                    if not match and RANK_CAPS[tier] and cap >= RANK_CAPS[tier] then
+                        match = RANK_NAMES[tier] .. " " .. skill.name
                     end
                 end
             end
         end
-        if ns.YieldForBudget then ns.YieldForBudget() end
+        if needsRank and not match then return false end
+        if match then requirement = requirement and (requirement .. " • " .. match) or match end
     end
-    return not found
+
+    -- A base profession ID means the player must still be unspecialized.
+    -- A branch ID is the profession spell, independent of class talents.
+    if spec > 0 then
+        local enums = _G.LibQuestieDB and _G.LibQuestieDB.Enum or {}
+        local base
+        for key, value in pairs(enums.professionKeys or {}) do
+            if tonumber(value) == spec then base = key break end
+        end
+        if base then
+            if not skills[spec] then return false end
+            for key, spellID in pairs(enums.specializationKeys or {}) do
+                if key:find(base .. "_", 1, true) == 1 and QuestSpellKnown(spellID) then return false end
+            end
+            requirement = (requirement or skills[spec].name) .. " • No specialization"
+        else
+            if not QuestSpellKnown(spec) then return false end
+            local name = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spec))
+                or (GetSpellInfo and GetSpellInfo(spec))
+            if name then requirement = requirement and (requirement .. " • " .. name) or name end
+        end
+    end
+    return true, requirement and ("Requires " .. requirement)
 end
 
 local function ReputationValue(factionID)
@@ -484,7 +530,7 @@ local function ReputationRequirementMet(required, maximum)
     return maximum and current <= threshold or current >= threshold
 end
 
-local function QuestRequirementsMet(questDB, questID)
+local function QuestRequirementsMet(questDB, questID, skills)
     if IsKnownUnavailableQuest(questID) then return false end
     if ns.IsQuestEventAvailable and not ns.IsQuestEventAvailable(questDB, questID) then return false end
     local level = UnitLevel and UnitLevel("player") or 0
@@ -523,21 +569,11 @@ local function QuestRequirementsMet(questDB, questID)
     if ns.YieldForBudget then ns.YieldForBudget() end
 
     local requiredSpell = tonumber(EntityValue(questDB, "requiredSpell", questID)) or 0
-    if requiredSpell > 0 then
-        local known = (IsPlayerSpell and IsPlayerSpell(requiredSpell)) or (IsSpellKnown and IsSpellKnown(requiredSpell))
-        if not known then return false end
-    end
-    local requiredSpec = tonumber(EntityValue(questDB, "requiredSpecialization", questID)) or 0
-    if requiredSpec > 0 and GetSpecialization and GetSpecializationInfo then
-        local specIndex = GetSpecialization()
-        local specID = specIndex and select(1, GetSpecializationInfo(specIndex))
-        if specID ~= requiredSpec then return false end
-    end
-    if not ProfessionRequirementMet(EntityValue(questDB, "requiredSkill", questID)) then return false end
-    if not ProfessionRankRequirementsMet(EntityValue(questDB, "requiredRanks", questID)) then return false end
+    if requiredSpell > 0 and not QuestSpellKnown(requiredSpell) then return false end
+    if requiredSpell < 0 and QuestSpellKnown(-requiredSpell) then return false end
     if not ReputationRequirementMet(EntityValue(questDB, "requiredMinRep", questID), false) then return false end
     if not ReputationRequirementMet(EntityValue(questDB, "requiredMaxRep", questID), true) then return false end
-    return true
+    return ProfessionRequirementsMet(questDB, questID, skills)
 end
 
 local function JoinNames(entity, ids, limit)
@@ -601,6 +637,7 @@ ns.QuestData = {
     HasChainPrerequisite = QuestHasChainPrerequisite,
     ChainRequirementsMet = QuestChainRequirementsMet,
     RequirementsMet = QuestRequirementsMet,
+    ProfessionSkills = QuestProfessionSkills,
     Starter = QuestStarter,
 }
 
@@ -650,9 +687,12 @@ local function BuildQuestRows()
     local rows = {}
     for index = 1, #candidates do
         local questID = candidates[index]
+        local available, requirement
         if not IsQuestComplete(questID) and not IsQuestInLog(questID)
-            and not (ns.IsQuestHidden and ns.IsQuestHidden(questID))
-            and QuestRequirementsMet(questDB, questID) then
+            and not (ns.IsQuestHidden and ns.IsQuestHidden(questID)) then
+            available, requirement = QuestRequirementsMet(questDB, questID)
+        end
+        if available then
             local source, icon, starterKind = QuestStarter(questDB, npcDB, itemDB, questID, objectDB)
             if source then
                 local name = EntityValue(questDB, "name", questID) or ("Quest " .. tostring(questID))
@@ -670,8 +710,8 @@ local function BuildQuestRows()
                 rows[#rows + 1] = {
                     key = "instance-quest-" .. tostring(questID),
                     label = questLevel > 0 and string.format("%s (Level %d)", name, questLevel) or name,
-                    detail = source,
-                    tooltip = source,
+                    detail = requirement and (requirement .. " • " .. source) or source,
+                    tooltip = requirement and (requirement .. "\n" .. source) or source,
                     state = "info",
                     icon = icon or QUEST_ICON,
                     onRightClick = function(owner)

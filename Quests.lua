@@ -53,7 +53,7 @@ local candidateIndexOwner
 local starterCandidateCache = {}
 local starterIndexOwner
 local pvpCandidateCache = {}
-local specialCandidateCache = { profession = {}, class = {}, event = {} }
+local specialCandidateCache = { ids = {}, profession = {} }
 local zoneResultCache = {}
 local questStateRevision = 0
 local reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions
@@ -66,6 +66,7 @@ local buybackScanQueued = false
 local nearbyQuestWatch = { quests = {} }
 local nearbyLowLevelQuests = {}
 local nearbyLowLevelQuestCount = 0
+local nearbyProfessionQuestCount = 0
 
 local function IsSecret(value)
     return _G.issecretvalue and _G.issecretvalue(value)
@@ -615,9 +616,22 @@ end
 
 local function QuestRecordCategories(questDB, questID)
     local areaOrSort = tonumber(ns.QuestData.Value(questDB, "zoneOrSort", questID))
-    local profession = ProfessionSortSet()[areaOrSort] ~= nil
+    local profession = ProfessionSortSet()[areaOrSort]
         or HasRequirement(ns.QuestData.Value(questDB, "requiredSkill", questID))
-        or HasRequirement(ns.QuestData.Value(questDB, "requiredRanks", questID))
+        or HasRequirement(ns.QuestData.Value(questDB, "requiredSpecialization", questID))
+    if not profession then
+        -- A negative rank excludes characters with a training tier. It
+        -- doesn't make the quest specific to members of that profession.
+        local ranks = ns.QuestData.Value(questDB, "requiredRanks", questID)
+        if type(ranks) == "table" then
+            for _, pair in pairs(ranks) do
+                if type(pair) == "table" and (tonumber(pair[2]) or 0) > 0 then
+                    profession = true
+                    break
+                end
+            end
+        end
+    end
     local class = ClassSortSet()[areaOrSort] ~= nil
         or (tonumber(ns.QuestData.Value(questDB, "requiredClasses", questID)) or 0) > 0
     local event = ns.GetQuestEventCategory and select(1, ns.GetQuestEventCategory(questDB, questID)) ~= nil
@@ -756,7 +770,7 @@ local function NearbyQuestStateChanged(nextState, nextCount)
 end
 
 local function RefreshNearbyLowLevelQuests()
-    local nextState, nextCount = {}, 0
+    local nextState, nextCount, professionCount = {}, 0, 0
     local watch = nearbyQuestWatch
     if ns.Get("questNearbyLowLevelAlerts") and watch and watch.mapID and next(watch.quests or {})
         and C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
@@ -782,6 +796,7 @@ local function RefreshNearbyLowLevelQuests()
                     if dx * dx + dy * dy <= radiusSquared then
                         nextState[questID] = true
                         nextCount = nextCount + 1
+                        if specialCandidateCache.profession[questID] then professionCount = professionCount + 1 end
                         break
                     end
                 end
@@ -792,25 +807,27 @@ local function RefreshNearbyLowLevelQuests()
     local changed = NearbyQuestStateChanged(nextState, nextCount)
     nearbyLowLevelQuests = nextState
     nearbyLowLevelQuestCount = nextCount
+    nearbyProfessionQuestCount = professionCount
     if changed and ns.RefreshVisibleTrackerAttention then
         ns.RefreshVisibleTrackerAttention()
     end
 end
 
-local function PrepareNearbyQuestWatch(candidates, questDB, npcDB, itemDB, objectDB, areaID, mapID)
+local function PrepareNearbyQuestWatch(candidates, professions, questDB, npcDB, itemDB, objectDB, areaID, mapID)
     local watch = { areaID = tonumber(areaID), mapID = tonumber(mapID), quests = {} }
     if ns.Get("questNearbyLowLevelAlerts") and watch.areaID and watch.mapID then
         local playerLevel = UnitLevel and UnitLevel("player") or 0
         local trivialRange = TrivialQuestRange()
-        for index = 1, #(candidates or {}) do
-            local candidate = candidates[index]
-            local questLevel = tonumber(candidate.questLevel) or 0
-            if questLevel > 0 and questLevel - playerLevel < -trivialRange then
-                local points = QuestProximityPoints(questDB, npcDB, itemDB, objectDB,
-                    candidate.id, watch.areaID, watch.mapID)
-                if #points > 0 then watch.quests[candidate.id] = { points = points } end
+        for _, group in ipairs({ candidates or {}, professions }) do
+            for _, candidate in ipairs(group) do
+                local questLevel = tonumber(candidate.questLevel) or 0
+                if questLevel > 0 and questLevel - playerLevel < -trivialRange then
+                    local points = QuestProximityPoints(questDB, npcDB, itemDB, objectDB,
+                        candidate.id, watch.areaID, watch.mapID)
+                    if #points > 0 then watch.quests[candidate.id] = { points = points } end
+                end
+                if ns.YieldForBudget then ns.YieldForBudget() end
             end
-            if ns.YieldForBudget then ns.YieldForBudget() end
         end
     end
     nearbyQuestWatch = watch
@@ -1260,24 +1277,27 @@ local function StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, areaID)
     starterIndexOwner = coroutine.running()
     local buildingCache = {}
     local buildingPvPCache = {}
-    local buildingSpecialCache = { profession = {}, class = {}, event = {} }
+    local buildingSpecialCache = { ids = {}, profession = {} }
     local buildingAreaCache = not candidateCache.__complete and not candidateIndexOwner and {} or nil
     local npcAreaCache, objectAreaCache = {}, {}
     local ids = type(questDB.GetAllIds) == "function" and questDB.GetAllIds() or {}
     for index = 1, #ids do
         local questID = ids[index]
-        if IsPvPQuest(questDB, questID) then buildingPvPCache[#buildingPvPCache + 1] = questID end
         local professionQuest, classQuest, eventQuest, areaOrSort = QuestRecordCategories(questDB, questID)
         AddAreaCandidate(buildingAreaCache, areaOrSort, questID)
-        if professionQuest then
-            buildingSpecialCache.profession[#buildingSpecialCache.profession + 1] = questID
+        if professionQuest or classQuest or eventQuest then
+            buildingSpecialCache.ids[#buildingSpecialCache.ids + 1] = questID
         end
-        if classQuest then buildingSpecialCache.class[#buildingSpecialCache.class + 1] = questID end
-        if eventQuest then buildingSpecialCache.event[#buildingSpecialCache.event + 1] = questID end
-        -- Event quests belong to the holiday even while standing beside the
-        -- giver. Keep the index independent of whether the event is active.
+        if professionQuest then
+            buildingSpecialCache.profession[questID] = professionQuest
+        elseif IsPvPQuest(questDB, questID) then
+            buildingPvPCache[#buildingPvPCache + 1] = questID
+        end
+        -- Keep these quests out of every zone before applying display limits
+        -- or totals, including when the player stands beside the quest giver.
+        local zoneQuest = not eventQuest and not professionQuest
         local seenAreas = {}
-        local startedBy = not eventQuest and ns.QuestData.Value(questDB, "startedBy", questID)
+        local startedBy = zoneQuest and ns.QuestData.Value(questDB, "startedBy", questID)
         if type(startedBy) == "table" then
             if type(startedBy[1]) == "table" then
                 for _, npcID in pairs(startedBy[1]) do
@@ -1311,7 +1331,7 @@ local function StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, areaID)
                 end
             end
         end
-        if not eventQuest and not next(seenAreas) then
+        if zoneQuest and not next(seenAreas) then
             AddStarterCandidate(buildingCache, seenAreas,
                 areaOrSort, questID)
         end
@@ -1421,16 +1441,17 @@ local function QuestScore(questDB, questID, source)
     return score, questLevel
 end
 
-local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier)
+local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier, skills)
     if ExcludedFromQuestProgress(questID) then return nil end
     local specialFlags = tonumber(data.Value(questDB, "specialFlags", questID)) or 0
     local questFlags = tonumber(data.Value(questDB, "questFlags", questID)) or 0
     local recurring = BitSet(specialFlags, 1) or BitSet(questFlags, 4096) or BitSet(questFlags, 32768)
     if recurring or data.IsComplete(questID) or data.IsInLog(questID)
-        or (ns.IsQuestHidden and ns.IsQuestHidden(questID))
-        or not data.RequirementsMet(questDB, questID) then
+        or (ns.IsQuestHidden and ns.IsQuestHidden(questID)) then
         return nil
     end
+    local available, requirement = data.RequirementsMet(questDB, questID, skills)
+    if not available then return nil end
 
     local source, icon, starterKind = data.Starter(questDB, npcDB, itemDB, questID, objectDB)
     if not source then return nil end
@@ -1439,6 +1460,7 @@ local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, x
         id = questID,
         name = data.Value(questDB, "name", questID) or ("Quest " .. tostring(questID)),
         source = source,
+        professionRequirement = requirement,
         starterKind = starterKind,
         icon = icon,
         questLevel = questLevel,
@@ -1449,37 +1471,12 @@ local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, x
     }
 end
 
-local function KnownProfessionQuestContext()
-    local skillLines, sorts = {}, {}
-    local professions = ns.GetProfessionList and ns.GetProfessionList() or {}
-    for index = 1, #professions do
-        local skillLineID = tonumber(professions[index].skillLineID)
-        if skillLineID then skillLines[skillLineID] = true end
-        if ns.YieldForBudget then ns.YieldForBudget() end
-    end
+-- Some entries have only a profession category (for example Cooking).
+-- Match the current character without inventing a numeric threshold.
+local function SortedProfessionName(sortName, skills)
     local enums = _G.LibQuestieDB and _G.LibQuestieDB.Enum or {}
-    local professionKeys, sortKeys = enums.professionKeys or {}, enums.sortKeys or {}
-    for index = 1, #PROFESSION_SORT_NAMES do
-        local name = PROFESSION_SORT_NAMES[index]
-        if skillLines[tonumber(professionKeys[name])] then
-            local sortID = tonumber(sortKeys[name])
-            if sortID then sorts[sortID] = true end
-        end
-    end
-    return skillLines, sorts
-end
-
-local function ProfessionQuestApplies(questDB, questID, skillLines, sorts)
-    local required = ns.QuestData.Value(questDB, "requiredSkill", questID)
-    if type(required) == "table" and skillLines[tonumber(required[1])] then return true end
-    local ranks = ns.QuestData.Value(questDB, "requiredRanks", questID)
-    if type(ranks) == "table" then
-        for _, pair in pairs(ranks) do
-            if type(pair) == "table" and skillLines[tonumber(pair[1])] then return true end
-            if ns.YieldForBudget then ns.YieldForBudget() end
-        end
-    end
-    return sorts[tonumber(ns.QuestData.Value(questDB, "zoneOrSort", questID))] == true
+    local id = enums.professionKeys and tonumber(enums.professionKeys[sortName])
+    return skills[id] and skills[id].name
 end
 
 local function ClassQuestApplies(questDB, questID)
@@ -1550,7 +1547,8 @@ local function CandidatesForDungeons(data, questDB, npcDB, itemDB, objectDB, xpM
             local ids = CandidateIDs(questDB, definition.areas[areaIndex])
             for questIndex = 1, #ids do
                 local questID = ids[questIndex]
-                if not seen[questID] and not claimed[questID] and not IsPvPQuest(questDB, questID) then
+                if not seen[questID] and not claimed[questID] and not specialCandidateCache.profession[questID]
+                    and not IsPvPQuest(questDB, questID) then
                     seen[questID] = true
                     local candidate = QuestCandidate(
                         data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier)
@@ -1578,29 +1576,16 @@ local function CandidatesForDungeons(data, questDB, npcDB, itemDB, objectDB, xpM
     return groups
 end
 
-local function SpecialCandidateIDs(questDB, npcDB, itemDB, objectDB)
-    StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, nil)
-    local ids, seen = {}, {}
-    for _, kind in ipairs({ "event", "profession", "class" }) do
-        for index = 1, #(specialCandidateCache[kind] or {}) do
-            local questID = specialCandidateCache[kind][index]
-            if not seen[questID] then
-                seen[questID] = true
-                ids[#ids + 1] = questID
-            end
-        end
-    end
-    return ids
-end
-
 local function CandidatesForSpecialCategories(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
     local result = { profession = {}, class = {}, events = {} }
-    local skillLines, professionSorts = KnownProfessionQuestContext()
-    local ids = SpecialCandidateIDs(questDB, npcDB, itemDB, objectDB)
+    StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, nil)
+    local skills = data.ProfessionSkills()
+    local ids = specialCandidateCache.ids
     for index = 1, #ids do
         local questID = ids[index]
-        if not IsPvPQuest(questDB, questID) then
-            local candidate = QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier)
+        local profession = specialCandidateCache.profession[questID]
+        if profession or not IsPvPQuest(questDB, questID) then
+            local candidate = QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier, skills)
             if candidate then
                 local eventKey, eventName
                 if ns.GetActiveQuestEventCategory then
@@ -1613,8 +1598,13 @@ local function CandidatesForSpecialCategories(data, questDB, npcDB, itemDB, obje
                         result.events[eventKey] = event
                     end
                     event.candidates[#event.candidates + 1] = candidate
-                elseif ProfessionQuestApplies(questDB, questID, skillLines, professionSorts) then
-                    result.profession[#result.profession + 1] = candidate
+                elseif profession then
+                    if not candidate.professionRequirement and type(profession) == "string" then
+                        candidate.professionRequirement = SortedProfessionName(profession, skills)
+                    end
+                    if profession == true or candidate.professionRequirement then
+                        result.profession[#result.profession + 1] = candidate
+                    end
                 elseif ClassQuestApplies(questDB, questID) then
                     result.class[#result.class + 1] = candidate
                 end
@@ -1635,7 +1625,8 @@ local function QuestRow(candidate, zone)
     local rewards = {}
     if candidate.xp > 0 then rewards[#rewards + 1] = FormatNumber(candidate.xp) .. " XP" end
     if candidate.money and candidate.money > 0 then rewards[#rewards + 1] = FormatMoney(candidate.money) end
-    local tooltip = candidate.source
+    local requirement = candidate.professionRequirement
+    local tooltip = requirement and (requirement .. "\n" .. candidate.source) or candidate.source
     if #rewards > 0 then tooltip = tooltip .. "\nRewards: " .. table.concat(rewards, ", ") end
     local context = {
         id = candidate.id,
@@ -1650,7 +1641,7 @@ local function QuestRow(candidate, zone)
     local row = {
         key = "zone-quest-" .. tostring(candidate.id),
         label = label,
-        detail = candidate.source,
+        detail = requirement and (requirement .. " • " .. candidate.source) or candidate.source,
         tooltip = tooltip,
         state = "info",
         icon = candidate.icon or QUEST_ICON,
@@ -1892,6 +1883,9 @@ local function AppendQuestCategoryRows(rows, category)
         end,
         state = "info",
         icon = category.icon or category.candidates[1].icon or QUEST_ICON,
+        attention = category.id == "profession" and function()
+            return nearbyProfessionQuestCount > 0 and "warning" or nil
+        end or nil,
         onClick = function() ToggleExpanded(categoryKey) end,
         clickHint = function()
             return CategoryExpanded() and "Click to collapse this quest category."
@@ -1940,7 +1934,8 @@ local function AppendZoneRows(rows, zone, options)
         disclosure = true,
         expanded = ZoneExpanded,
         attention = function()
-            return options.nearbyCurrent and nearbyLowLevelQuestCount > 0 and "warning" or nil
+            return options.nearbyCurrent and nearbyLowLevelQuestCount > nearbyProfessionQuestCount
+                and "warning" or nil
         end,
     }
     rows[#rows + 1] = summary
@@ -2035,9 +2030,8 @@ local function Build()
         end
     end
 
-    -- Dungeon quests stay together globally even when their giver happens to
-    -- stand in the current zone. Holiday quests have their own index. The
-    -- current zone takes precedence over class and profession categories.
+    -- The starter index already separates profession and event quests.
+    -- The current zone retains priority over the class category.
     local currentZone, currentQuestIDs = nil, {}
     for index = 1, #zones do
         local zone = zones[index]
@@ -2058,15 +2052,14 @@ local function Build()
         end
     end
 
-    PrepareNearbyQuestWatch(currentZone and currentZone.candidates or nil,
-        questDB, npcDB, itemDB, objectDB, currentAreaID, currentMapID)
-
     local specialCached = CachedCandidatesForSpecialCategories(
         data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
     local specialExcluded = CopyTable(dungeonQuestIDs)
     for questID in pairs(currentQuestIDs) do specialExcluded[questID] = true end
     local professionCandidates = ApplyQuestPresentation(
         WithoutQuestIDs(specialCached.profession, specialExcluded), false)
+    PrepareNearbyQuestWatch(currentZone and currentZone.candidates, professionCandidates,
+        questDB, npcDB, itemDB, objectDB, currentAreaID, currentMapID)
     local classCandidates = ApplyQuestPresentation(
         WithoutQuestIDs(specialCached.class, specialExcluded), false)
     local eventCategories = {}
@@ -2271,7 +2264,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         buybackSnapshot = {}
     elseif event == "ADDON_LOADED" and (...) == "QuestieDB" then
         candidateCache, starterCandidateCache, pvpCandidateCache = {}, {}, {}
-        specialCandidateCache = { profession = {}, class = {}, event = {} }
+        specialCandidateCache = { ids = {}, profession = {} }
         classSortSet, professionSortSet = nil, nil
         reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions,
             dungeonAreaNames, dungeonAreaEntrances = nil, nil, nil, nil, nil, nil, nil, nil

@@ -102,10 +102,8 @@ Version 0.9.2 includes:
 - a Quest Progress section tracking zones the character has actually entered
   outside flight-path travel, with combined player-level XP and coin rewards
   and conservative QuestieDB filtering using the quest's
-  actual minimum level plus class, race and profession eligibility without
-  exposing locations, routes or objectives; direct ungated starts are listed,
-  including the first quest of a
-  chain, while every quest carrying a recorded prerequisite is omitted; known
+  actual minimum level plus class, race and profession eligibility. Follow-up
+  quests appear once their recorded prerequisites are satisfied. Known
   cross-flavor and beta-only records are suppressed using upstream availability
   research, and holiday/event-only quests remain hidden unless WoW's live
   calendar reports their specific event as active;
@@ -114,8 +112,10 @@ Version 0.9.2 includes:
   their quests; a global dungeon category groups eligible quests by dungeon
   without requiring a prior visit; separate top-level categories collect
   applicable profession, class and PvP quests plus quests for the currently
-  active holiday or event; every quest appears in only one category, with
-  dungeon grouping taking priority over zone and special-category placement;
+  active holiday or event. Profession quests show their skill requirements
+  and stay together even when the giver is in the current zone or a dungeon.
+  Active holiday quests retain their event category. Each quest appears once
+  in Quest Progress;
 - a separate `Library Collection (donated/total)` section for the obtainable
   Forever collection,
   showing current-zone books first, collected books with their faction turn-in,

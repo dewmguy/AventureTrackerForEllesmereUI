@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.123 - 2026-12-20
+
+- Moved profession quests out of zone and dungeon lists. Eligible quests
+  show the required skill alongside the quest giver. Nearby alerts follow
+  the quest into the Profession quests group.
+- Corrected profession rank and specialization checks and suppressed six
+  incomplete duplicates, including The Origins of Smithing. It now appears
+  once at level 40 with 210 Blacksmithing.
+
 ## 0.9.122 - 2026-12-20
 
 - Hid capital city cloth donations and their Additional Runecloth follow-ups
