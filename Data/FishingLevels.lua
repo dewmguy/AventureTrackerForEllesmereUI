@@ -195,3 +195,71 @@ ns.FishingLevelSource = {
     revision = "2f4a6b02e25ef5f4ab025a14b09f48c352948c3a",
     url = "https://github.com/rynmon/OneCast",
 }
+
+-- Cooking targets by raw fish ID. Each water references an existing Explore
+-- Azeroth landmark, or a named stretch of water when there is no suitable pin.
+-- The pin marks the water to look for, never a live school. See the fishing
+-- source notes in docs/DATA_SOURCES_AND_LICENSES.md.
+local trout = {
+    { 1434, 518 }, -- Lake Nazferiti
+    { 1445, "The Dragonmurk" },
+    { 1416, 450 }, -- Misty Shore
+    { 1435, 547 }, -- Pool of Tears
+    { 1417, 568 }, -- Thandol Span
+    { 1422, 961 }, { 1425, 606 }, { 1444, "Verdantis River" },
+    { 1447, 857 }, { 1450, 701 }, { 1448, 866 }, { 1449, 622 },
+}
+local startingLakes = { { 1429, 131 }, { 1420, 227 }, { 1426, 102 }, { 1438, 88 }, { 1412, "Stonebull Lake" } }
+local rivers = { { 1433, 363 }, { 1432, 318 }, { 1413, 477 }, { 1439, 343 }, { 1453, "Stormwind canals", "Stormwind City" } }
+local coast = { { 1413, 474 }, { 1436, "Longshore" }, { 1439, "Auberdine shoreline" } }
+local ocean = { { 1434, "Booty Bay docks" }, { 1417, 566 }, { 1445, "Dustwallow Bay" }, { 1435, 551 }, { 1443, "Sar'theris Strand" } }
+local deepCoast = { { 1446, 653 }, { 1444, 985 }, { 1447, 842 } }
+local highLakes = { { 1422, 961 }, { 1450, 701 }, { 1444, "Verdantis River" }, { 1447, 857 } }
+local stormBay = { { 1447, 841 } }
+local artisanLakes = { { 1423, 886 }, { 1452, 1003 }, { 1444, "Jademir Lake" } }
+local WATERS_BY_FISH = {
+    [8365] = trout, [6291] = startingLakes, [6289] = rivers, [6308] = rivers,
+    [6303] = coast, [6361] = coast, [6362] = ocean, [4603] = ocean,
+    [6317] = { { 1432, 318 } }, [6522] = { { 1413, 477 } },
+    [13754] = deepCoast, [13755] = deepCoast, [13756] = deepCoast,
+    [13758] = highLakes, [13759] = highLakes, [13760] = highLakes,
+    [13888] = stormBay, [13893] = stormBay, [13889] = artisanLakes, [13890] = artisanLakes,
+    [21071] = { { 1424, "River east of Southshore" }, { 1432, 318 }, { 1442, 922 } },
+    [21153] = { { 1416, 450 }, { 1434, "River by Nesingwary's Expedition" } },
+    [251524] = { { 1433, "River south of Stonewatch Keep" } },
+}
+local SCHOOL_FISH = { [21071] = true, [21153] = true, [251524] = true }
+
+function ns.IsFishingMaterial(itemID)
+    return WATERS_BY_FISH[itemID] ~= nil
+end
+
+function ns.GetFishingMaterialSpot(itemID, mapID, skill)
+    local waters = WATERS_BY_FISH[itemID]
+    if not waters then return end
+    local zones = ns.ExplorationZones or {}
+    local current = zones[mapID]
+    local best
+    for _, spot in ipairs(waters) do
+        local zone = zones[spot[1]]
+        local area = zone and zone.areas[spot[2]]
+        local water = area and area[4] or spot[2]
+        local name = zone and zone.name or spot[3]
+        local target = spotByName[water] or byName[name]
+        if type(water) == "string" and name and target then
+            local minimum = spotByName[water] and math.max(1, target - 95) or minimumByName[name]
+            -- A local fishing spot is preferable when the player can cast
+            -- there. Otherwise favor the easiest waters on the same continent.
+            local localWater = mapID == spot[1] and (not minimum or not skill or skill >= minimum)
+            local sameContinent = current and zone and current.continent == zone.continent
+            if localWater or not best or target < best.target
+                or (target == best.target and sameContinent and not best.sameContinent) then
+                best = { mapID = spot[1], zone = name, water = water, target = target,
+                    minimum = minimum, school = SCHOOL_FISH[itemID],
+                    x = area and area[2], y = area and area[3], sameContinent = sameContinent }
+                if localWater then return best end
+            end
+        end
+    end
+    return best
+end

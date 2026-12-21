@@ -59,6 +59,21 @@ book-location snapshot; retained notices are in the root
 - Required notice: credit OneCast/rynmon and link the MIT declaration. Preserve
   its documented attribution to the Classic databases behind baseline values.
 
+### Fishing locations for Cooking
+
+The suggestions in `Data/FishingLevels.lua` use raw ingredient IDs from the
+bundled recipe catalogue. Each pin references a named landmark in the existing
+OpenMap-derived exploration table below. A pin identifies the fishing area.
+School positions vary. Waters without a suitable landmark get a name only.
+
+Research checked December 20, 2026 included the
+[Forever Fishing Co. zone guides](https://foreverfishing.co/fishing/stranglethorn-vale/),
+the [WoW Forever fishing guide](https://www.icy-veins.com/wow-forever/fishing/),
+and [WoW Camp's Whimsyfin notes](https://wowcamp.fun/en/guides/fishing/).
+The suggestions are hand-selected. No guide text, catch rates, or external
+coordinate tables were imported. Skill estimates use the existing zone and
+subzone thresholds above.
+
 ### Explore Azeroth
 
 The [Explorer reward](https://www.wowhead.com/forever/achievement=62382/explorer)

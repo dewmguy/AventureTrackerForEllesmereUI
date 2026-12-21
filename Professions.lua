@@ -1363,6 +1363,21 @@ local function ObservedGatheringSummary(mapID, kind, zoneName, fallbackIcon)
             AddContainerContents(childRows, row, mapID, item, name, DisplayName, fallbackIcon)
             if ns.YieldForBudget then ns.YieldForBudget() end
         end
+        local unassigned = bucket.unassignedLoot
+        if unassigned then
+            childRows[#childRows + 1] = {
+                key = "observed-356-unassigned-" .. tostring(mapID),
+                label = "Container loot",
+                detail = DisplayName(unassigned) .. " • Choose a source",
+                tooltip = "Select the container you opened, or mark this as a direct catch.",
+                icon = MiningItemIcon(unassigned, fallbackIcon),
+                visible = ExpandedNow,
+                indentLevel = 1,
+                state = "info",
+                onClick = function(owner) ns.AssignFishingLoot(owner, mapID, unassigned) end,
+                clickHint = "Click to choose a source.",
+            }
+        end
         tooltip = table.concat(catchLines, "\n")
     else
         tooltip = string.format("Account-wide observations recorded by Adventure Tracker in this zone. Sample: %d %s. This history stays local and is never uploaded.",
@@ -2458,7 +2473,7 @@ local function BuildProfessionRows(profession, professions, mapID, zoneName, inv
         AddRecipePlan(rows, profession, professions, mapID, inventoryOnly)
     elseif GATHERING_KINDS[profession.skillLineID] and ns.Get("showProfessionSynergy")
         and ns.AddProfessionGatheringRouteRows then
-        ns.AddProfessionGatheringRouteRows(rows, profession, professions)
+        ns.AddProfessionGatheringRouteRows(rows, profession, professions, mapID)
     end
     AppendRows(rows, stable.foodRows)
     -- Gear upgrades are a separate equipment recommendation and never replace

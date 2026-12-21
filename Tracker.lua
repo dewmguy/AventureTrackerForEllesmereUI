@@ -804,7 +804,7 @@ local function AcquireRow(index)
         end
         if self.data and self.data.onClick then
             BeginDisclosureInteraction(self, self.data)
-            local ok, message = pcall(self.data.onClick)
+            local ok, message = pcall(self.data.onClick, self)
             if not ok then
                 if self.data.key then pendingDisclosuresByKey[self.data.key] = nil end
                 SetDisclosureActivity(self, false)

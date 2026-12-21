@@ -547,33 +547,12 @@ local function ItemTradeClassification(itemID)
     end
 end
 
-local fishingMaterialCache
-
-local function FishingMaterials()
-    if fishingMaterialCache then return fishingMaterialCache end
-    fishingMaterialCache = {}
-    local foodRecipes = ns.CookingFoodRecipes or {}
-    local vendorPrices = ns.RecipeCatalogData and ns.RecipeCatalogData.buy or {}
-    for _, entry in ipairs(ns.GetRecipeCatalogForProfession(185) or {}) do
-        if foodRecipes[entry.spellID] then
-            for _, reagent in ipairs(entry.reagents or {}) do
-                if not vendorPrices[reagent.itemID] then
-                    fishingMaterialCache[reagent.itemID] = true
-                end
-                if ns.YieldForBudget then ns.YieldForBudget() end
-            end
-        end
-        if ns.YieldForBudget then ns.YieldForBudget() end
-    end
-    return fishingMaterialCache
-end
-
 local function RawGatheringMaterial(gatheringSkillLineID, itemID)
     if gatheringSkillLineID == 186 then
         local source = ns.GetMiningMaterialSource and ns.GetMiningMaterialSource(itemID)
         return source and (source.action == "mine" or source.action == "gather") or false
     end
-    if gatheringSkillLineID == 356 then return FishingMaterials()[itemID] == true end
+    if gatheringSkillLineID == 356 then return ns.IsFishingMaterial(itemID) end
 
     local classID, subClassID = ItemTradeClassification(itemID)
     if classID ~= TRADE_GOODS_CLASS then return false end
@@ -714,16 +693,39 @@ local function ToggleGatheringRoute(gatherer, consumer)
     end
 end
 
+local function FishingDirections(material, mapID, skill)
+    local spot = ns.GetFishingMaterialSpot(material.itemID, mapID, skill)
+    if not spot then return end
+    local place = spot.water .. ", " .. spot.zone
+    local where = spot.school and ("Look for schools at " .. place) or ("Fish in open water at " .. place)
+    local detail = place
+    if spot.x and spot.y then
+        detail = string.format("%s (%.1f, %.1f)", place, spot.x, spot.y)
+        material.pin = function()
+            ns.ActivateMapPin(spot.mapID, spot.x, spot.y, material.name .. " • " .. place,
+                ns.Get("questPlaceMapPinsDirectly"))
+        end
+    end
+    material.detail = detail
+    material.place = place
+    local hint = string.format("%d Fishing recommended.", spot.target)
+    if spot.minimum and skill < spot.minimum then
+        hint = string.format("Reach %d Fishing to cast here • %d recommended.", spot.minimum, spot.target)
+    end
+    return string.format("%s\n%s. %s", material.name, where, hint)
+end
+
 local function GatheringTargetSummary(targets)
     local parts = {}
     for index = 1, math.min(3, #targets) do
         parts[#parts + 1] = string.format("%dx %s", targets[index].need, targets[index].name)
     end
     if #targets > 3 then parts[#parts + 1] = string.format("+%d more", #targets - 3) end
+    if #targets == 1 and targets[1].place then parts[#parts + 1] = targets[1].place end
     return table.concat(parts, " • ")
 end
 
-function ns.AddProfessionGatheringRouteRows(rows, gatherer, professions)
+function ns.AddProfessionGatheringRouteRows(rows, gatherer, professions, mapID)
     local consumers = GATHERING_CONSUMERS[tonumber(gatherer.skillLineID)]
     if not consumers then return false end
     local added = false
@@ -740,6 +742,14 @@ function ns.AddProfessionGatheringRouteRows(rows, gatherer, professions)
                 local recipeName = SpellName(candidate.entry.spellID, candidate.entry.productID)
                 local crafts = math.max(1, tonumber(candidate.expectedCrafts) or 1)
                 local targetSkill = tonumber(candidate.target) or tonumber(consumer.rank) or 0
+                local fishing = tonumber(gatherer.skillLineID) == 356
+                local directions = {}
+                if fishing then
+                    local skill = (tonumber(gatherer.rank) or 0) + (tonumber(gatherer.rankBonus) or 0)
+                    for _, material in ipairs(targets) do
+                        directions[#directions + 1] = FishingDirections(material, mapID, skill)
+                    end
+                end
                 local function ExpandedNow() return GatheringRouteExpanded(gatherer, consumer) end
                 rows[#rows + 1] = {
                     key = string.format("profession-gathering-route-%s-%s",
@@ -748,7 +758,9 @@ function ns.AddProfessionGatheringRouteRows(rows, gatherer, professions)
                         return string.format("%s Gather for %s", ExpandedNow() and "−" or "+", consumer.name)
                     end,
                     detail = GatheringTargetSummary(targets),
-                    tooltip = string.format(
+                    tooltip = #directions > 0 and (table.concat(directions, "\n\n")
+                        .. string.format("\n\nCook %dx %s to reach %d %s.", crafts, recipeName, targetSkill, consumer.name))
+                        or string.format(
                         "Gather these materials, then craft about %d %s to work toward %d %s. Counts account for matching materials already in your bags.",
                         crafts, PluralCraftName(recipeName, crafts), targetSkill, consumer.name),
                     state = "info",
@@ -766,8 +778,9 @@ function ns.AddProfessionGatheringRouteRows(rows, gatherer, professions)
                     rows[#rows + 1] = {
                         key = string.format("profession-gathering-material-%s-%s-%s",
                             tostring(gatherer.skillLineID), tostring(consumer.skillLineID), tostring(material.itemID)),
-                        label = string.format("Gather %dx %s", material.need, material.name),
-                        detail = string.format("For %s's %s skill-up route.", consumer.name, recipeName),
+                        label = string.format("%s %dx %s", fishing and "Catch" or "Gather", material.need, material.name),
+                        detail = material.detail or string.format("For %s's %s skill-up route.", consumer.name, recipeName),
+                        onClick = material.pin,
                         tooltipFunc = ItemTooltip(material.itemID),
                         state = "info",
                         icon = ItemIcon(material.itemID),

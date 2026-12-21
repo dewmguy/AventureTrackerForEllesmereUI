@@ -230,10 +230,14 @@ Version 0.9.2 includes:
   name in each row;
 - one current-zone Fishing opportunity row recommending a named lake, river,
   shoreline or city fishing area when a reliable suggestion is known, together
-  with a concise recommended skill and possible catches in the tooltip
+  with a concise recommended skill and possible catches in the tooltip.
+  **Gather for Cooking** suggests waters for the fish you still need.
+  Expand the row and click a fish with coordinates to pin the fishing area.
 - account-wide fishing and skinning history stored locally by zone. Fishing
-  ranks items by the number of successful casts that yielded each item.
-  Expand a fished bottle or chest to see its contents after opening it.
+  shows the percentage of successful casts that yielded each item. Two
+  Stranglekelp on one cast count once. Expand a bottle or chest to see
+  what was inside. Its contents have no effect on fishing percentages.
+  For an older unassigned scroll, click **Container loot** to choose its source.
   Right-click a miscounted catch to correct it, or clear all history in settings.
 - an `Adventure Tracker` sidebar section in EllesmereUI with Tracker,
   Readiness, World Buffs, Travel & Status, Instances, Quests, Legacy and Professions

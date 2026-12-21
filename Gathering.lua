@@ -6,6 +6,7 @@ local _, ns = ...
 local SKINNING_SPELLS = { [8613] = true, [8617] = true, [8618] = true, [10768] = true }
 local pendingSkinning
 local pendingCatch
+local recordedCast
 local nonContainers = {}
 local MAX_PENDING_CONTAINERS = 128
 
@@ -132,7 +133,7 @@ local function FindContainers(wanted)
     return found
 end
 
-local function WatchCatch(mapID, items)
+local function WatchCatch(mapID, items, castID)
     if not CanIdentifyContainers() then return end
     local wanted = {}
     for _, item in ipairs(items) do
@@ -140,7 +141,9 @@ local function WatchCatch(mapID, items)
     end
     if not next(wanted) then return end
     local before = FindContainers(wanted)
-    if next(wanted) then pendingCatch = { mapID = mapID, wanted = wanted, before = before } end
+    if next(wanted) then
+        pendingCatch = { mapID = mapID, castID = castID, wanted = wanted, before = before }
+    end
 end
 
 local function MatchCatch(catch)
@@ -157,7 +160,7 @@ local function MatchCatch(catch)
                 if not oldest or source.at < sources[oldest].at then oldest = key end
             end
             if count >= MAX_PENDING_CONTAINERS then sources[oldest] = nil end
-            sources[guid] = { itemID = id, mapID = catch.mapID, at = time() }
+            sources[guid] = { itemID = id, mapID = catch.mapID, castID = catch.castID, at = time() }
             catch.wanted[id] = nil
         end
     end
@@ -209,10 +212,21 @@ local function ContainerSource(items, sources)
     return guid
 end
 
-local function RecordContents()
+-- A single item ID is enough for the common case. Preserve stacks and
+-- multi-item catches together so later corrections can distinguish them.
+local function CastItems(items)
+    if #items == 1 and items[1].count == 1 then return items[1].itemID end
+    local result = {}
+    for _, item in ipairs(items) do
+        result[item.itemID] = (result[item.itemID] or 0) + item.count
+    end
+    return result
+end
+
+local function RecordContents(items)
     local sources = ns.DB().fishedContainers
     if not sources or not next(sources) then return end
-    local items = LootItems()
+    items = items or LootItems()
     if not items then return end
     local guid = ContainerSource(items, sources)
     local source = sources[guid]
@@ -223,6 +237,10 @@ local function RecordContents()
     if not parent then return end
     parent.contents = parent.contents or {}
     AddObservation(parent.contents, items)
+    if source.castID then
+        parent.contents.byCast = parent.contents.byCast or {}
+        parent.contents.byCast[source.castID] = CastItems(items)
+    end
     if ns.RequestRefresh then ns.RequestRefresh("professions", "fished container opened") end
 end
 
@@ -239,9 +257,16 @@ local function Record(kind, items)
     end
     zone.name = zoneName
     if type(zone[kind]) ~= "table" then zone[kind] = {} end
-    AddObservation(zone[kind], items)
+    local bucket = zone[kind]
+    AddObservation(bucket, items)
+    if kind == "fishing" then
+        recordedCast = true
+        bucket.casts = bucket.casts or {}
+        bucket.lastCastID = (bucket.lastCastID or 0) + 1
+        bucket.casts[bucket.lastCastID] = CastItems(items)
+        WatchCatch(mapID, items, bucket.lastCastID)
+    end
     if ns.RequestRefresh then ns.RequestRefresh("professions", "gathering observation") end
-    if kind == "fishing" then WatchCatch(mapID, items) end
 end
 
 local function LootOpened(isFromItem)
@@ -249,11 +274,11 @@ local function LootOpened(isFromItem)
     -- even if a fishing cast is still in progress.
     local skinning = pendingSkinning
     pendingSkinning = nil
+    if IsSecret(isFromItem) or (recordedCast and not isFromItem) then return end
     if pendingCatch then
         MatchCatch(pendingCatch)
         pendingCatch = nil
     end
-    if IsSecret(isFromItem) then return end
     if isFromItem then return RecordContents() end
     local kind
     if FishingWindow() then
@@ -263,7 +288,23 @@ local function LootOpened(isFromItem)
     end
     if not kind then return end
     local items = LootItems()
-    if items then Record(kind, items) end
+    if not items then return end
+    -- A source GUID can identify item loot even when the opening event
+    -- lacks its container flag. Never count these slots as a second cast.
+    if GetLootSourceInfo and kind == "fishing" then
+        local nested
+        for index = #items, 1, -1 do
+            local item = items[index]
+            local ok, guid = pcall(GetLootSourceInfo, item.slot)
+            if ok and not IsSecret(guid) and type(guid) == "string" and guid:match("^Item%-") then
+                nested = nested or {}
+                nested[#nested + 1] = table.remove(items, index)
+            end
+        end
+        if nested then RecordContents(nested) end
+        if #items == 0 then return end
+    end
+    Record(kind, items)
 end
 
 function ns.GetObservedGathering(mapID, kind)
@@ -281,6 +322,82 @@ function ns.ObservedCatchCount(item, windows)
     return math.min(windows, math.max(0, catches))
 end
 
+-- Old saves have aggregate totals only. A single stray Scroll of Agility
+-- alongside a bottle is the reported pre-0.9.119 case. Only isolate it when
+-- the totals prove that every loot window contained exactly one item type.
+-- Don't guess which container it came from, or filter later direct catches.
+local function SeparateLegacyLoot()
+    for _, zone in pairs(ns.DB().observedGatheringByZone or {}) do
+        local bucket = zone.fishing
+        if bucket and bucket.items and not bucket.casts and not bucket.legacyChecked then
+            bucket.legacyChecked = true
+            local scroll = bucket.items["3012"]
+            if scroll and scroll.count == 1 and scroll.windows == 1 and bucket.items["6307"]
+                and not scroll.contents then
+                local total = 0
+                for _, item in pairs(bucket.items) do total = total + (item.windows or 0) end
+                if total == bucket.windows then
+                    bucket.unassignedLoot = scroll
+                    bucket.items["3012"] = nil
+                    bucket.windows = bucket.windows - 1
+                end
+            end
+        end
+    end
+end
+
+local containers = {
+    [6307] = true, -- Message in a Bottle
+    [6351] = true, [6352] = true, [6353] = true, [6354] = true, -- crates and chests
+    [6355] = true, [6356] = true, [6357] = true,
+    [13874] = true, [13875] = true, [13881] = true,
+}
+
+function ns.AssignFishingLoot(owner, mapID, item)
+    local bucket = ns.GetObservedGathering(mapID, "fishing")
+    if not bucket or bucket.unassignedLoot ~= item then return end
+    local entries = {}
+    local function Assign(parent)
+        if ns.GetObservedGathering(mapID, "fishing") ~= bucket or bucket.unassignedLoot ~= item then return end
+        if parent then
+            if bucket.items[tostring(parent.itemID)] ~= parent then return end
+            parent.contents = parent.contents or {}
+            AddObservation(parent.contents, { item })
+        else
+            AddObservation(bucket, { item })
+        end
+        bucket.unassignedLoot = nil
+        if ns.RequestRefresh then ns.RequestRefresh("professions", "fishing loot assigned") end
+    end
+    for _, parent in pairs(bucket.items) do
+        if (containers[parent.itemID] or parent.contents) and parent.name
+            and (not parent.contents or parent.contents.windows < parent.count) then
+            entries[#entries + 1] = { text = parent.name, action = function() Assign(parent) end }
+        end
+    end
+    table.sort(entries, function(a, b) return a.text < b.text end)
+    entries[#entries + 1] = { text = "Caught directly", action = function() Assign(nil) end }
+    ns.ShowContextMenu(owner, item.name or "Choose a source", entries)
+end
+
+-- Forget a single cast only when its last direct result is removed.
+local function RemoveRecordedItem(bucket, itemID)
+    for id = bucket.lastCastID or 0, 1, -1 do
+        local catch = bucket.casts[id]
+        if catch == itemID then
+            bucket.casts[id] = nil
+            return 1, 1, id
+        elseif type(catch) == "table" and catch[itemID] then
+            local quantity = catch[itemID]
+            catch[itemID] = nil
+            if next(catch) then return quantity, 0, id end
+            bucket.casts[id] = nil
+            return quantity, 1, id
+        end
+    end
+    return 1, 1
+end
+
 function ns.ConfirmRemoveObservedCatch(mapID, item, name, zoneName)
     local bucket = ns.GetObservedGathering(mapID, "fishing")
     local key = tostring(item.itemID)
@@ -291,19 +408,23 @@ function ns.ConfirmRemoveObservedCatch(mapID, item, name, zoneName)
         if item.contents or ns.GetObservedGathering(mapID, "fishing") ~= bucket or bucket.items[key] ~= item then return end
         local windows = tonumber(bucket.windows) or 0
         local catches = ns.ObservedCatchCount(item, windows)
+        local quantity, removed, castID = RemoveRecordedItem(bucket, item.itemID)
+        local sources = ns.DB().fishedContainers
+        for guid, source in pairs(sources or {}) do
+            if source.mapID == mapID and source.itemID == item.itemID
+                and (catches <= 1 or (castID and source.castID == castID)) then
+                sources[guid] = nil
+            end
+        end
         if catches <= 1 then
             bucket.items[key] = nil
-            local sources = ns.DB().fishedContainers
-            for guid, source in pairs(sources or {}) do
-                if source.mapID == mapID and source.itemID == item.itemID then sources[guid] = nil end
-            end
         else
             item.windows = catches - 1
-            item.count = math.max(item.windows, (tonumber(item.count) or 0) - 1)
+            item.count = math.max(item.windows, (tonumber(item.count) or 0) - quantity)
         end
         -- Correct one separate loot window. Older saves do not record which
         -- items shared a window, so preserve the largest remaining sample.
-        local remaining = math.max(0, windows - 1)
+        local remaining = math.max(0, windows - removed)
         for _, other in pairs(bucket.items) do
             remaining = math.max(remaining, ns.ObservedCatchCount(other, windows))
         end
@@ -314,19 +435,23 @@ end
 
 function ns.ResetObservedGathering()
     pendingCatch = nil
+    recordedCast = nil
     ns.DB().fishedContainers = nil
     ns.DB().observedGatheringByZone = nil
     if ns.RequestRefresh then ns.RequestRefresh("professions", "gathering observations reset") end
 end
 
 local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("LOOT_OPENED")
 events:RegisterEvent("LOOT_CLOSED")
 events:RegisterEvent("LOOT_SLOT_CLEARED")
 events:SetScript("OnEvent", function(_, event, arg1, isFromItem)
-    if event == "LOOT_OPENED" then LootOpened(isFromItem)
+    if event == "PLAYER_LOGIN" then SeparateLegacyLoot()
+    elseif event == "LOOT_OPENED" then LootOpened(isFromItem)
     elseif event == "LOOT_SLOT_CLEARED" and pendingCatch then pendingCatch.cleared = true
     elseif event == "LOOT_CLOSED" then
+        recordedCast = nil
         pendingSkinning = nil
         FinishCatch()
     end

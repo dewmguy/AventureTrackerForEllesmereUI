@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.120 - 2026-12-20
+
+- Fishing's Gather for Cooking row now suggests a body of water and a zone.
+  Click a fish with coordinates to pin the fishing area on the map.
+- Each successful fishing cast keeps its own results, including stacks and
+  multiple items. Opening a fished container never adds another cast.
+- Older histories with a single separately counted Scroll of Agility and a
+  Message in a Bottle now set the scroll aside as Container loot when the
+  totals show separate loot windows. Choose its source to file it under a
+  container or restore it as a direct catch.
+
 ## 0.9.119 - 2026-12-20
 
 - Observed catches now count each item once per successful cast, even when
