@@ -207,3 +207,100 @@ local empty=run("setting: showSmithingQuestSupplies")
 assert(#empty==0)
 assert(not ns.SmithingQuestInventoryChanged())
 print("PASS profession provider wiring, reuse and disabling")
+
+-- Use the real provider, trainer catalogue and profession route selection.
+local skill, cap = 200, 225
+function GetProfessionInfo()return "Blacksmithing",1,skill,cap,nil,nil,164 end
+settings.showSmithingQuestSupplies, settings.showProfessionSynergy = true, true
+settings.showProfessionTrainerRecipes = true
+side, who, bag, bank, equipped, spells = "Alliance", "SmithGoals", {}, {}, {}, {}
+active, done, hidden, objectives = {[5284]=true}, {}, {}, {}
+local function selection(reason)
+    local rows = {}
+    for _, row in ipairs(run(reason or "SKILL_LINES_CHANGED")) do
+        rows[row.key] = row
+        if row.key:find("^trainer%-recipe%-") then rows[row.spellID] = row end
+    end
+    return rows, ns.GetSelectedProfessionRouteCandidate(164)
+end
+
+local rows, route = selection()
+local mace = rows["smithing-plan-7945"]
+assert(mace.rightText=="Active quest" and not rows[10001])
+has(mace.detail,"Requires 205 Blacksmithing")
+has(rows["smithing-quest-5284-7945"].detail,"Requires 205 Blacksmithing")
+assert(route.entry.productID==7941 and not route.learned)
+has(rows["profession-route-164"].sourceText,"Craft 2 for The Way of the Weaponsmith")
+bag[7941]=2
+skill=204
+rows, route=selection()
+assert(not rows[10001] and route.entry.productID~=7945)
+skill=205
+rows, route=selection()
+assert(rows[10001] and route.entry.productID==7945 and not route.learned)
+assert(route.expectedCrafts==2 and route.target==207 and route.quest.active)
+has(rows["profession-route-material-164-3860"].label,"32x Mithril Bar")
+
+-- An explicit trainer requirement wins, including when a realm differs
+-- from the permanent catalogue. Never inherit it on another character.
+settings.professionTrainerCache = {[who]={["164"]={cacheVersion=2,
+    services={{name="Big Black Mace",requiredSkill=200,cost=15000}}}}}
+skill=199
+rows,route=selection()
+assert(not rows[10001] and route.entry.productID~=7945)
+has(rows["smithing-plan-7945"].detail,"Requires 200 Blacksmithing")
+skill=200
+rows,route=selection()
+assert(rows[10001] and route.entry.productID==7945)
+who="SecondSmith"
+rows,route=selection()
+assert(not rows[10001] and route.entry.productID~=7945)
+print("PASS separate quest and trainer requirements, live override and character isolation")
+
+skill=205
+spells[10001],spells[10097]=true,true
+rows,route=selection()
+assert(not rows[10001] and not rows["smithing-plan-7945"])
+has(label(rows["profession-route-164"]),"Craft 2x Big Black Maces to reach 207")
+has(rows["profession-route-164"].detail,"The Way of the Weaponsmith")
+local ranked = route.smithingOptions
+bank[7945]=1
+rows,route=selection("smithing quest progress")
+assert(route.smithingOptions==ranked and route.expectedCrafts==1 and route.target==206)
+has(rows["profession-route-material-164-3860"].label,"16x Mithril Bar")
+local mining={skillLineID=186,name="Mining",rank=212,maxRank=225}
+local gathering={}
+ns.AddProfessionGatheringRouteRows(gathering,mining,{{skillLineID=164,name="Blacksmithing",rank=skill}},84)
+has(gathering[1].tooltip,"The Way of the Weaponsmith")
+has(gathering[2].label,"16x Mithril Ore")
+bag[7945]=1
+rows,route=selection("smithing quest progress")
+assert(route.smithingOptions==ranked and route.quest and not route.quest.active)
+assert(route.entry.productID~=7945)
+print("PASS active turn-ins, learned recipes, remaining copies, cached route and matching Mining goals")
+
+-- A right-click can remove or restore a goal without rescanning recipes.
+skill,bag,bank,spells,active=160,{[6040]=2},{[6040]=1},{[7223]=true},{}
+rows,route=selection()
+assert(route.quest and not route.quest.active and route.entry.productID==6040)
+assert(route.expectedCrafts==3 and route.target==163)
+has(rows["profession-route-material-164-3859"].label,"15x Steel Bar")
+rows["smithing-quest-2758"].onRightClick()
+rows,route=selection("smithing quest progress")
+assert(not route.quest)
+rows["smithing-quest-2758"].onRightClick()
+rows,route=selection("smithing quest progress")
+assert(route.expectedCrafts==3 and route.quest)
+done[2758]=true
+rows,route=selection("smithing quest progress")
+assert(not route.quest)
+skill=225
+rows,route=selection()
+assert(not route and not rows["profession-route-164"])
+print("PASS planned goals, opt-out, completion, skill cap and normal route fallback")
+
+-- The next trainer lesson can be beyond the current craft's gray threshold.
+skill,cap=260,300
+rows,route=selection()
+assert(route.target<=route.entry.greyAt and route.expectedCrafts<math.huge)
+print("PASS attainable skill target between trainer lessons")

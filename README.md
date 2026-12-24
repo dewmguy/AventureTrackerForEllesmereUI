@@ -199,7 +199,7 @@ Version 0.9.2 includes:
   verified trainer or acquisition destination;
 - a [Blacksmithing quest checklist](docs/BLACKSMITHING_QUESTS.md) that
   reserves finished items, separates current and future material needs,
-  and lists missing plans and their sources;
+  lists missing plans and their requirements, and helps pick skill-up crafts;
 - collapsible per-profession lists of currently available unlearned trainer
   recipes, their individual prices and the total cost to learn them all from a
   permanent Forever catalog, without requiring a trainer scan;

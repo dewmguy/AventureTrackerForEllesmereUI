@@ -440,6 +440,11 @@ local function ProfessionTrainerCache(skillLineID)
     return type(character) == "table" and character[tostring(skillLineID)] or nil
 end
 
+function ns.GetSmithingTrainerCache()
+    local cache = ProfessionTrainerCache(164)
+    if type(cache) == "table" and cache.cacheVersion == TRAINER_CACHE_VERSION then return cache end
+end
+
 local NormalizeProfessionName
 
 -- Trainer APIs return the price this character actually pays, including any
@@ -2540,7 +2545,11 @@ local function Build(invalidationReason, publishProgress, hasPreviousResult)
         for index = 1, #professions do
             local profession = professions[index]
             if CRAFTING_PROFESSIONS[profession.skillLineID] then
-                ns.PrepareProfessionRouteCandidate(profession, mapID, inventoryOnly)
+                local goals
+                if profession.skillLineID == 164 and ns.Get("showSmithingQuestSupplies") then
+                    goals = ns.PrepareSmithingQuests(profession, mapID)
+                end
+                ns.PrepareProfessionRouteCandidate(profession, mapID, inventoryOnly, goals)
             end
             if ns.YieldForBudget then ns.YieldForBudget() end
         end

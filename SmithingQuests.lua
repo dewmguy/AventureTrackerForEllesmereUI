@@ -1,9 +1,9 @@
 -------------------------------------------------------------------------------
--- Quest supplies share the Blacksmithing section, independently of leveling.
+-- One stock allocation feeds both quest supplies and the skill-up route.
 -------------------------------------------------------------------------------
 local _, ns = ...
 local QUEST_ICON, PLAN_ICON = "Interface\\Icons\\INV_Misc_Note_01", 134939
-local recipes, training, rewards
+local recipes, rewards
 local byQuest, quests = {}, ns.SmithingQuests
 for _, q in ipairs(quests) do
     byQuest[q[1]] = q
@@ -16,19 +16,15 @@ end
 
 local function IndexRecipes()
     if recipes then return end
-    local products, lessons, sources = {}, {}, {}
+    local products, sources = {}, {}
     for _, entry in ipairs(ns.GetRecipeCatalogForProfession(164)) do
         products[entry.productID] = entry
-        ns.YieldForBudget()
-    end
-    for _, fact in ipairs(ns.GetPermanentProfessionTraining(164)) do
-        lessons[fact.spellID] = fact
         ns.YieldForBudget()
     end
     for _, q in ipairs(quests) do
         if q.teaches then sources[q.teaches] = q end
     end
-    recipes, training, rewards = products, lessons, sources
+    recipes, rewards = products, sources
 end
 
 local function ItemCount(id, bank)
@@ -199,8 +195,24 @@ local function Allocate(plan, task, id, quantity, depth)
     if need > 0 and reagents and depth < 2 then
         local crafts = math.ceil(need / math.max(1, recipe and recipe.minimum or 1))
         item.crafts = crafts
-        if recipe and not item.known and task.included then
-            plan.lessons[id] = plan.lessons[id] or { id=id, recipe=recipe, active=task.active }
+        if recipe then
+            local spell = recipe.spellID
+            local fact = plan.training[spell] or {}
+            if not item.known then
+                if (fact.learnAt or 0) > plan.rank then
+                    item.locked = "Requires " .. fact.learnAt .. " Blacksmithing"
+                elseif (fact.level or 0) > plan.level then
+                    item.locked = "Requires level " .. fact.level
+                end
+                if task.included and not plan.lessons[id] then
+                    plan.lessons[id] = { id=id, recipe=recipe, active=task.active, fact=fact, locked=item.locked }
+                end
+            end
+            -- Active quests are allocated first. Keep a batch tied to one
+            -- turn-in even when several quests need the same component.
+            if task.included and not item.locked and not plan.goals[spell] then
+                plan.goals[spell] = { name=task.q[2], active=task.active, crafts=crafts, reagents=reagents }
+            end
         end
         for _, part in ipairs(reagents) do
             local component = Allocate(plan, task, part.itemID, part.quantity * crafts, depth+1)
@@ -230,7 +242,8 @@ local function BuildPlan(profession)
     IndexRecipes()
     local cache = ns.GetProfessionRecipeCache(164, profession.name)
     local plan = {
-        active={}, future={}, materials={}, lessons={}, inventory={}, used={}, equipped={},
+        active={}, future={}, materials={}, lessons={}, goals={}, inventory={}, used={}, equipped={},
+        training=ns.GetProfessionTrainingBySpell(164), rank=profession.rank, level=UnitLevel and UnitLevel("player") or 0,
         saved=cache and cache.recipes or {}, known={}, planned=0, ready=0,
     }
     if GetInventoryItemID then
@@ -290,7 +303,9 @@ end
 
 local function ItemRow(rows, key, item, parent, depth)
     local detail = Have(item)
-    if item.crafts and recipes[item.id] and not item.known then
+    if item.locked then
+        detail = detail .. " • " .. item.locked
+    elseif item.crafts and recipes[item.id] and not item.known then
         detail = detail .. " • Learn the plan to craft " .. item.crafts
     end
     local row = {
@@ -394,7 +409,6 @@ end
 local function LessonRows(rows, parent, plan, mapID)
     local list = {}
     for _, lesson in pairs(plan.lessons) do
-        lesson.fact = training[lesson.recipe.spellID] or {}
         list[#list+1] = lesson
     end
     if #list == 0 then return end
@@ -422,7 +436,7 @@ local function LessonRows(rows, parent, plan, mapID)
             if rewards[id] then
                 hint = "Reward from " .. rewards[id][2]
             elseif fact.source == "trainer" then
-                hint = "Blacksmithing trainer"
+                hint = lesson.locked and "Trainer" or "Blacksmithing trainer"
             elseif fact.source == "vendor" then
                 source = ns.GetRecipeAcquisitionFact(lesson.recipe, mapID)
                 hint = source and source.detail or "Vendor plan"
@@ -432,9 +446,9 @@ local function LessonRows(rows, parent, plan, mapID)
             end
         end
         local detail = hint or "Plans: " .. Name(id)
-        if fact.learnAt and fact.learnAt > 0 then detail = fact.learnAt .. " Blacksmithing • " .. detail end
+        if lesson.locked then detail = lesson.locked .. " • " .. detail end
         local row = {
-            key="smithing-plan-" .. id, label=Name(id), rightText=lesson.active and "Now" or "Later",
+            key="smithing-plan-" .. id, label=Name(id), rightText=lesson.active and "Active quest" or "Planned quest",
             detail=detail, icon=ns.ProfessionItemIcon(planID or id), state="info",
             indentLevel=2, visible=expanded,
         }
@@ -471,15 +485,21 @@ local function BuildRows(rows, plan, profession, mapID)
     end
 end
 
-function ns.AddSmithingQuestRows(rows, profession, mapID)
+function ns.PrepareSmithingQuests(profession, mapID)
+    if pending then return pending.goals end
     if reusable and reusable.character == ns.CharacterKey() then
         pending = reusable
     else
         local plan = BuildPlan(profession)
-        local result = { inventory=plan.inventory, rows={}, character=ns.CharacterKey() }
+        local result = { inventory=plan.inventory, goals=plan.goals, rows={}, character=ns.CharacterKey() }
         BuildRows(result.rows, plan, profession, mapID)
         pending = result
     end
+    return pending.goals
+end
+
+function ns.AddSmithingQuestRows(rows, profession, mapID)
+    ns.PrepareSmithingQuests(profession, mapID)
     for _, row in ipairs(pending.rows) do
         rows[#rows+1] = row
         ns.YieldForBudget()

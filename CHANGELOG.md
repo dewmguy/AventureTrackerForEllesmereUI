@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.127 - 2026-12-24
+
+- Blacksmithing plans now distinguish active and planned quests from the
+  skill needed to learn a recipe. A recorded trainer requirement takes
+  precedence over the catalog.
+- Skill-up recommendations favor outstanding Blacksmithing turn-ins and
+  components within the same difficulty color. Craft and Mining quantities
+  follow the remaining batch after counting finished items in bags and bank.
+- Fixed a gap between trainer lessons that could push a skill-up target
+  past the point where the recipe turns gray.
+
 ## 0.9.126 - 2026-12-24
 
 - Legacy Progress now shows only the next eligible Spelunker goal, in order
