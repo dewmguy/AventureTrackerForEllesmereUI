@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.128 - 2026-12-24
+
+- Fall of Dun Modr disappears when A Grim Task is accepted or completed.
+- Quest Progress filters out the repeatable Rekindle quest, Alonso's three
+  Dragonslayer turn-ins, and the unavailable Hearts of the Lost chain.
+
 ## 0.9.127 - 2026-12-24
 
 - Blacksmithing plans now distinguish active and planned quests from the

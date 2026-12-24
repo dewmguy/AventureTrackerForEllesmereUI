@@ -13,11 +13,19 @@ local LOOT_ICON = 133784
 -- independently records Of Mice and Milk as beta-only content removed before
 -- launch (ATTWoWAddon/AllTheThings commit efb59f27785585017cd84d7ddf99dbe8a3aa3622).
 local KNOWN_UNAVAILABLE_QUESTS = {
+    -- Alonso's Season of Discovery turn-ins have no observed live Forever starter.
+    [78132] = true, -- Dragonslayer's Helm
+    [78133] = true, -- Dragonslayer's Shield
+    [78134] = true, -- Dragonslayer's Lance
     [81730] = true, [81731] = true, [81732] = true, [81733] = true,
     [81734] = true, [81735] = true, [81736] = true, [81737] = true,
     [81738] = true, [81739] = true, [81740] = true, [81741] = true,
     [81742] = true, [81743] = true, [81744] = true, [81745] = true,
     [81746] = true, [81747] = true,
+    -- Corma Villard no longer offers the first step on live Forever.
+    [87318] = true, -- Hearts of the Lost
+    [88757] = true, -- Accessories of the Lost
+    [88758] = true, -- Sentiments of the Lost
     [93928] = true, -- Of Mice and Milk
     -- This Collector's Edition reward remains in client relationship data, but
     -- has no dependable live-availability signal in Forever. Keep the tracker
@@ -38,11 +46,12 @@ for _, alternate in pairs(PROFESSION_QUEST_ALTERNATES) do
     KNOWN_UNAVAILABLE_QUESTS[alternate] = true
 end
 
--- QuestieDB's Forever record for this quest omits the restrictions shown by
--- the live catalogue. Its prerequisite is not identified by quest ID, so the
--- conservative chain marker keeps it hidden while the other requirements keep
--- shared consumers from treating the record as an unrestricted level-1 quest.
+-- Fill in availability metadata missing from the Forever records.
 local QUEST_REQUIREMENT_CORRECTIONS = {
+    -- QuestieDB PR #226 documents the missing breadcrumb relation.
+    [472] = { breadcrumbForQuestId = 304 }, -- Fall of Dun Modr leads to A Grim Task
+    [80001] = { specialFlags = 1 }, -- Rekindle is a repeatable Firepit quest
+    -- Material Assistance has no confirmed quest ID for this version of the chain.
     [97169] = { -- The Darkreaver Menace
         requiredLevel = 58,
         requiredClassToken = "SHAMAN",
