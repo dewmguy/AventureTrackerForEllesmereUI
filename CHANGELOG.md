@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.124 - 2026-12-24
+
+- Legacy Progress now shows class challenges only for the character you're
+  playing. A nearby level milestone or account progress can no longer put
+  another class's challenge in the list.
+
 ## 0.9.123 - 2026-12-20
 
 - Moved profession quests out of zone and dungeon lists. Eligible quests

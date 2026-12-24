@@ -88,8 +88,37 @@ local function TraitAward(achievementID)
     return 1
 end
 
--- Legacy progress is account-wide. Cache the required skill, never whether
--- the character who happened to trigger the scan currently has that skill.
+-- Legacy progress is account-wide. Cache the requirement on the challenge,
+-- then check the current character when building recommendations.
+local classByName = {}
+for _, token in ipairs({
+    "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR",
+}) do
+    classByName[token:lower()] = token
+    local male = LOCALIZED_CLASS_NAMES_MALE and Readable(LOCALIZED_CLASS_NAMES_MALE[token])
+    local female = LOCALIZED_CLASS_NAMES_FEMALE and Readable(LOCALIZED_CLASS_NAMES_FEMALE[token])
+    if male then classByName[male:lower()] = token end
+    if female then classByName[female:lower()] = token end
+end
+
+local function ChallengeClass(category, name, description, criteria)
+    -- Some clients report the parent "Classes" category. Only recognize
+    -- specific leveling goals, never incidental mentions of a class.
+    local token = category and classByName[category:lower()]
+    if token then return token end
+    local title = name:lower()
+    local label = title:match("^novice (.+)$") or title:match("^experienced (.+)$")
+        or title:match("^master (.+)$")
+    if classByName[label] then return classByName[label] end
+    if description then
+        label = description:lower():match("^reach level %d+ for the first time on an? (.-)%.?$")
+        if classByName[label] then return classByName[label] end
+    end
+    if #criteria == 1 then
+        return classByName[criteria[1].name:lower():match("^level %d+ (.+)$")]
+    end
+end
+
 local localizedProfessions
 local function ChallengeProfession(category, name, text)
     if not localizedProfessions then
@@ -219,6 +248,7 @@ local function ScanChallenges()
                             criteriaCount = criteriaCount,
                             progress = progress,
                             searchText = searchText,
+                            classToken = ChallengeClass(categoryName, name, description, criteria),
                             professionID = professionID,
                             isCheckpoint = professionID and IsSkillCheckpoint(skillGoal, searchText),
                         }
@@ -237,7 +267,8 @@ local function Contains(text, value)
     return value and text:find(string.lower(value), 1, true) ~= nil
 end
 
-local function ChallengeScore(entry, activeProfessions)
+local function ChallengeScore(entry, activeProfessions, playerClass)
+    if entry.classToken and entry.classToken ~= playerClass then return 0 end
     -- Only the dedicated checkpoint rows use the character's actual rank.
     -- Don't promote later milestones on the strength of account progress.
     if entry.isCheckpoint then return 0 end
@@ -256,8 +287,7 @@ local function ChallengeScore(entry, activeProfessions)
         reasons[#reasons + 1] = "current instance"
     end
 
-    local className = UnitClass and UnitClass("player")
-    if Contains(entry.searchText, className) then
+    if entry.classToken then
         score = score + 70
         reasons[#reasons + 1] = "your class"
     end
@@ -309,10 +339,15 @@ end
 local function BuildChallengeRows(activeProfessions)
     if not ns.Get("showLegacyChallenges") then return {} end
     local catalog = ScanChallenges()
+    local playerClass
+    if UnitClass then
+        local name, token = UnitClass("player")
+        playerClass = Readable(token) or (Readable(name) and classByName[name:lower()])
+    end
     local candidates = {}
     for index = 1, #catalog do
         local entry = catalog[index]
-        local score, reasons = ChallengeScore(entry, activeProfessions)
+        local score, reasons = ChallengeScore(entry, activeProfessions, playerClass)
         if score > 0 then
             candidates[#candidates + 1] = { entry = entry, score = score, reasons = reasons }
         end
