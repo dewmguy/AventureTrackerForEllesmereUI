@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.126 - 2026-12-24
+
+- Legacy Progress now shows only the next eligible Spelunker goal, in order
+  from Novice to Experienced to Master.
+
 ## 0.9.125 - 2026-12-24
 
 - Added **Quest supplies** under Blacksmithing. Expand a turn-in to see

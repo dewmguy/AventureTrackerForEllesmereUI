@@ -12,6 +12,13 @@ local LEGACY_PROFESSIONS = {
     [333] = { "enchanting", "enchanter" },
 }
 local CHECKPOINTS = { 150, 225, 300 }
+-- Forever lists two IDs per Spelunker tier. Keep the English titles as a
+-- fallback for builds with different IDs (questing.wiki/wow-forever/legacy/).
+local SPELUNKER_TIER = {
+    [62031] = 1, [64016] = 1, ["novice spelunker"] = 1,
+    [62032] = 2, [64017] = 2, ["experienced spelunker"] = 2,
+    [62033] = 3, [64018] = 3, ["master spelunker"] = 3,
+}
 local CHALLENGE_ICON = 236544
 local challengeCatalog
 
@@ -202,6 +209,7 @@ local function ScanChallenges()
     local ok, categories = pcall(GetCategoryList)
     if not ok or type(categories) ~= "table" then return challengeCatalog end
     local seen = {}
+    local nextSpelunker
     for categoryIndex = 1, #categories do
         local categoryID = categories[categoryIndex]
         local categoryName
@@ -236,9 +244,10 @@ local function ScanChallenges()
                         end
                         local searchText = string.lower(table.concat(textParts, " "))
                         local professionID = skillLineID or ChallengeProfession(categoryName, name, searchText)
-                        catalog[#catalog + 1] = {
+                        local entry = {
                             id = achievementID,
                             name = name,
+                            spelunkerTier = SPELUNKER_TIER[achievementID] or SPELUNKER_TIER[name:lower()],
                             description = description,
                             category = categoryName,
                             icon = info[11] or CHALLENGE_ICON,
@@ -252,6 +261,15 @@ local function ScanChallenges()
                             professionID = professionID,
                             isCheckpoint = professionID and IsSkillCheckpoint(skillGoal, searchText),
                         }
+                        -- Later dungeon sets can already have progress. Choose the
+                        -- earliest eligible tier before ranking by relevance.
+                        if not entry.spelunkerTier then
+                            catalog[#catalog + 1] = entry
+                        elseif not nextSpelunker or entry.spelunkerTier < nextSpelunker.spelunkerTier
+                            or (entry.spelunkerTier == nextSpelunker.spelunkerTier
+                                and (entry.progress or 0) > (nextSpelunker.progress or 0)) then
+                            nextSpelunker = entry
+                        end
                     end
                 end
             end
@@ -259,6 +277,7 @@ local function ScanChallenges()
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
+    if nextSpelunker then catalog[#catalog + 1] = nextSpelunker end
     return catalog
 end
 
@@ -311,6 +330,8 @@ local function ChallengeScore(entry, activeProfessions, playerClass)
         score = score + 20 + entry.progress * 30
         reasons[#reasons + 1] = "already in progress"
     end
+    -- Keep the next tier available even before its first dungeon clear.
+    if score == 0 and entry.spelunkerTier then score = 1 end
     return score, reasons
 end
 
