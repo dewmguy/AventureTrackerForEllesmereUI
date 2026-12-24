@@ -2476,6 +2476,9 @@ local function BuildProfessionRows(profession, professions, mapID, zoneName, inv
         ns.AddProfessionGatheringRouteRows(rows, profession, professions, mapID)
     end
     AppendRows(rows, stable.foodRows)
+    if profession.skillLineID == 164 and ns.Get("showSmithingQuestSupplies") and ns.AddSmithingQuestRows then
+        ns.AddSmithingQuestRows(rows, profession, mapID)
+    end
     -- Gear upgrades are a separate equipment recommendation and never replace
     -- or alter the single authoritative profession-levelling route above.
     AppendRows(rows, stable.gearRows)
@@ -2495,7 +2498,8 @@ local function BuildQuickProfessionRows(profession, mapID, zoneName)
 end
 
 local function Build(invalidationReason, publishProgress, hasPreviousResult)
-    local inventoryOnly = invalidationReason == "BAG_UPDATE_DELAYED"
+    local inventoryOnly = invalidationReason == "BAG_UPDATE_DELAYED" or invalidationReason == "smithing quest progress"
+    if ns.BeginSmithingQuestBuild then ns.BeginSmithingQuestBuild(invalidationReason == "BAG_UPDATE_DELAYED") end
     if ns.BeginProfessionRouteBuild then ns.BeginProfessionRouteBuild(inventoryOnly) end
     if not inventoryOnly then
         stableProfessionRows = {}
@@ -2563,6 +2567,7 @@ end
 ns.RegisterProvider("professions", 30, Build)
 
 function ns.OnProfessionProviderCommitted()
+    if ns.CommitSmithingQuestBuild then ns.CommitSmithingQuestBuild() end
     if ns.CommitProfessionRouteBuild then ns.CommitProfessionRouteBuild() end
 end
 

@@ -2175,15 +2175,16 @@ pcall(events.RegisterEvent, events, "UNIT_AURA")
 CurrentBagRecommendationSignature = function()
     local food = ns.GetReadinessInventorySignature and ns.GetReadinessInventorySignature() or ""
     local profession = ns.GetProfessionRouteInventorySignature and ns.GetProfessionRouteInventorySignature() or ""
-    local recipes = ns.GetRecipeItemInventorySignature and ns.GetRecipeItemInventorySignature() or ""
-    return food, profession, recipes
+    local recipes, touched = ns.GetRecipeItemInventorySignature()
+    local suppliesChanged = ns.SmithingQuestInventoryChanged and ns.SmithingQuestInventoryChanged(touched)
+    return food, profession, recipes, suppliesChanged
 end
 
 local function QueueBagSignatureUpdate(initializeOnly)
     if not ns.QueueBudgetedWork then return end
     ns.QueueBudgetedWork("inventory-signatures", function()
         return CurrentBagRecommendationSignature()
-    end, function(food, profession, recipes)
+    end, function(food, profession, recipes, suppliesChanged)
         if initializeOnly and foodInventorySignature == nil and professionInventorySignature == nil
             and recipeItemInventorySignature == nil then
             foodInventorySignature, professionInventorySignature, recipeItemInventorySignature = food, profession, recipes
@@ -2196,6 +2197,8 @@ local function QueueBagSignatureUpdate(initializeOnly)
         if foodChanged then ns.RequestRefresh("readiness", "BAG_UPDATE_DELAYED") end
         if recipesChanged then
             ns.RequestRefresh("professions", "recipe inventory changed")
+        elseif suppliesChanged then
+            ns.RequestRefresh("professions", "smithing quest progress")
         elseif professionChanged then
             ns.RequestRefresh("professions", "BAG_UPDATE_DELAYED")
         end

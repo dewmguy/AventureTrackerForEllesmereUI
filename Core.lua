@@ -250,6 +250,8 @@ local DEFAULTS = {
     showProfessions = true,
     showProfessionProgress = true,
     showProfessionSynergy = true,
+    showSmithingQuestSupplies = true,
+    smithingQuestChoices = {},
     showProfessionGear = true,
     showProfessionCaps = true,
     showProfessionTrainerRecipes = true,
@@ -404,6 +406,7 @@ RegisterSettingProviders({ "library-books" }, {
     "showLibraryBooks", "libraryBookNearbyAlerts", "libraryBookNearbyRadiusPercent",
 })
 RegisterSettingProviders({ "professions" }, {
+    "showSmithingQuestSupplies",
     "showProfessions", "showProfessionProgress", "showProfessionSynergy", "showProfessionGear",
     "showProfessionCaps", "showProfessionTrainerRecipes", "showProfessionMarketCosts",
     "showProfessionAttainableRecipes", "showObservedGathering",
@@ -1121,8 +1124,9 @@ function ns.InvalidateProvider(id, reason)
     -- A bag event can arrive in the same short coalescing window as a skill,
     -- level, zone or settings change. Never let the lightweight inventory
     -- reason replace a pending full rebuild.
-    if provider.dirty and reason == "BAG_UPDATE_DELAYED"
-        and provider.invalidationReason ~= "BAG_UPDATE_DELAYED" then
+    if provider.dirty and provider.invalidationReason ~= "BAG_UPDATE_DELAYED"
+        and (reason == "BAG_UPDATE_DELAYED" or (reason == "smithing quest progress"
+            and provider.invalidationReason ~= "smithing quest progress")) then
         return true
     end
     provider.dirty = true

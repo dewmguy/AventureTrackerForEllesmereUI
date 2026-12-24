@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.125 - 2026-12-24
+
+- Added **Quest supplies** under Blacksmithing. Expand a turn-in to see
+  finished items, what to withdraw, and how many copies remain to craft.
+- Combined active and planned supplies in one list. Missing plans include
+  their training, vendor or quest sources. Right-click an upcoming quest to
+  change your plan for this character.
+- Shared supplies go to active quests first. Armorsmith and Weaponsmith
+  paths stay separate. The skill-up recommendation is unchanged.
+
 ## 0.9.124 - 2026-12-24
 
 - Legacy Progress now shows class challenges only for the character you're

@@ -85,21 +85,32 @@ function ns.MarkRecipeInventoryBagDirty(bag)
     if bag and bag >= 0 and bag <= EquippedBagLimit() then dirtyRecipeBags[bag] = true end
 end
 
+-- Reuse the dirty-bag pass for quest supplies. Include the previous contents
+-- so a sale, final craft or bank deposit is detected even when a slot empties.
+local itemsByBag, touchedItems = {}, nil
 local function ScanRecipeBag(bag, lookup, getSlots, getItemID)
-    local found = {}
+    local found, current = {}, {}
+    touchedItems = touchedItems or {}
+    for id in pairs(itemsByBag[bag] or {}) do touchedItems[id] = true end
     local ok, slots = pcall(getSlots, bag)
     slots = ok and tonumber(slots) or 0
     for slot = 1, slots do
         local itemOK, itemID = pcall(getItemID, bag, slot)
         itemID = itemOK and tonumber(itemID) or nil
+        if itemID then
+            current[itemID] = true
+            touchedItems[itemID] = true
+        end
         if itemID and lookup[itemID] then found[itemID] = true end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     recipeItemsByBag[bag] = found
+    itemsByBag[bag] = current
     dirtyRecipeBags[bag] = nil
 end
 
 function ns.GetRecipeItemInventorySignature()
+    touchedItems = nil
     local getSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
     local getItemID = C_Container and C_Container.GetContainerItemID or GetContainerItemID
     if type(getSlots) ~= "function" or type(getItemID) ~= "function" then return "" end
@@ -121,7 +132,7 @@ function ns.GetRecipeItemInventorySignature()
     end
     for itemID in pairs(seen) do values[#values + 1] = tostring(itemID) end
     ns.BudgetedSort(values, function(a, b) return a < b end)
-    return table.concat(values, ";")
+    return table.concat(values, ";"), touchedItems
 end
 
 local function RecipeItemTooltip(itemID, clickHint)
@@ -964,6 +975,18 @@ local function VendorMapPinHint()
         or "Click to send this vendor's map-pin link to chat."
 end
 
+-- Use the same native item tooltips and vendor pins in quest supply lists.
+ns.ProfessionItemTooltip = RecipeItemTooltip
+ns.ProfessionItemIcon = ItemIcon
+
+local function AttachVendorPin(row, source)
+    if source.vendorAreaID and source.vendorX and source.vendorY then
+        row.onClick = function() ActivateVendorMapPin(source) end
+        row.clickHint = VendorMapPinHint
+    end
+end
+ns.AttachRecipeVendorPin = AttachVendorPin
+
 local function SpecialistPin(row, teacher)
     local point, label
     if teacher.dungeonAreaID then
@@ -1024,10 +1047,7 @@ local function CandidateRow(candidate, indent, group)
     else
         row.tooltip = source.tooltip
     end
-    if source.vendorAreaID and source.vendorX and source.vendorY then
-        row.onClick = function() ActivateVendorMapPin(source) end
-        row.clickHint = VendorMapPinHint
-    end
+    AttachVendorPin(row, source)
     return row
 end
 

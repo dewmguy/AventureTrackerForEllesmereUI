@@ -101,8 +101,9 @@ function ns.GetHiddenQuestCount()
     return count
 end
 
-local function RefreshHiddenQuests(reason)
+local function RefreshHiddenQuests(reason, questID)
     hiddenRevision = hiddenRevision + 1
+    if ns.RefreshSmithingQuests then ns.RefreshSmithingQuests(questID) end
     if ns.InvalidateInstanceQuestRows then ns.InvalidateInstanceQuestRows() end
     if ns.RequestRefresh then
         ns.RequestRefresh({ "zone-quests", "instances" }, reason or "hidden quests changed")
@@ -122,7 +123,7 @@ local function HideQuest(context)
     }
     outer[characterKey] = hidden
     ns.Set("hiddenZoneQuestsByCharacter", outer, true)
-    RefreshHiddenQuests("quest hidden")
+    RefreshHiddenQuests("quest hidden", questID)
     Chat(string.format("hidden %s for this character. Restore hidden quests from the Quest Progress settings.",
         context.name or ("quest " .. questID)))
 end

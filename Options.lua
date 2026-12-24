@@ -693,6 +693,12 @@ local function BuildProfessions(pageName, parent, yOffset)
             Toggle("showCompletedProfessions", "Show Completed Professions", "Keeps professions visible after their final rank is complete."))
         y = y - h
 
+        _, h = W:DualRow(parent, y,
+            Toggle("showSmithingQuestSupplies", "Blacksmithing Quest Supplies",
+                "Set aside turn-ins and materials for active and upcoming Blacksmithing quests."),
+            Label("Right-click an upcoming quest to change which supplies you save."))
+        y = y - h
+
         _, h = W:SectionHeader(parent, "TRAINER RECIPES", y); y = y - h
         _, h = W:DualRow(parent, y,
             Toggle("showProfessionTrainerRecipes", "Available Unlearned Recipes",
