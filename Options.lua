@@ -695,7 +695,7 @@ local function BuildProfessions(pageName, parent, yOffset)
 
         _, h = W:DualRow(parent, y,
             Toggle("showSmithingQuestSupplies", "Blacksmithing Quest Supplies",
-                "Track quest supplies and favor needed crafts when choosing between skill-ups of the same difficulty."),
+                "Track quest supplies, show missing ore under Mining and favor needed crafts of the same difficulty."),
             Label("Right-click an upcoming quest to change which supplies you save."))
         y = y - h
 

@@ -304,3 +304,77 @@ skill,cap=260,300
 rows,route=selection()
 assert(route.target<=route.entry.greyAt and route.expectedCrafts<math.huge)
 print("PASS attainable skill target between trainer lessons")
+
+-- The Mining checklist uses the full quest plan, even with leveling hidden.
+local miningOnly=false
+function GetProfessions() return 1, not miningOnly and 2 or nil end
+function GetProfessionInfo(index)
+    if index==1 then return "Mining",1,150,225,nil,nil,186 end
+    return "Blacksmithing",1,200,225,nil,nil,164
+end
+settings.showProfessionTrainerRecipes, settings.showProfessionSynergy=false,false
+side,who,bag,bank,equipped,spells="Alliance","QuestMiner",{},{},{},{}
+active,done,hidden,objectives={},{},{},{}
+for _,q in ipairs(ns.SmithingQuests) do done[q[1]]=true end
+local function oreRows(reason)
+    local sections=provider(reason or "PLAYER_LOGIN",nil,true)
+    ns.OnProfessionProviderCommitted()
+    local result={}
+    for _,section in ipairs(sections) do
+        for _,row in ipairs(section.rows) do
+            if row.key:find("^smithing%-ore") then
+                assert(section.id=="profession-186" and not result[row.key])
+                result[row.key]=row
+            end
+        end
+    end
+    return result
+end
+
+active[5284]=true
+done[2761],done[2762],done[5124]=nil,nil,nil
+bag[3859],bank[3575],bag[2772]=2,4,3
+local ores=oreRows()
+local iron=ores["smithing-ore-2772"]
+-- Weaponsmith needs 32 Steel and 56 Iron. The future turn-in needs 40 Iron.
+assert(iron.label=="119x Iron Ore")
+has(iron.detail,"79 for active quests")
+has(iron.detail,"40 for planned quests")
+assert(ores["smithing-ore-10620"].label=="6x Thorium Ore") -- Enchanted Thorium
+assert(ores["smithing-ore-3858"].label=="136x Mithril Ore")
+assert(ores["smithing-ore-2776"].label=="16x Gold Ore")
+assert(not ores["smithing-ore-2838"] and not ores["smithing-ore-3857"])
+before=reads
+assert(not iron.visible())
+ores["smithing-ore"].onClick()
+assert(iron.visible() and reads==before)
+assert(oreRows("BAG_UPDATE_DELAYED")["smithing-ore-2772"]==iron)
+bank[7945],bag[3860],bank[3858]=1,10,33
+assert(ns.SmithingQuestInventoryChanged({[3858]=true}))
+ores=oreRows("smithing quest progress")
+local mithril=ores["smithing-ore-3858"]
+assert(mithril.label=="77x Mithril Ore")
+has(mithril.detail,"0 for active quests")
+has(mithril.detail,"77 for planned quests")
+bag[3858]=77
+assert(not oreRows("smithing quest progress")["smithing-ore-3858"])
+
+-- The last Bronze smelt for the active quest also covers one planned bar.
+side,bag,bank,active,objectives="Horde",{[2841]=33},{[2840]=1},{[2751]=true},{}
+done[2761],done[2762],done[5124]=true,true,true
+done[2752]=nil
+-- 34 Bronze for 2751 and 88 for 2752. 89 missing bars need 45 smelts.
+ores=oreRows()
+assert(ores["smithing-ore-2770"].label=="44x Copper Ore")
+assert(ores["smithing-ore-2771"].label=="45x Tin Ore")
+has(ores["smithing-ore-2771"].detail,"1 for active quests")
+has(ores["smithing-ore-2771"].detail,"44 for planned quests")
+bank[2841]=89
+assert(not next(oreRows("smithing quest progress")))
+bank[2841]=nil
+settings.showSmithingQuestSupplies=false
+assert(not next(oreRows()))
+settings.showSmithingQuestSupplies=true
+miningOnly=true
+assert(not next(oreRows()))
+print("PASS ore by quest priority, bank, Steel, Bronze, Enchanted Thorium, reuse and profession gates")

@@ -11,6 +11,12 @@ Both specialization choices start outside the totals. Right-click one to include
 
 The checklist reserves items only for the calculation. It never moves items or prevents you from using them. If you have 50 Mithril Bars and two quests need 40 each, the first gets 40 and the second gets 10. The combined shortage is 30. Only items WoW reports for your current character count. If bank information is missing, visit the bank to refresh it.
 
+## Ore for Blacksmithing quests
+
+If you also have Mining, expand **Mining → Ore for Blacksmithing quests** to see how much of each ore you still need. The list splits shortages between active and planned quests. It counts finished crafts, bars and ore in your bags and bank, including Iron Bars you can smelt into Steel. Each Bronze smelt supplies two bars. Coal, stone and other materials stay in the Blacksmithing checklist.
+
+The list covers future smelts even before you train them. It disappears when all the ore is covered. If **Gather for Blacksmithing** points to a quest craft, its ore is already included in the quest total.
+
 ## Leveling while you craft
 
 With **Skill-up and Gathering Plan** and **Blacksmithing Quest Supplies** enabled, the tracker favors needed items and components among crafts of the same difficulty. Active quests come first, then planned quests. If a trainer can teach you the recipe, the recommendation starts with learning it.

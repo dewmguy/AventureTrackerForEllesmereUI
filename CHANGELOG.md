@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.129 - 2026-12-24
+
+- Added **Ore for Blacksmithing quests** under Mining. Expand it to see how
+  much of each ore is still missing for active and planned quests after
+  counting finished items, bars and ore in bags and bank.
+- The skill-up guide now combines consecutive batches of the same recipe.
+  Materials and paired gathering goals cover the full batch. A tilde (~)
+  marks estimates. If the recipe stays useful after turning green, a
+  separate estimate shows how much to gather if you want to continue.
+
 ## 0.9.128 - 2026-12-24
 
 - Fall of Dun Modr disappears when A Grim Task is accepted or completed.

@@ -3,7 +3,7 @@
 -------------------------------------------------------------------------------
 local _, ns = ...
 local QUEST_ICON, PLAN_ICON = "Interface\\Icons\\INV_Misc_Note_01", 134939
-local recipes, rewards
+local recipes, rewards, smelting
 local byQuest, quests = {}, ns.SmithingQuests
 for _, q in ipairs(quests) do
     byQuest[q[1]] = q
@@ -406,6 +406,85 @@ local function MaterialRows(rows, parent, plan)
     end
 end
 
+-- Start from the materials for unfinished crafts. Use one balance for bars
+-- requested directly and bars used in alloys (e.g. Iron Bars for Steel).
+-- Include future smelts even if the miner has yet to train them.
+local function OreRows(rows, plan)
+    if not smelting then
+        local conversions = {}
+        for _, skill in ipairs({186, 333}) do
+            for _, recipe in ipairs(ns.GetRecipeCatalogForProfession(skill)) do
+                local source = ns.GetMiningMaterialSource(recipe.productID)
+                if (skill == 186 and source and source.action == "smelt")
+                    or (skill == 333 and recipe.productID == 12655) then -- Enchanted Thorium Bar
+                    conversions[recipe.productID] = recipe
+                end
+                ns.YieldForBudget()
+            end
+        end
+        smelting = conversions
+    end
+
+    local balance, ores, totals = {}, {}, { now=0, later=0 }
+    local function Consume(id, count, period)
+        if count <= 0 then return end
+        local recipe = smelting[id]
+        local source = ns.GetMiningMaterialSource(id)
+        if not recipe and not (source and source.action == "mine") then return end
+        local stock = Stock(plan, id)
+        local available = balance[id] or (stock.bags + stock.bank)
+        local used = math.min(available, count)
+        balance[id] = available - used
+        local missing = count - used
+        if missing == 0 then return end
+        if recipe then
+            local output = math.max(1, recipe.minimum)
+            local crafts = math.ceil(missing / output)
+            balance[id] = crafts * output - missing
+            for _, reagent in ipairs(recipe.reagents) do
+                Consume(reagent.itemID, reagent.quantity * crafts, period)
+            end
+        else
+            local ore = ores[id] or { id=id, now=0, later=0 }
+            ore[period] = ore[period] + missing
+            ores[id] = ore
+            totals[period] = totals[period] + missing
+        end
+    end
+    for _, period in ipairs({"now", "later"}) do
+        for id, item in pairs(plan.materials) do
+            Consume(id, item[period], period)
+            ns.YieldForBudget()
+        end
+    end
+    if not next(ores) then return end
+    local list = {}
+    for _, ore in pairs(ores) do list[#list+1] = ore end
+    ns.BudgetedSort(list, function(a, b)
+        if a.now ~= b.now then return a.now > b.now end
+        if a.later ~= b.later then return a.later > b.later end
+        return Name(a.id) < Name(b.id)
+    end)
+    local function Breakdown(ore)
+        return ore.now .. " for active quests • " .. ore.later .. " for planned quests"
+    end
+    local expanded = Disclosure(rows, "ore", nil, {
+        label="Ore for Blacksmithing quests", detail=Breakdown(totals),
+        icon=ns.ProfessionItemIcon(list[1].id), state="info",
+        tooltip="Active quests get first pick of finished items, bars and ore in your bags and bank. Each quest craft counts once.",
+    })
+    for _, ore in ipairs(list) do
+        local id = ore.id
+        local stock = plan.inventory[id]
+        rows[#rows+1] = {
+            key="smithing-ore-" .. id, label=(ore.now + ore.later) .. "x " .. Name(id),
+            detail=Breakdown(ore), rightText=Have({bags=stock.bags, bank=stock.bank}),
+            icon=ns.ProfessionItemIcon(id), tooltipFunc=ns.ProfessionItemTooltip(id),
+            state=ore.now > 0 and "warning" or "info", indentLevel=1, visible=expanded,
+        }
+    end
+end
+
 local function LessonRows(rows, parent, plan, mapID)
     local list = {}
     for _, lesson in pairs(plan.lessons) do
@@ -485,17 +564,23 @@ local function BuildRows(rows, plan, profession, mapID)
     end
 end
 
-function ns.PrepareSmithingQuests(profession, mapID)
+function ns.PrepareSmithingQuests(profession, mapID, includeOre)
     if pending then return pending.goals end
     if reusable and reusable.character == ns.CharacterKey() then
         pending = reusable
     else
         local plan = BuildPlan(profession)
-        local result = { inventory=plan.inventory, goals=plan.goals, rows={}, character=ns.CharacterKey() }
+        local result = { inventory=plan.inventory, goals=plan.goals, rows={}, oreRows={}, character=ns.CharacterKey() }
         BuildRows(result.rows, plan, profession, mapID)
+        if includeOre then OreRows(result.oreRows, plan) end
         pending = result
     end
     return pending.goals
+end
+
+function ns.AddSmithingOreRows(rows)
+    if not pending then return end
+    for _, row in ipairs(pending.oreRows) do rows[#rows+1] = row end
 end
 
 function ns.AddSmithingQuestRows(rows, profession, mapID)

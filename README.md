@@ -199,13 +199,14 @@ Version 0.9.2 includes:
   verified trainer or acquisition destination;
 - a [Blacksmithing quest checklist](docs/BLACKSMITHING_QUESTS.md) that
   reserves finished items, separates current and future material needs,
-  lists missing plans and their requirements, and helps pick skill-up crafts;
+  lists missing plans and their requirements, and shows remaining ore for
+  active and planned quests under Mining;
 - collapsible per-profession lists of currently available unlearned trainer
   recipes, their individual prices and the total cost to learn them all from a
   permanent Forever catalog, without requiring a trainer scan;
 - an inventory-aware profession route that prefers orange/guaranteed crafts,
-  estimates crafts to the next useful skill target, recommends the next trainer
-  recipe when needed and turns missing materials into a concrete local mob,
+  combines consecutive batches when the same recipe stays useful across
+  trainer unlocks, marks uncertain quantities with ~ and turns missing materials into a concrete local mob,
   object, vendor or paired-Mining action;
 - a narrow useful-bulk exception for reusable components such as grinding
   stones when the character already carries enough material for a worthwhile

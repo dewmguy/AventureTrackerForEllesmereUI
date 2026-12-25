@@ -227,17 +227,22 @@ local function UnitValue(itemID)
     return 100, nil, nil, false
 end
 
-local function CandidateMaterials(entry, crafts)
+local function CandidateMaterials(entry, supplies)
     local totalCost, totalUnits, haveCrafts = 0, 0, math.huge
     local priced, provider, basis = true
     for _, reagent in ipairs(entry.reagents or {}) do
         local quantity = math.max(1, tonumber(reagent.quantity) or 1)
-        local value, source, valueBasis, known = UnitValue(reagent.itemID)
-        totalCost = totalCost + value * quantity
+        local item = supplies[reagent.itemID]
+        if not item then
+            local value, source, valueBasis, known = UnitValue(reagent.itemID)
+            item = { value=value, provider=source, basis=valueBasis, priced=known, count=ItemCount(reagent.itemID) }
+            supplies[reagent.itemID] = item
+        end
+        totalCost = totalCost + item.value * quantity
         totalUnits = totalUnits + quantity
-        haveCrafts = math.min(haveCrafts, math.floor(ItemCount(reagent.itemID) / quantity))
-        priced = priced and known
-        provider, basis = provider or source, basis or valueBasis
+        haveCrafts = math.min(haveCrafts, math.floor(item.count / quantity))
+        priced = priced and item.priced
+        provider, basis = provider or item.provider, basis or item.basis
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     if haveCrafts == math.huge then haveCrafts = 0 end
@@ -248,7 +253,6 @@ local function CandidateMaterials(entry, crafts)
         costPerCraft = totalCost,
         units = totalUnits,
         bagCrafts = haveCrafts,
-        routeCrafts = crafts,
         provider = provider,
         basis = basis,
         priced = priced,
@@ -260,20 +264,56 @@ local function SourceEasy(source)
     return source and source:find("trainer", 1, true) ~= nil
 end
 
-local function InventoryRouteBonus(materials, crafts)
-    local bagCrafts = tonumber(materials and materials.bagCrafts) or 0
-    if bagCrafts >= math.max(1, tonumber(crafts) or 1) then return 6000000 end
-    if bagCrafts > 0 then return 2000000 end
-    return 0
+-- Compare future recipes using the same prices and starting inventory,
+-- subtracting the ingredients already used to reach each checkpoint.
+local function ScoreAt(candidate, rank, supplies, spent)
+    local entry = candidate.entry
+    local difficulty, chance = DifficultyAt(entry, rank)
+    if chance <= 0 then return end
+    local tier = difficulty == "orange" and 5 or difficulty == "yellow" and 4 or 3
+    local materials = candidate.materials
+    if not materials then
+        materials = CandidateMaterials(entry, supplies)
+        candidate.materials = materials
+    end
+    local bagCrafts = materials.bagCrafts
+    if spent and bagCrafts > 0 then
+        for _, part in ipairs(entry.reagents) do
+            local used = spent[part.itemID]
+            if used then
+                local left = math.max(0, supplies[part.itemID].count - used)
+                bagCrafts = math.min(bagCrafts, math.floor(left / part.quantity))
+            end
+        end
+    end
+    local bonus = 0
+    if bagCrafts > 0 then
+        local target = difficulty == "orange" and entry.yellowAt or math.min(entry.greyAt, rank + 10)
+        bonus = bagCrafts >= ExpectedCrafts(entry, rank, target) and 6000000 or 2000000
+    end
+
+    -- A trainable recipe and a learned recipe compete on reagent cost.
+    local fact = candidate.training
+    local score = tier * 100000000
+        + ((candidate.learned or candidate.easy) and 2500000
+            or candidate.acquisition.localSource and 1000000 or 400000)
+        + bonus
+        + math.floor(chance * 1000000)
+        + math.min(25, bagCrafts) * 30000
+        + math.min(50, candidate.utility) * 10000
+        - math.min(2000000, materials.costPerCraft / math.max(chance, 0.1))
+        - materials.units * 100
+        - (not candidate.easy and fact and fact.cost or 0)
+    return score, tier, chance
 end
 
-local function CandidateList(profession, mapID)
-    local rank = tonumber(profession.rank) or 0
-    if rank >= (tonumber(profession.maxRank) or 0) then return {} end
+local function CandidateList(profession, mapID, supplies)
+    local rank, cap = tonumber(profession.rank) or 0, tonumber(profession.maxRank) or 0
+    if rank >= cap then return {} end
     local training = TrainingBySpell(profession.skillLineID)
     local learned = LearnedMap(profession)
     local utility = UtilityIndex()
-    local candidates = {}
+    local candidates, future = {}, {}
     for _, entry in ipairs(ns.GetRecipeCatalogForProfession(profession.skillLineID) or {}) do
         local fact = training[entry.spellID]
         local learnAt = fact and fact.learnAt or math.max(1, (tonumber(entry.yellowAt) or 1) - 25)
@@ -287,50 +327,20 @@ local function CandidateList(profession, mapID)
         -- It becomes actionable here only after the teaching item is owned.
         local actionableAcquisition = acquisition and (acquisition.kind == "owned"
             or acquisition.kind == "vendor" or acquisition.kind == "quest")
-        local chance = ChanceAt(entry, rank)
-        if chance > 0 and learnAt <= rank and (known or easy or actionableAcquisition)
-            and #(entry.reagents or {}) > 0 then
-            local orange = rank < (tonumber(entry.yellowAt) or 0)
-            local nextTarget = orange and tonumber(entry.yellowAt) or nil
-            if not nextTarget or nextTarget <= rank then
-                nextTarget = math.min(tonumber(entry.greyAt) or (rank + 10), rank + 10)
-            end
-            local crafts = ExpectedCrafts(entry, rank, nextTarget)
-            local materials = CandidateMaterials(entry, crafts)
-            -- Use the same orange/yellow/green bands the profession window
-            -- communicates to the player. A hidden 75% split inside yellow
-            -- previously made a vendor-material route displace an equally
-            -- yellow route whose entire material plan was already in bags.
-            local difficulty = DifficultyAt(entry, rank)
-            local tier = difficulty == "orange" and 5 or difficulty == "yellow" and 4
-                or difficulty == "green" and 3 or 2
-            -- A recipe that can be trained now is part of the normal levelling
-            -- path. Do not let its nominal training fee or a trip to the trainer
-            -- outweigh the materials consumed by an already-known recipe.
-            local score = tier * 100000000
-                + ((known or easy) and 2500000
-                    or acquisition.localSource and 1000000 or 400000)
-                + InventoryRouteBonus(materials, crafts)
-                + math.floor(chance * 1000000)
-                + math.min(25, materials.bagCrafts) * 30000
-                + math.min(50, utility[entry.productID] or 0) * 10000
-                - math.min(2000000, (materials.costPerCraft or 0) / math.max(chance, 0.1))
-                - materials.units * 100
-                - (not easy and fact and fact.cost or 0)
-            candidates[#candidates + 1] = {
-                entry = entry,
-                training = fact,
-                learnAt = learnAt,
-                learned = known,
-                easy = easy,
-                acquisition = acquisition,
-                chance = chance,
-                tier = tier,
-                orange = orange,
+        if learnAt < cap and ChanceAt(entry, math.max(rank, learnAt)) > 0
+            and (known or easy or actionableAcquisition) and #(entry.reagents or {}) > 0 then
+            local candidate = {
+                entry = entry, training = fact, learnAt = learnAt,
+                learned = known, easy = easy, acquisition = acquisition,
                 utility = utility[entry.productID] or 0,
-                materials = materials,
-                score = score,
             }
+            if learnAt <= rank then
+                candidate.score, candidate.tier, candidate.chance = ScoreAt(candidate, rank, supplies)
+                candidate.orange = rank < entry.yellowAt
+                candidates[#candidates + 1] = candidate
+            else
+                future[#future + 1] = candidate
+            end
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
@@ -338,31 +348,58 @@ local function CandidateList(profession, mapID)
         if a.score ~= b.score then return a.score > b.score end
         return a.entry.spellID < b.entry.spellID
     end)
-    return candidates
+    return candidates, future
 end
 
-local function NextEasyUnlock(profession, rank)
-    local training = TrainingBySpell(profession.skillLineID)
-    local catalog = {}
-    for _, entry in ipairs(ns.GetRecipeCatalogForProfession(profession.skillLineID) or {}) do
-        catalog[entry.spellID] = entry
-        if ns.YieldForBudget then ns.YieldForBudget() end
-    end
-    local best
-    for spellID, fact in pairs(training) do
-        local entry = catalog[spellID]
-        if entry and not fact.rank and fact.productID > 0 and fact.learnAt > rank
-            and fact.learnAt <= (tonumber(profession.maxRank) or 0)
-            and SourceEasy(fact.source) and ChanceAt(entry, fact.learnAt) > 0 then
-            best = not best and fact.learnAt or math.min(best, fact.learnAt)
+-- Compare at lessons and difficulty changes. Combine consecutive batches
+-- while the same craft still wins, up to the rank cap or gray threshold.
+local function BatchTarget(best, candidates, future, rank, cap, supplies)
+    local entry = best.entry
+    local green = math.ceil((entry.yellowAt + entry.greyAt) / 2)
+    local limit = math.min(cap, entry.greyAt)
+    if best.utilityException then
+        -- This detour is worthwhile only while we already have the supplies.
+        local target = rank + 1
+        while target < limit and ChanceAt(entry, target) >= 0.35
+            and ExpectedCrafts(entry, rank, target + 1) <= best.materials.bagCrafts do
+            target = target + 1
         end
-        if ns.YieldForBudget then ns.YieldForBudget() end
+        limit = target
     end
-    return best
+    local checks, seen = {}, {}
+    local function CheckAt(skill)
+        if skill > rank and skill < limit and not seen[skill] then
+            checks[#checks + 1] = skill
+            seen[skill] = true
+        end
+    end
+    CheckAt(entry.yellowAt)
+    CheckAt(green)
+    for _, other in ipairs(future) do CheckAt(other.learnAt) end
+    table.sort(checks)
+    for _, skill in ipairs(checks) do
+        local spent = {}
+        local crafts = ExpectedCrafts(entry, rank, skill)
+        for _, part in ipairs(entry.reagents) do spent[part.itemID] = part.quantity * crafts end
+        local score = ScoreAt(best, skill, supplies, spent)
+        for _, pool in ipairs({candidates, future}) do
+            for _, other in ipairs(pool) do
+                if other ~= best and other.learnAt <= skill then
+                    local value = ScoreAt(other, skill, supplies, spent)
+                    if value and (value > score or (value == score and other.entry.spellID < entry.spellID)) then
+                        return skill
+                    end
+                end
+                if ns.YieldForBudget then ns.YieldForBudget() end
+            end
+        end
+    end
+    return limit
 end
 
 local function PickCandidate(profession, mapID)
-    local candidates = CandidateList(profession, mapID)
+    local supplies = {}
+    local candidates, future = CandidateList(profession, mapID, supplies)
     local best = candidates[1]
     if not best then return nil end
 
@@ -382,18 +419,18 @@ local function PickCandidate(profession, mapID)
     end
 
     local rank = tonumber(profession.rank) or 0
-    local target = best.orange and tonumber(best.entry.yellowAt) or nil
-    local unlock = NextEasyUnlock(profession, rank)
-    if unlock and unlock > rank then target = target and math.min(target, unlock) or unlock end
-    -- A gap between trainer lessons can extend beyond the point at which
-    -- this recipe stops awarding skill. Keep the estimate attainable.
-    if not target or target <= rank or target > best.entry.greyAt then
-        target = math.min(tonumber(best.entry.greyAt) or rank + 10, rank + 10)
+    best.target = BatchTarget(best, candidates, future, rank, tonumber(profession.maxRank), supplies)
+    -- Keep the low-odds tail visible for shopping without asking players to
+    -- grind hundreds of expensive items just to turn a recipe gray.
+    local green = math.ceil((best.entry.yellowAt + best.entry.greyAt) / 2)
+    if rank < green and best.target > green then
+        best.optionalTarget = best.target
+        best.optionalCrafts = ExpectedCrafts(best.entry, rank, best.target)
+        best.target = green
     end
-    target = math.max(rank + 1, math.min(target, tonumber(profession.maxRank) or target))
-    best.target = target
-    best.expectedCrafts = ExpectedCrafts(best.entry, rank, target)
-    best.materials = CandidateMaterials(best.entry, best.expectedCrafts)
+    best.expectedCrafts = ExpectedCrafts(best.entry, rank, best.target)
+    best.estimated = best.expectedCrafts > best.target - rank
+    best.materials.routeCrafts = best.expectedCrafts
     return best, candidates
 end
 
@@ -451,6 +488,8 @@ local function SmithingRoute(profession, options, goals)
     local rank = profession.rank
     local stop = choice.orange and choice.entry.yellowAt or choice.entry.greyAt
     route.expectedCrafts = math.min(goal.crafts, math.min(stop, profession.maxRank) - rank)
+    route.estimated = false
+    route.optionalTarget, route.optionalCrafts = nil, nil
     route.target = choice.orange and (rank + route.expectedCrafts) or nil
     if goal.reagents ~= choice.entry.reagents then
         route.entry = {}
@@ -595,6 +634,7 @@ local function RouteMaterials(candidate)
             itemID = reagent.itemID,
             name = ItemName(reagent.itemID),
             required = required,
+            optional = candidate.optionalCrafts and reagent.quantity * candidate.optionalCrafts,
             need = math.max(0, required - have),
             have = have,
         }
@@ -681,11 +721,15 @@ end
 local function GatheringTargets(candidate, consumer, gatherer)
     local ProducerForItem = KnownProducerResolver(consumer, gatherer)
     local inventory, targets, targetByItem, trackedItems = {}, {}, {}, {}
+    local stock = {}
 
     local function MissingAfterInventory(itemID, required)
         trackedItems[itemID] = true
         local available = inventory[itemID]
-        if available == nil then available = ItemCount(itemID) end
+        if available == nil then
+            stock[itemID] = stock[itemID] or ItemCount(itemID)
+            available = stock[itemID]
+        end
         local used = math.min(available, required)
         inventory[itemID] = available - used
         return required - used
@@ -720,11 +764,22 @@ local function GatheringTargets(candidate, consumer, gatherer)
         path[itemID] = nil
     end
 
-    for _, reagent in ipairs(candidate.entry and candidate.entry.reagents or {}) do
-        Expand(reagent.itemID,
-            math.max(1, tonumber(reagent.quantity) or 1) * math.max(1, candidate.expectedCrafts or 1),
-            0, {})
-        if ns.YieldForBudget then ns.YieldForBudget() end
+    local function ExpandBatch(crafts)
+        for _, reagent in ipairs(candidate.entry.reagents) do
+            Expand(reagent.itemID, math.max(1, reagent.quantity) * crafts, 0, {})
+            if ns.YieldForBudget then ns.YieldForBudget() end
+        end
+    end
+    ExpandBatch(candidate.expectedCrafts)
+    if candidate.optionalCrafts and #targets > 0 then
+        local main = targets
+        inventory, targets, targetByItem = {}, {}, {}
+        ExpandBatch(candidate.optionalCrafts)
+        for _, item in ipairs(main) do
+            local extra = targetByItem[item.itemID]
+            if extra then item.optional = extra.need end
+        end
+        targets = main
     end
     ns.BudgetedSort(targets, function(a, b)
         if a.need ~= b.need then return a.need > b.need end
@@ -781,10 +836,10 @@ local function FishingDirections(material, mapID, skill)
     return string.format("%s\n%s. %s", material.name, where, hint)
 end
 
-local function GatheringTargetSummary(targets)
+local function GatheringTargetSummary(targets, estimate)
     local parts = {}
     for index = 1, math.min(3, #targets) do
-        parts[#parts + 1] = string.format("%dx %s", targets[index].need, targets[index].name)
+        parts[#parts + 1] = string.format("%s%dx %s", estimate and "~" or "", targets[index].need, targets[index].name)
     end
     if #targets > 3 then parts[#parts + 1] = string.format("+%d more", #targets - 3) end
     if #targets == 1 and targets[1].place then parts[#parts + 1] = targets[1].place end
@@ -823,7 +878,7 @@ function ns.AddProfessionGatheringRouteRows(rows, gatherer, professions, mapID)
                     label = function()
                         return string.format("%s Gather for %s", ExpandedNow() and "−" or "+", consumer.name)
                     end,
-                    detail = GatheringTargetSummary(targets),
+                    detail = GatheringTargetSummary(targets, candidate.estimated),
                     tooltip = candidate.quest and string.format("Craft %dx %s for %s.",
                         crafts, PluralCraftName(recipeName, crafts), candidate.quest.name)
                         or #directions > 0 and (table.concat(directions, "\n\n")
@@ -846,8 +901,11 @@ function ns.AddProfessionGatheringRouteRows(rows, gatherer, professions, mapID)
                     rows[#rows + 1] = {
                         key = string.format("profession-gathering-material-%s-%s-%s",
                             tostring(gatherer.skillLineID), tostring(consumer.skillLineID), tostring(material.itemID)),
-                        label = string.format("%s %dx %s", fishing and "Catch" or "Gather", material.need, material.name),
+                        label = string.format("%s %s%dx %s", fishing and "Catch" or "Gather",
+                            candidate.estimated and "~" or "", material.need, material.name),
                         detail = material.detail or string.format("For %s's %s skill-up route.", consumer.name, recipeName),
+                        sourceText = material.optional and string.format("If continuing to %d • Gather ~%d total",
+                            candidate.optionalTarget, material.optional),
                         onClick = material.pin,
                         tooltipFunc = ItemTooltip(material.itemID),
                         state = "info",
@@ -914,7 +972,8 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
     local chanceText = string.format("%d%% estimated skill-up chance", math.floor(chance * 100 + 0.5))
     local crafts = candidate.expectedCrafts
     local craftName = PluralCraftName(recipeName, crafts)
-    local label = string.format("Craft %dx %s", crafts, craftName)
+    local estimate = candidate.estimated
+    local label = string.format("Craft %s%dx %s", estimate and "~" or "", crafts, craftName)
     if candidate.target then label = label .. " to reach " .. candidate.target end
     if not candidate.learned then label = "Learn " .. recipeName .. " first" end
     local materials = RouteMaterials(candidate)
@@ -930,22 +989,39 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
     end
     local detail = string.format("%s • %d ingredient%s",
         chanceText, #materials, #materials == 1 and "" or "s")
+    if estimate then
+        detail = string.format("%d%% skill-up chance now", math.floor(chance * 100 + 0.5))
+        if profession.rank < candidate.entry.yellowAt then
+            detail = detail .. " • Turns yellow at " .. candidate.entry.yellowAt
+        end
+        tooltip = tooltip .. "\nSkill-ups become less frequent as you go. You may need more or fewer materials."
+    end
     local state = missingCount > 0 and "warning" or "ready"
+    local learnText
     if not candidate.learned then
-        local learnText = RecipeLearnText(candidate, profession, recipeName, mapID)
-        detail = candidate.quest and learnText or string.format("%s; then craft about %d to reach %d.",
-            learnText, crafts, candidate.target)
+        learnText = RecipeLearnText(candidate, profession, recipeName, mapID)
+        detail = candidate.quest and learnText or string.format("%s. Craft %s%d to reach %d.",
+            learnText, estimate and "about " or "", crafts, candidate.target)
         tooltip = detail .. "\n" .. tooltip
         state = "warning"
     end
-    local questText
+    local sourceText
     if candidate.quest then
-        questText = string.format("Craft %d for %s", crafts, candidate.quest.name)
-        tooltip = questText .. ".\n" .. tooltip
+        sourceText = string.format("Craft %d for %s", crafts, candidate.quest.name)
+        tooltip = sourceText .. ".\n" .. tooltip
         if candidate.learned then
             detail = chanceText .. " • " .. candidate.quest.name
-            questText = nil
+            sourceText = nil
         end
+    elseif candidate.optionalTarget then
+        sourceText = string.format("Turns green at %d • ~%d crafts total if continuing to %d",
+            candidate.target, candidate.optionalCrafts, candidate.optionalTarget)
+        tooltip = tooltip .. "\n" .. sourceText
+    elseif candidate.tier == 3 and not candidate.utilityException then
+        label = recipeName .. " is green"
+        sourceText = learnText
+        detail = string.format("%d%% skill-up chance now • ~%d crafts to reach %d",
+            math.floor(chance * 100 + 0.5), crafts, candidate.target)
     end
 
     local function ExpandedNow() return RouteMaterialsExpanded(profession) end
@@ -955,7 +1031,7 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
             return string.format("%s %s", ExpandedNow() and "−" or "+", label)
         end,
         detail = detail,
-        sourceText = questText,
+        sourceText = sourceText,
         tooltip = tooltip,
         spellID = candidate.entry.spellID,
         state = state,
@@ -973,10 +1049,12 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
         rows[#rows + 1] = {
             key = string.format("profession-route-material-%s-%s",
                 tostring(profession.skillLineID), tostring(material.itemID)),
-            label = string.format("%dx %s", material.required, material.name),
+            label = string.format("%s%dx %s", estimate and "~" or "", material.required, material.name),
             detail = material.need > 0
                 and string.format("%d in bags • %d more needed", material.have, material.need)
                 or string.format("%d in bags • ready", material.have),
+            sourceText = material.optional and string.format("If continuing to %d • ~%d total • %d short",
+                candidate.optionalTarget, material.optional, math.max(0, material.optional - material.have)),
             tooltipFunc = ItemTooltip(material.itemID),
             state = material.need > 0 and "warning" or "ready",
             icon = ItemIcon(material.itemID),

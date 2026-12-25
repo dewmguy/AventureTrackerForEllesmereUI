@@ -2483,6 +2483,8 @@ local function BuildProfessionRows(profession, professions, mapID, zoneName, inv
     AppendRows(rows, stable.foodRows)
     if profession.skillLineID == 164 and ns.Get("showSmithingQuestSupplies") and ns.AddSmithingQuestRows then
         ns.AddSmithingQuestRows(rows, profession, mapID)
+    elseif profession.skillLineID == 186 and ns.AddSmithingOreRows then
+        ns.AddSmithingOreRows(rows)
     end
     -- Gear upgrades are a separate equipment recommendation and never replace
     -- or alter the single authoritative profession-levelling route above.
@@ -2539,16 +2541,22 @@ local function Build(invalidationReason, publishProgress, hasPreviousResult)
         end
     end
     local sections = {}
+    local smithingGoals
+    if ns.Get("showSmithingQuestSupplies") and ns.PrepareSmithingQuests then
+        local smith, mining
+        for _, profession in ipairs(professions) do
+            if profession.skillLineID == 164 then smith = profession end
+            if profession.skillLineID == 186 then mining = true end
+        end
+        if smith then smithingGoals = ns.PrepareSmithingQuests(smith, mapID, mining) end
+    end
     if ns.Get("showProfessionSynergy") and ns.PrepareProfessionRouteCandidate then
         -- Select every crafting route first so its paired gathering section can
         -- use the same plan regardless of profession display order.
         for index = 1, #professions do
             local profession = professions[index]
             if CRAFTING_PROFESSIONS[profession.skillLineID] then
-                local goals
-                if profession.skillLineID == 164 and ns.Get("showSmithingQuestSupplies") then
-                    goals = ns.PrepareSmithingQuests(profession, mapID)
-                end
+                local goals = profession.skillLineID == 164 and smithingGoals
                 ns.PrepareProfessionRouteCandidate(profession, mapID, inventoryOnly, goals)
             end
             if ns.YieldForBudget then ns.YieldForBudget() end
