@@ -26,6 +26,11 @@ local EVENT_VENDOR_RECIPE_SPELLS = {
 local RECIPE_CLASS_ELIGIBILITY = {
     [9513] = { ROGUE = true, DRUID = true }, -- Thistle Tea
 }
+-- Season of Discovery teaching items with unconfirmed Forever sources.
+-- Key by item so other plans from the same vendor remain available.
+local UNCONFIRMED_RECIPE_ITEMS = {
+    [215384] = true, -- Plans: Low-Background Truesilver Plates (wowhead.com/forever/item=215384)
+}
 local catalogByProfession
 local recipeItemsBySpell
 local sourceIndexState
@@ -597,6 +602,8 @@ local function BestSourceForItem(itemID, areaID, ignoreInventory)
             kind = "owned",
         }
     end
+    -- An actual copy in bags or bank takes precedence over a source filter.
+    if UNCONFIRMED_RECIPE_ITEMS[itemID] then return nil end
 
     local best
     local function Consider(score, localSource, detail, kind, zoneName, names, note,

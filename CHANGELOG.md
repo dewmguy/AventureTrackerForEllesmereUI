@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.130 - 2026-12-25
+
+- Removed the unconfirmed vendor listing for **Plans: Low-Background
+  Truesilver Plates** from Blacksmithing recommendations. Copies in your
+  bags or bank still appear until you learn the plan.
+
 ## 0.9.129 - 2026-12-24
 
 - Added **Ore for Blacksmithing quests** under Mining. Expand it to see how
