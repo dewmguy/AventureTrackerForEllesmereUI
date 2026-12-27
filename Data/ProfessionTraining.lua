@@ -6,6 +6,11 @@ local _, ns = ...
 ns.ProfessionTrainingData = {
   revision = "59763c2105428ccf99926919824c23d850bfbaa4",
   build = "WoW Forever 1.60",
+  -- Confirmed Forever drops replacing older vendor listings, keyed by recipe item.
+  dropSources = {
+    -- Dragonbreath Chili: https://www.wowhead.com/forever/item=12239/recipe-dragonbreath-chili
+    [12239] = { npcID = 4323, name = "Searing Hatchling", areaID = 15, zone = "Dustwallow Marsh", chance = "~1%" },
+  },
   -- Named lessons are separate from the services offered by ordinary
   -- profession trainers. The skill requirement stays in the recipe row.
   specialists = {
@@ -1238,7 +1243,7 @@ ns.ProfessionTrainingData = {
       { 1249966, 180, 249874, "vendor", 0, 249888, 0, "bound+favor" },
       { 1250150, 180, 250073, "drop", 0, 250181, 0, "bound" },
       { 1295834, 185, 274976, "quest+vendor", 0, 274977, 38, "bound" },
-      { 15906, 200, 12217, "drop+vendor", 0, 12239, 0, "" },
+      { 15906, 200, 12217, "drop", 0, 12239, 0, "" },
       { 15910, 200, 12215, "vendor", 0, 12240, 0, "bound" },
       { 21175, 200, 17222, "trainer", 4000, 0, 0, "" },
       { 1249961, 200, 249869, "drop", 0, 249883, 0, "bound" },

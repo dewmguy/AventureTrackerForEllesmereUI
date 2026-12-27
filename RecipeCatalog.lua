@@ -622,6 +622,17 @@ local function BestSourceForItem(itemID, areaID, ignoreInventory)
         end
     end
 
+    -- Never fall back to an obsolete vendor when the creature is too high level.
+    local dropsByItem = ns.ProfessionTrainingData and ns.ProfessionTrainingData.dropSources
+    local drop = dropsByItem and dropsByItem[itemID]
+    if drop then
+        if not ReasonableDrops(npcDB, { drop.npcID }) then return nil end
+        local name = ns.QuestData.Value(npcDB, "name", drop.npcID) or drop.name
+        local prefix = drop.chance and (drop.chance .. " drop from ") or "Drops from "
+        Consider(90, areaID == drop.areaID, prefix .. name, "drop", AreaName(drop.areaID) or drop.zone, name)
+        return best
+    end
+
     local vendors = FactionEligibleVendors(npcDB, ns.QuestData.Value(itemDB, "vendors", itemID))
     local vendorNames, vendorCount = Names(npcDB, vendors, 3)
     if vendorCount > 0 then

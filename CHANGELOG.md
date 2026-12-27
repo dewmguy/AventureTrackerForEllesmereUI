@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.131 - 2026-12-26
+
+- Moved **Recipe: Dragonbreath Chili** from Cooking's vendor list to loot.
+  The tracker now shows Searing Hatchling in Dustwallow Marsh and the
+  estimated 1% drop chance.
+
 ## 0.9.130 - 2026-12-25
 
 - Removed the unconfirmed vendor listing for **Plans: Low-Background
