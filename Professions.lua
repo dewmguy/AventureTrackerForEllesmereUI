@@ -77,7 +77,6 @@ local RANK_ACQUISITION = {
                 Alliance = { mapID = 1417, x = 27.0, y = 58.8, label = "Deneb Walker — Stromgarde Keep, Arathi Highlands" },
                 Horde = { mapID = 1445, x = 36.4, y = 30.4, label = "Balai Lok'Wein — Brackenwall Village, Dustwallow Marsh" },
             },
-            tooltip = "This vendor also sells Manual: Heavy Silk Bandage and Manual: Mageweave Bandage.",
         },
         [225] = {
             questName = "Triage",
@@ -1624,11 +1623,11 @@ local function RankMapPinAction(goal)
     end, hint
 end
 
-local function RankItemCount(itemID)
+local function RankItemCount(itemID, includeBank)
     if not itemID or itemID <= 0 then return 0 end
     local api = C_Item and C_Item.GetItemCount or _G.GetItemCount
     if type(api) ~= "function" then return 0 end
-    local ok, count = pcall(api, itemID)
+    local ok, count = pcall(api, itemID, includeBank == true)
     return ok and math.max(0, tonumber(count) or 0) or 0
 end
 
@@ -1640,21 +1639,82 @@ local function RankItemIcon(itemID, fallback)
     return fallback
 end
 
+local function TrainingRequirement(profession, skill, level)
+    local points = skill - profession.rank
+    local parts = { string.format("Requires %d %s", skill, profession.name) }
+    if points > 0 then
+        parts[#parts + 1] = string.format("%d skill point%s away", points, points == 1 and "" or "s")
+    end
+    if level and level > (UnitLevel("player") or 0) then
+        parts[#parts + 1] = "Level " .. level
+    end
+    return table.concat(parts, " • ")
+end
+
+local function BookLocation(itemID)
+    if RankItemCount(itemID) > 0 then return "In your bags", "Use " end
+    if RankItemCount(itemID, true) > 0 then return "In your bank", "Retrieve " end
+    return nil, "Buy "
+end
+
+-- ProfessionList creates a fresh profession for each build. Reuse its snapshot
+-- across rank guidance, manuals and the quick and detailed trainer lists.
+local function LessonKnown(profession, spellID)
+    if not profession.learnedSpells then
+        profession.learnedSpells = ns.GetLearnedProfessionSpells(profession)
+    end
+    return profession.learnedSpells[spellID] or ns.IsProfessionRecipeKnown(spellID)
+end
+
+-- These two manuals are sold alongside the Expert book. Show the rest of
+-- the shopping list before the player makes the trip, even beyond this cap.
+local FIRST_AID_MANUALS = { 7929, 10840 }
+local TRIAGE_LESSONS = { 10841, 18629, 18630 }
+
+local function FirstAidShoppingHint(profession, itemID)
+    local facts = ns.GetProfessionTrainingBySpell(129)
+    local other = {}
+    for _, spellID in ipairs(FIRST_AID_MANUALS) do
+        local fact = facts[spellID]
+        if fact and fact.teachingItemID ~= itemID and not BookLocation(fact.teachingItemID)
+            and not LessonKnown(profession, spellID) then
+            local name = ns.RecipeCatalogData.names[fact.productID] or SpellName(spellID)
+            if name then other[#other + 1] = string.format("%s (%d)", name, fact.learnAt) end
+        end
+    end
+    if #other > 0 then return "Also sold here: " .. table.concat(other, " and ") end
+end
+
+local function AddBookRow(rows, profession, goal, key, ready)
+    local itemID = goal.itemID
+    local name = goal.itemName or goal.guidance.itemName or ItemName(itemID)
+    local location, verb = BookLocation(itemID)
+    local action, hint, extra
+    if not location then
+        action, hint = RankMapPinAction(goal)
+        if profession.skillLineID == 129 and ns.Get("showUpcomingProfessionTraining")
+            and (goal.acquisition == "vendor" or goal.showOtherManual) then
+            extra = FirstAidShoppingHint(profession, itemID)
+        end
+    end
+    local source = location or RankSource(profession, goal)
+    local detail, sourceText = source, extra
+    if not ready then detail, sourceText = TrainingRequirement(profession, goal.skill, goal.level), source end
+    rows[#rows + 1] = {
+        key = key,
+        label = ready and (verb .. name) or name,
+        detail = detail,
+        sourceText = sourceText,
+        state = ready and "missing" or (goal.skill - profession.rank <= 10 and "warning" or "info"),
+        icon = RankItemIcon(itemID, profession.icon),
+        tooltipFunc = ItemTooltip(itemID, extra and (extra .. "\n" .. (hint or "")) or hint),
+        onClick = action,
+        clickHint = hint,
+    }
+end
+
 local function RankAction(profession, goal, source, ready)
     local guidance = goal.guidance or {}
-    if goal.acquisition and goal.acquisition:find("vendor", 1, true) then
-        local itemName = guidance.itemName or ItemName(goal.itemID)
-        local label = ready and function()
-            return ((RankItemCount(goal.itemID) > 0 and "Use " or "Buy ") .. itemName)
-        end or string.format("%s usable in %%d point%%s", itemName)
-        local detail = ready and function()
-            return RankItemCount(goal.itemID) > 0
-                and "In your bags."
-                or string.format("Sold by %s.", source)
-        end or string.format("Sold by %s.", source)
-        local tooltip = guidance.tooltip and (source .. "\n" .. guidance.tooltip) or source
-        return label, detail, nil, RankItemIcon(goal.itemID, profession.icon), tooltip
-    end
     if goal.acquisition and goal.acquisition:find("quest", 1, true) then
         local questName = guidance.questName or (goal.name .. " " .. profession.name .. " quest")
         local label = ready and string.format("Complete %s for %s %s", questName, goal.name, profession.name)
@@ -1673,7 +1733,13 @@ local function AddRankPlan(rows, profession, mapID)
     local goal = RankGoal(profession)
     local source = goal and RankSource(profession, goal, mapID)
     local playerLevel = UnitLevel("player") or 0
-    if goal and profession.rank >= goal.skill and playerLevel >= goal.level then
+    local ready = goal and profession.rank >= goal.skill and playerLevel >= goal.level
+    if goal and goal.acquisition == "vendor" and goal.itemID > 0 and goal.guidance then
+        if ns.Get(ready and "showProfessionCaps" or "showProfessionProgress") then
+            local key = (ready and "rank-ready-" or "rank-goal-") .. tostring(profession.skillLineID)
+            AddBookRow(rows, profession, goal, key, ready)
+        end
+    elseif ready then
         if ns.Get("showProfessionCaps") then
             local label, detail, onClick, icon, tooltip = RankAction(profession, goal, source, true)
             local mapPinClick, mapPinHint = RankMapPinAction(goal)
@@ -2308,45 +2374,51 @@ local function AddCraftedGearUpgradeRows(rows, profession)
     return true
 end
 
-local function PermanentTrainerServices(profession)
-    local services = {}
+local function LessonName(fact)
+    local name = SpellName(fact.spellID)
+    if not name and fact.productID > 0 then
+        local names = ns.RecipeCatalogData and ns.RecipeCatalogData.names
+        name = names and names[fact.productID] or ItemName(fact.productID)
+    end
+    return name or "New recipe"
+end
+
+local function LessonIcon(fact, profession)
+    return RankItemIcon(fact.productID) or SpellIcon(fact.spellID) or profession.icon
+end
+
+-- One pass over the profession's training data, one learned-recipe snapshot.
+-- Live trainer requirements can put a later entry ahead of an earlier one.
+local function PermanentTrainerServices(profession, showAvailable, preview)
+    local services, upcoming, nextSkill = {}, {}, nil
     local liveByName = {}
-    local liveCache = ProfessionTrainerCache(profession.skillLineID)
+    local liveCache = showAvailable and ProfessionTrainerCache(profession.skillLineID)
     for _, live in ipairs(type(liveCache) == "table" and liveCache.services or {}) do
         local key = NormalizeProfessionName(live.name)
         if key then liveByName[key] = live end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     local playerLevel = UnitLevel and UnitLevel("player") or 0
-    for _, fact in ipairs(ns.GetPermanentProfessionTraining
-        and ns.GetPermanentProfessionTraining(profession.skillLineID) or {}) do
-        local trainer = fact.source and fact.source:find("trainer", 1, true)
-        local known = ns.IsProfessionRecipeKnown and ns.IsProfessionRecipeKnown(fact.spellID, profession)
-        if trainer and not fact.rank and fact.learnAt <= profession.rank
-            and (fact.level <= 0 or fact.level <= playerLevel) and not known then
-            local name = SpellName(fact.spellID)
-            if not name and fact.productID > 0 then name = ItemName(fact.productID) end
-            local singular = ProfessionRecipeTerms(profession)
-            name = name or ((singular == "plan" and "Plan " or "Recipe ") .. tostring(fact.spellID))
-            local icon
-            if fact.productID > 0 and C_Item and C_Item.GetItemIconByID then
-                local ok, value = pcall(C_Item.GetItemIconByID, fact.productID)
-                if ok then icon = value end
+    for _, fact in ipairs(ns.GetPermanentProfessionTraining(profession.skillLineID)) do
+        if not fact.rank and not fact.auto and fact.source:find("trainer", 1, true) then
+            local skill = fact.learnAt
+            if showAvailable and skill <= profession.rank and fact.level <= playerLevel
+                and not LessonKnown(profession, fact.spellID) then
+                local name = LessonName(fact)
+                local live = liveByName[NormalizeProfessionName(name)]
+                services[#services + 1] = {
+                    spellID = fact.spellID,
+                    productID = fact.productID,
+                    name = name,
+                    icon = live and live.icon or LessonIcon(fact, profession),
+                    cost = live and live.cost or fact.cost,
+                    requiredSkill = skill,
+                }
+            elseif preview and skill > profession.rank and skill <= profession.maxRank
+                and (not nextSkill or skill <= nextSkill) and not LessonKnown(profession, fact.spellID) then
+                if skill ~= nextSkill then upcoming, nextSkill = {}, skill end
+                upcoming[#upcoming + 1] = fact
             end
-            icon = icon or SpellIcon(fact.spellID)
-            local liveKey = NormalizeProfessionName(name)
-            local live = liveKey and liveByName[liveKey]
-            services[#services + 1] = {
-                spellID = fact.spellID,
-                productID = fact.productID,
-                name = name,
-                icon = live and live.icon or icon or profession.icon,
-                cost = live and live.cost or fact.cost,
-                requiredSkill = fact.learnAt,
-                tooltipText = live and live.tooltipText or string.format(
-                    "Available from a %s trainer at %d skill. Permanent catalog cost: %s.",
-                    profession.name, fact.learnAt, FormatMoney(fact.cost)),
-            }
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
@@ -2354,12 +2426,119 @@ local function PermanentTrainerServices(profession)
         if a.requiredSkill ~= b.requiredSkill then return a.requiredSkill < b.requiredSkill end
         return a.name < b.name
     end)
-    return services
+    return services, upcoming
 end
 
-local function AddTrainerRecipeRows(rows, profession)
-    if not ns.Get("showProfessionTrainerRecipes") then return end
-    local services = PermanentTrainerServices(profession)
+local function AddNextTrainerLesson(rows, profession, lessons)
+    local first = lessons[1]
+    if not first then return end
+    local key = "next-trainer-" .. profession.skillLineID
+    local function Expanded() return ProfessionTrainerExpanded(key) end
+    local firstName = LessonName(first)
+    local label = "Next at the trainer: " .. firstName
+    local row = {
+        key = key,
+        label = label,
+        detail = TrainingRequirement(profession, first.learnAt, first.level),
+        state = first.learnAt - profession.rank <= 10 and "warning" or "info",
+        icon = LessonIcon(first, profession),
+        spellID = first.spellID,
+        tooltip = "",
+    }
+    rows[#rows + 1] = row
+    if #lessons == 1 then return end
+
+    row.label = function() return (Expanded() and "− " or "+ ") .. label .. " +" .. (#lessons - 1) .. " more" end
+    row.disclosure, row.expanded = true, Expanded
+    row.onClick = function() ToggleProfessionTrainer(key) end
+    row.clickHint = function() return Expanded() and "Click to collapse." or "Click to see all lessons." end
+    row.spellID = nil
+    local names = {}
+    for index, fact in ipairs(lessons) do
+        local name = index == 1 and firstName or LessonName(fact)
+        names[#names + 1] = name
+        rows[#rows + 1] = {
+            key = key .. "-" .. fact.spellID,
+            label = name,
+            detail = TrainingRequirement(profession, fact.learnAt, fact.level),
+            spellID = fact.spellID,
+            tooltip = "",
+            state = "info",
+            icon = LessonIcon(fact, profession),
+            indentLevel = 1,
+            visible = Expanded,
+        }
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    row.tooltip = table.concat(names, "\n")
+end
+
+-- The same faction vendor sells both manuals. After Triage, the doctor
+-- teaches the last three bandages directly, outside the city trainer list.
+-- https://www.wowhead.com/forever/guide/professions/first-aid/overview
+local function AddFirstAidLessons(rows, profession, limit)
+    local facts = ns.GetProfessionTrainingBySpell(129)
+    if profession.maxRank == 225 then
+        for _, spellID in ipairs(FIRST_AID_MANUALS) do
+            local fact = facts[spellID]
+            if fact and not LessonKnown(profession, spellID) then
+                AddBookRow(rows, profession, {
+                    guidance = RANK_ACQUISITION[129][150],
+                    showOtherManual = limit == 1 and spellID == FIRST_AID_MANUALS[1],
+                    itemID = fact.teachingItemID,
+                    itemName = "Manual: " .. LessonName(fact),
+                    skill = fact.learnAt,
+                    level = fact.level,
+                }, "first-aid-manual-" .. spellID, profession.rank >= fact.learnAt)
+                limit = limit - 1
+                if limit == 0 then return end
+            end
+        end
+    elseif profession.maxRank >= 300 then
+        local available, upcoming
+        for _, spellID in ipairs(TRIAGE_LESSONS) do
+            local fact = facts[spellID]
+            if fact and not LessonKnown(profession, spellID) then
+                if fact.learnAt > profession.rank then
+                    upcoming = fact
+                    break
+                end
+                available = fact
+            end
+        end
+        local doctor = { guidance = RANK_ACQUISITION[129][225] }
+        local action, hint = RankMapPinAction(doctor)
+        local function AddLesson(fact, ready)
+            if not fact then return end
+            rows[#rows + 1] = {
+                key = "first-aid-doctor-" .. fact.spellID,
+                label = (ready and "Learn " or "Next up: ") .. LessonName(fact),
+                detail = ready and RankSource(profession, doctor) or TrainingRequirement(profession, fact.learnAt),
+                sourceText = not ready and RankSource(profession, doctor) or nil,
+                state = ready and "warning" or "info",
+                spellID = fact.spellID,
+                tooltip = "",
+                icon = LessonIcon(fact, profession),
+                onClick = action,
+                clickHint = hint,
+            }
+        end
+        AddLesson(available, true)
+        AddLesson(upcoming, false)
+    end
+end
+
+local function AddTrainerRecipeRows(rows, profession, previewRows)
+    local showAvailable = ns.Get("showProfessionTrainerRecipes")
+    local preview = ns.Get("showUpcomingProfessionTraining") and profession.skillLineID ~= 186
+    if not showAvailable and not preview then return end
+    local services, upcoming = PermanentTrainerServices(profession, showAvailable, preview)
+    if preview then
+        AddNextTrainerLesson(previewRows, profession, upcoming)
+        if profession.skillLineID == 129 then
+            AddFirstAidLessons(previewRows, profession, #upcoming > 0 and 1 or 2)
+        end
+    end
     if #services == 0 then return end
 
     local total = 0
@@ -2425,7 +2604,7 @@ local function AddTrainerRecipeRows(rows, profession)
             -- SetSpellByID already renders the complete live recipe tooltip.
             -- Appending the captured trainer text would duplicate the recipe,
             -- reagents and crafted-item block underneath it.
-            tooltip = service.spellID and "" or service.tooltipText,
+            tooltip = "",
             spellID = service.spellID,
             state = "warning",
             icon = service.icon or profession.icon,
@@ -2459,10 +2638,11 @@ local function BuildStableProfessionRows(profession, professions, mapID, zoneNam
 
     if profession.skillLineID == 185 then AddBestCookingFoodRow(foodRows, profession) end
 
-    if TRAINER_PROFESSIONS[profession.skillLineID] then AddTrainerRecipeRows(afterRoute, profession) end
+    local previewRows = {}
+    if TRAINER_PROFESSIONS[profession.skillLineID] then AddTrainerRecipeRows(afterRoute, profession, previewRows) end
     if ns.AddRecipeCatalogRows then ns.AddRecipeCatalogRows(afterRoute, profession, professions, mapID) end
     AddLocalOpportunity(afterRoute, profession, mapID, zoneName, true)
-    return { beforeRoute = beforeRoute, foodRows = foodRows, gearRows = gearRows, afterRoute = afterRoute }
+    return { beforeRoute = beforeRoute, previewRows = previewRows, foodRows = foodRows, gearRows = gearRows, afterRoute = afterRoute }
 end
 
 local function BuildProfessionRows(profession, professions, mapID, zoneName, inventoryOnly)
@@ -2480,6 +2660,7 @@ local function BuildProfessionRows(profession, professions, mapID, zoneName, inv
         and ns.AddProfessionGatheringRouteRows then
         ns.AddProfessionGatheringRouteRows(rows, profession, professions, mapID)
     end
+    AppendRows(rows, stable.previewRows)
     AppendRows(rows, stable.foodRows)
     if profession.skillLineID == 164 and ns.Get("showSmithingQuestSupplies") and ns.AddSmithingQuestRows then
         ns.AddSmithingQuestRows(rows, profession, mapID)
@@ -2499,7 +2680,7 @@ local function BuildQuickProfessionRows(profession, mapID, zoneName)
         AddRankPlan(rows, profession, mapID)
     end
     if profession.skillLineID == 186 then AddMiningProgression(rows, profession, mapID) end
-    if TRAINER_PROFESSIONS[profession.skillLineID] then AddTrainerRecipeRows(rows, profession) end
+    if TRAINER_PROFESSIONS[profession.skillLineID] then AddTrainerRecipeRows(rows, profession, rows) end
     AddLocalOpportunity(rows, profession, mapID, zoneName, false)
     return rows
 end

@@ -66,6 +66,10 @@ end
 local function RecipeItemLookup()
     if recipeItemLookup then return recipeItemLookup end
     recipeItemLookup = {}
+    -- Rank books have no crafted output, so the generated recipe index omits them.
+    for _, itemID in pairs(ns.ProfessionTrainingData and ns.ProfessionTrainingData.rankBooks or {}) do
+        recipeItemLookup[itemID] = true
+    end
     local generated = ns.RecipeSourceIndexData and ns.RecipeSourceIndexData.recipeItems
     for _, itemIDs in pairs(type(generated) == "table" and generated or {}) do
         if type(itemIDs) == "number" then

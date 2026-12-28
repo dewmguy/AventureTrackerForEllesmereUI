@@ -255,6 +255,7 @@ local DEFAULTS = {
     showProfessionGear = true,
     showProfessionCaps = true,
     showProfessionTrainerRecipes = true,
+    showUpcomingProfessionTraining = true,
     showProfessionMarketCosts = true,
     showProfessionAttainableRecipes = true,
     showObservedGathering = true,
@@ -408,7 +409,7 @@ RegisterSettingProviders({ "library-books" }, {
 RegisterSettingProviders({ "professions" }, {
     "showSmithingQuestSupplies",
     "showProfessions", "showProfessionProgress", "showProfessionSynergy", "showProfessionGear",
-    "showProfessionCaps", "showProfessionTrainerRecipes", "showProfessionMarketCosts",
+    "showProfessionCaps", "showProfessionTrainerRecipes", "showUpcomingProfessionTraining", "showProfessionMarketCosts",
     "showProfessionAttainableRecipes", "showObservedGathering",
     "showCompletedProfessions", "showProfessionZoneHints",
 })

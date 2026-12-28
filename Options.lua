@@ -170,7 +170,7 @@ local QUEST_KEYS = {
     "zoneQuestVisitedByCharacter",
     "warnFutureQuestItems", "futureQuestItemsByCharacter",
 }
-local PROFESSION_KEYS = { "showProfessions", "showProfessionProgress", "showProfessionSynergy", "showProfessionGear", "showProfessionCaps", "showProfessionTrainerRecipes", "showProfessionMarketCosts", "showProfessionAttainableRecipes", "showObservedGathering", "professionRecipeCatalogExpandedByCharacter", "showCompletedProfessions", "showProfessionZoneHints", "showProviderDiagnostics" }
+local PROFESSION_KEYS = { "showProfessions", "showProfessionProgress", "showProfessionSynergy", "showProfessionGear", "showProfessionCaps", "showProfessionTrainerRecipes", "showUpcomingProfessionTraining", "showProfessionMarketCosts", "showProfessionAttainableRecipes", "showObservedGathering", "professionRecipeCatalogExpandedByCharacter", "showCompletedProfessions", "showProfessionZoneHints", "showProviderDiagnostics" }
 local INSTANCE_KEYS = { "showInstances", "showInstanceRunTimer", "showInstanceBossTimer", "showInstanceQuests", "showInstanceLoot", "instanceQuestLimit", "instanceLootLimit" }
 local FLIGHT_KEYS = {
     "showFlightTimer", "flightTimerShowDestination", "flightTimerShowElapsed", "flightTimerShowRemaining", "flightTimerShowTotal",
@@ -703,7 +703,8 @@ local function BuildProfessions(pageName, parent, yOffset)
         _, h = W:DualRow(parent, y,
             Toggle("showProfessionTrainerRecipes", "Available Unlearned Recipes",
                 "Shows a collapsible permanent list and total cost for recipes currently learnable from each profession trainer."),
-            Label("Trainer visits are player objectives only; Adventure Tracker already carries the recipe requirements and base prices."))
+            Toggle("showUpcomingProfessionTraining", "Upcoming Lessons",
+                "Preview the next trainer recipes and how many skill points you need. First Aid also shows where to buy manuals and learn from the Triage doctor."))
         y = y - h
         _, h = W:DualRow(parent, y,
             Toggle("showProfessionAttainableRecipes", "Attainable Recipe Sources",

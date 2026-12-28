@@ -197,6 +197,10 @@ Version 0.9.2 includes:
 - profession Legacy checkpoints kept in the Legacy Progress section;
 - one section per profession, with current skill, the next trainable rank and a
   verified trainer or acquisition destination;
+- **Upcoming Lessons** in Professions previews the next trainer recipes and
+  how many skill points remain. Expand a group to see everything taught at
+  that skill. First Aid also points to the [manual vendors and Triage doctors](https://www.wowhead.com/forever/guide/professions/first-aid/overview)
+  for your faction.
 - a [Blacksmithing quest checklist](docs/BLACKSMITHING_QUESTS.md) that
   reserves finished items, separates current and future material needs,
   lists missing plans and their requirements, and shows remaining ore for

@@ -3,9 +3,11 @@
 -- MIT licensed; see THIRD_PARTY_NOTICES.md.
 -- Row: spellID, learnAt, productID, source, cost, teachingItemID, level, flags
 local _, ns = ...
+local rankBooks = { [129] = 16084, [185] = 16072, [356] = 16083 }
 ns.ProfessionTrainingData = {
   revision = "59763c2105428ccf99926919824c23d850bfbaa4",
   build = "WoW Forever 1.60",
+  rankBooks = rankBooks,
   -- Confirmed Forever drops replacing older vendor listings, keyed by recipe item.
   dropSources = {
     -- Dragonbreath Chili: https://www.wowhead.com/forever/item=12239/recipe-dragonbreath-chili
@@ -31,7 +33,7 @@ ns.ProfessionTrainingData = {
       { 1244433, 110, 929, "trainer", 800, 0, 0, "" },
       { 3278, 115, 3531, "trainer", 1000, 0, 0, "" },
       { 1259347, 120, 255720, "trainer", 1200, 0, 0, "" },
-      { 7924, 125, 0, "vendor", 0, 16084, 0, "rank" },
+      { 7924, 125, 0, "vendor", 0, rankBooks[129], 0, "rank" },
       { 7935, 130, 6453, "drop", 0, 6454, 0, "" },
       { 1259343, 140, 255717, "drop", 0, 255724, 0, "" },
       { 1262996, 140, 279940, "drop", 0, 273105, 0, "" },
@@ -1216,7 +1218,7 @@ ns.ProfessionTrainingData = {
       { 6419, 110, 5480, "vendor", 0, 5489, 0, "bound" },
       { 3373, 120, 3664, "quest+vendor", 0, 3681, 18, "" },
       { 3398, 125, 3727, "quest+vendor", 0, 3735, 21, "bound" },
-      { 3413, 125, 0, "vendor", 0, 16072, 0, "rank" },
+      { 3413, 125, 0, "vendor", 0, rankBooks[185], 0, "rank" },
       { 6500, 125, 5527, "trainer", 300, 0, 0, "" },
       { 15853, 125, 12209, "vendor", 0, 12227, 0, "bound" },
       { 1249959, 125, 249867, "drop", 0, 249881, 0, "bound" },
@@ -2230,7 +2232,7 @@ ns.ProfessionTrainingData = {
     [356] = { -- Fishing
       { 1229745, 20, 279967, "quest+trainer", 100, 0, 4, "" },
       { 7731, 50, 0, "trainer", 500, 0, 10, "rank" },
-      { 7732, 125, 0, "vendor", 0, 16083, 20, "rank" },
+      { 7732, 125, 0, "vendor", 0, rankBooks[356], 20, "rank" },
       { 1262990, 140, 279965, "drop", 0, 273141, 0, "" },
       { 18248, 225, 0, "quest", 0, 0, 35, "rank" },
       { 1262998, 300, 279966, "drop", 0, 273119, 0, "" },

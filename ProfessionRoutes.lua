@@ -174,6 +174,7 @@ LearnedMap = function(profession)
     end
     return learned
 end
+ns.GetLearnedProfessionSpells = LearnedMap
 
 local function ChanceAt(entry, skill)
     local yellow, grey = tonumber(entry.yellowAt) or 0, tonumber(entry.greyAt) or 0

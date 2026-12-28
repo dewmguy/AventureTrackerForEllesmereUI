@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.132 - 2026-12-28
+
+- Added **Upcoming Lessons** to Professions. See the next trainer recipe
+  and how many skill points remain. Expand the row for recipes that unlock
+  together. Only currently available lessons count toward the training bill.
+- First Aid shows the manuals sold with the Expert book and the lessons
+  taught by your faction's doctor after Triage. Click a seller or doctor
+  to pin the location.
+- Expert books for First Aid, Cooking and Fishing now show where to buy
+  them ahead of time and recognize copies in your bags or bank.
+
 ## 0.9.131 - 2026-12-26
 
 - Moved **Recipe: Dragonbreath Chili** from Cooking's vendor list to loot.
