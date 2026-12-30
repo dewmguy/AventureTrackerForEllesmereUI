@@ -210,34 +210,74 @@ local function ItemRequiredLevel(itemID)
     return tonumber(result[6])
 end
 
+local function DecodeRecipe(row, budgeted)
+    local product, minimum, maximum, professionIndex, yellowAt, greyAt, spellID, reagents =
+        row:match("^(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(.+)$")
+    product, professionIndex, yellowAt, greyAt, spellID =
+        tonumber(product), tonumber(professionIndex), tonumber(yellowAt), tonumber(greyAt), tonumber(spellID)
+    if product and professionIndex and spellID then
+        local entry = {
+            productID = product,
+            minimum = tonumber(minimum) or 1,
+            maximum = tonumber(maximum) or tonumber(minimum) or 1,
+            professionIndex = professionIndex,
+            yellowAt = yellowAt or 0,
+            greyAt = greyAt or 0,
+            spellID = spellID,
+            reagents = {},
+        }
+        for itemID, quantity in reagents:gmatch("(%d+):(%d+)") do
+            entry.reagents[#entry.reagents + 1] = {
+                itemID = tonumber(itemID),
+                quantity = tonumber(quantity),
+            }
+            if budgeted and ns.YieldForBudget then ns.YieldForBudget() end
+        end
+        return entry
+    end
+end
+
+-- Quest hovers need only one product. Binary search the sorted rows without
+-- triggering the full profession index. Ambiguous yields and recipes are skipped.
+local products = {}
+local function SingleRecipe(id)
+    local catalog = ns.RecipeCatalogData
+    if catalog.hidden and catalog.hidden[id] then return nil end
+    local rows = catalog.recipes
+    local lo, hi = 1, #rows
+    while lo <= hi do
+        local mid = math.floor((lo + hi) / 2)
+        local product = tonumber(rows[mid]:match("^(%d+);"))
+        if not product then return nil end
+        if product < id then
+            lo = mid + 1
+        elseif product > id then
+            hi = mid - 1
+        else
+            local prefix = id .. ";"
+            if (rows[mid-1] or ""):sub(1, #prefix) == prefix
+                or (rows[mid+1] or ""):sub(1, #prefix) == prefix then return nil end
+            local entry = DecodeRecipe(rows[mid], false)
+            if entry and entry.minimum > 0 and entry.minimum == entry.maximum then return entry end
+            return nil
+        end
+    end
+end
+
+function ns.GetSingleProductRecipe(id, skill)
+    if products[id] == nil then products[id] = SingleRecipe(id) or false end
+    local entry = products[id]
+    if entry and entry.professionIndex == PROFESSION_INDEX[skill] then return entry end
+end
+
 local function ParseCatalog()
     if catalogByProfession then return catalogByProfession end
     catalogByProfession = {}
     local data = ns.RecipeCatalogData
     for index = 1, #(data and data.recipes or {}) do
-        local row = data.recipes[index]
-        local product, minimum, maximum, professionIndex, yellowAt, greyAt, spellID, reagents =
-            row:match("^(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(.+)$")
-        product, professionIndex, yellowAt, greyAt, spellID =
-            tonumber(product), tonumber(professionIndex), tonumber(yellowAt), tonumber(greyAt), tonumber(spellID)
-        if product and professionIndex and spellID then
-            local entry = {
-                productID = product,
-                minimum = tonumber(minimum) or 1,
-                maximum = tonumber(maximum) or tonumber(minimum) or 1,
-                professionIndex = professionIndex,
-                yellowAt = yellowAt or 0,
-                greyAt = greyAt or 0,
-                spellID = spellID,
-                reagents = {},
-            }
-            for itemID, quantity in reagents:gmatch("(%d+):(%d+)") do
-                entry.reagents[#entry.reagents + 1] = {
-                    itemID = tonumber(itemID),
-                    quantity = tonumber(quantity),
-                }
-                if ns.YieldForBudget then ns.YieldForBudget() end
-            end
+        local entry = DecodeRecipe(data.recipes[index], true)
+        if entry then
+            local professionIndex = entry.professionIndex
             local list = catalogByProfession[professionIndex]
             if not list then list = {}; catalogByProfession[professionIndex] = list end
             list[#list + 1] = entry

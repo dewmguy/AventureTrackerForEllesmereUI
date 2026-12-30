@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.134 - 2026-12-30
+
+- Hover a quest to see pickup and turn-in locations, objectives, required
+  items in your bags and known rewards. Hold Shift for more details, including
+  linked quests and materials for outstanding profession crafts.
+- Hover a quest group for a breakdown by difficulty and combined rewards.
+  Details load on hover and do not change your selected quest.
+
 ## 0.9.133 - 2026-12-29
 
 - Moved **Concerted Efforts** and its Horde counterpart **For Great Honor**

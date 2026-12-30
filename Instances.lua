@@ -539,14 +539,7 @@ local function ReputationRequirementMet(required, maximum)
     return maximum and current <= threshold or current >= threshold
 end
 
-local function QuestRequirementsMet(questDB, questID, skills)
-    if IsKnownUnavailableQuest(questID) then return false end
-    if ns.IsQuestEventAvailable and not ns.IsQuestEventAvailable(questDB, questID) then return false end
-    local level = UnitLevel and UnitLevel("player") or 0
-    local requiredLevel = tonumber(EntityValue(questDB, "requiredLevel", questID)) or 0
-    local requiredMaxLevel = tonumber(EntityValue(questDB, "requiredMaxLevel", questID)) or 0
-    if requiredLevel > level or (requiredMaxLevel > 0 and level > requiredMaxLevel) then return false end
-
+local function QuestMatchesClassAndRace(questDB, questID)
     local _, classToken
     if UnitClass then _, classToken = UnitClass("player") end
     local correction = QUEST_REQUIREMENT_CORRECTIONS[tonumber(questID)]
@@ -561,6 +554,18 @@ local function QuestRequirementsMet(questDB, questID, skills)
     local raceMask = enums.raceMaskById and enums.raceMaskById[raceID]
     if not MaskIncludes(EntityValue(questDB, "requiredClasses", questID), classMask) then return false end
     if not MaskIncludes(EntityValue(questDB, "requiredRaces", questID), raceMask) then return false end
+    return true
+end
+
+local function QuestRequirementsMet(questDB, questID, skills)
+    if IsKnownUnavailableQuest(questID) then return false end
+    if ns.IsQuestEventAvailable and not ns.IsQuestEventAvailable(questDB, questID) then return false end
+    local level = UnitLevel and UnitLevel("player") or 0
+    local requiredLevel = tonumber(EntityValue(questDB, "requiredLevel", questID)) or 0
+    local requiredMaxLevel = tonumber(EntityValue(questDB, "requiredMaxLevel", questID)) or 0
+    if requiredLevel > level or (requiredMaxLevel > 0 and level > requiredMaxLevel) then return false end
+
+    if not QuestMatchesClassAndRace(questDB, questID) then return false end
     if ns.YieldForBudget then ns.YieldForBudget() end
 
     -- Do not expose future chain steps, but allow a follow-up as soon as its
@@ -643,6 +648,7 @@ ns.QuestData = {
     IsComplete = IsQuestComplete,
     IsInLog = IsQuestInLog,
     IsKnownUnavailable = IsKnownUnavailableQuest,
+    MatchesClassAndRace = QuestMatchesClassAndRace,
     HasChainPrerequisite = QuestHasChainPrerequisite,
     ChainRequirementsMet = QuestChainRequirementsMet,
     RequirementsMet = QuestRequirementsMet,
@@ -715,18 +721,21 @@ local function BuildQuestRows()
                     zoneName = state.instanceName,
                     areaID = areaID,
                     starterKind = starterKind,
+                    dungeon = state.instanceName,
+                    professionRequirement = requirement,
                 }
                 rows[#rows + 1] = {
                     key = "instance-quest-" .. tostring(questID),
                     label = questLevel > 0 and string.format("%s (Level %d)", name, questLevel) or name,
                     detail = requirement and (requirement .. " • " .. source) or source,
-                    tooltip = requirement and (requirement .. "\n" .. source) or source,
+                    questContext = context,
+                    tooltipFunc = ns.ShowQuestTooltip,
                     state = "info",
                     icon = icon or QUEST_ICON,
                     onRightClick = function(owner)
                         if ns.ShowQuestContextMenu then ns.ShowQuestContextMenu(owner, context) end
                     end,
-                    rightClickHint = "Right-click for map pins, reports, hiding or the Wowhead link.",
+                    rightClickHint = "Right-click for reports, hiding or the Wowhead link.",
                 }
             end
         end

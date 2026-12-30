@@ -10,6 +10,10 @@ for _, q in ipairs(quests) do
     if q.alternate then byQuest[q.alternate] = q end
 end
 
+function ns.GetSmithingQuestInfo(id)
+    return byQuest[id]
+end
+
 local function Name(itemID)
     return ns.SmithingQuestItems[itemID] or ns.RecipeCatalogData.names[itemID] or ("Item " .. itemID)
 end

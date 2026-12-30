@@ -253,10 +253,9 @@ local function BetterStarterLocation(candidate, current)
     return candidate.areaID < current.areaID
 end
 
-local function NpcStarterLocation(npcDB, npcID, preferredAreaID)
-    npcID = tonumber(npcID)
-    if not npcID then return nil end
-    local spawns = ns.QuestData and ns.QuestData.Value(npcDB, "spawns", npcID)
+local function EntitySpawnLocation(entityDB, entityID, preferredAreaID)
+    if not entityDB or not entityID then return nil end
+    local spawns = ns.QuestData.Value(entityDB, "spawns", entityID)
     if type(spawns) ~= "table" then return nil end
     local best
     local preferredDungeon = DungeonNameForArea(preferredAreaID)
@@ -324,7 +323,7 @@ local function AddNpcLocation(locations, seen, npcDB, npcID, preferredAreaID, ki
     npcID = tonumber(npcID)
     if not npcID or seen[npcID] then return end
     if kind == "npc" and not QuestGiverAllowed(npcDB, npcID) then return end
-    local location = NpcStarterLocation(npcDB, npcID, preferredAreaID)
+    local location = EntitySpawnLocation(npcDB, npcID, preferredAreaID)
     if not location then return end
     local npcName = ns.QuestData.Value(npcDB, "name", npcID) or ("NPC " .. tostring(npcID))
     location.npcID = npcID
@@ -335,17 +334,22 @@ local function AddNpcLocation(locations, seen, npcDB, npcID, preferredAreaID, ki
     seen[npcID] = true
 end
 
-function ns.GetQuestStarterLocations(context, limit)
-    local questID = tonumber(context and context.id)
-    if not questID or not (ns.QuestData and ns.QuestData.GetEntities) then return {} end
+local function LocationCacheKey(context, questID)
     local preferredAreaID = tonumber(context.areaID)
     if not preferredAreaID then
         local _, mapID = ns.GetZoneName()
         preferredAreaID = CurrentAreaID(mapID)
     end
+    return table.concat({ tostring(questID), tostring(preferredAreaID or 0),
+        tostring(context.starterKind or ""), tostring(UnitFactionGroup and UnitFactionGroup("player") or "") }, ":"),
+        preferredAreaID
+end
+
+function ns.GetQuestStarterLocations(context, limit, budgeted)
+    local questID = tonumber(context and context.id)
+    if not questID or not (ns.QuestData and ns.QuestData.GetEntities) then return {} end
+    local cacheKey, preferredAreaID = LocationCacheKey(context, questID)
     local requestedKind = context.starterKind
-    local cacheKey = table.concat({ tostring(questID), tostring(preferredAreaID or 0),
-        tostring(requestedKind or ""), tostring(UnitFactionGroup and UnitFactionGroup("player") or "") }, ":")
     local cached = questStarterLocationCache[cacheKey]
     if not cached then
         cached = {}
@@ -366,6 +370,7 @@ function ns.GetQuestStarterLocations(context, limit)
                 local drops = itemID and ns.QuestData.Value(itemDB, "npcDrops", itemID)
                 for _, npcID in pairs(type(drops) == "table" and drops or {}) do
                     AddNpcLocation(cached, seen, npcDB, npcID, preferredAreaID, "item", itemName)
+                    if budgeted and ns.YieldForBudget then ns.YieldForBudget() end
                 end
             end
         end
@@ -396,6 +401,139 @@ function ns.GetQuestStarterMapPins(context, limit)
         end
     end
     return pins
+end
+
+-- Object starters and turn-ins share the spawn format used by the pin resolver.
+-- A name without a spawn is useful, but does not prove a dungeon location.
+local function TooltipEndpoint(record, npcDB, objectDB, preferredAreaID, starter)
+    if type(record) ~= "table" then return nil end
+    local best, fallback
+    for index = 1, 2 do
+        local db = index == 1 and npcDB or objectDB
+        local kind = index == 1 and "npc" or "object"
+        for _, value in pairs(type(record[index]) == "table" and record[index] or {}) do
+            local id = tonumber(value)
+            if id and starter and kind == "npc" and starter.kind == kind and starter.npcID == id then
+                return starter
+            end
+            if db and id and (index == 2 or QuestGiverAllowed(db, id)) then
+                local name = ns.QuestData.Value(db, "name", id)
+                if name then
+                    local location = EntitySpawnLocation(db, id, preferredAreaID)
+                    if location and BetterStarterLocation(location, best) then
+                        location.name, location.kind = name, kind
+                        best = location
+                    elseif not location and not fallback then
+                        fallback = { name = name, kind = kind }
+                        local zone = tonumber(ns.QuestData.Value(db, "zoneID", id))
+                        if zone and zone > 0 and not DungeonNameForArea(zone) then
+                            fallback.zoneName = PinZoneName(zone, AreaMapID(zone))
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best or fallback
+end
+
+local function TooltipDistance(location)
+    local mapID = location.mapID
+    if not mapID or not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition
+        and C_Map.GetMapWorldSize) then return nil end
+    local map = C_Map.GetBestMapForUnit("player")
+    if IsSecret(map) or map ~= mapID then return nil end
+    local pos = C_Map.GetPlayerMapPosition(mapID, "player")
+    if IsSecret(pos) or not pos then return nil end
+    local x, y = pos.x, pos.y
+    if pos.GetXY then x, y = pos:GetXY() end
+    if IsSecret(x) or IsSecret(y) or not x or not y or (x == 0 and y == 0)
+        or x < 0 or y < 0 or x > 1 or y > 1 then return nil end
+    local w, h = C_Map.GetMapWorldSize(mapID)
+    if IsSecret(w) or IsSecret(h) or not w or not h or w <= 0 or h <= 0 then return nil end
+    local dx, dy = (x - location.x / 100) * w, (y - location.y / 100) * h
+    return math.floor(math.sqrt(dx * dx + dy * dy) + 0.5)
+end
+
+local function TooltipLocation(location, starter)
+    if not location then return nil end
+    local result = {
+        name = location.name or location.npcName,
+        kind = location.kind,
+        itemName = location.itemName,
+        minLevel = location.minLevel,
+        maxLevel = location.maxLevel,
+        zoneName = location.zoneName ~= "Unknown zone" and location.zoneName or nil,
+        inside = location.insideDungeon or (location.areaID and DungeonNameForArea(location.areaID) ~= nil) or false,
+        entrancePin = starter and location.kind ~= "object" and location.entrancePin == true,
+        hasPin = starter and location.kind ~= "object" and location.hasPin == true,
+    }
+    if location.x and location.y and not location.entrancePin then
+        result.coords = string.format("%.1f, %.1f", location.x, location.y)
+        if not result.inside then
+            local ok, yards = pcall(TooltipDistance, location)
+            if ok then result.distance = yards end
+        end
+    end
+    return result
+end
+
+-- A few quest starters drop from hundreds of creatures. Warm their usual
+-- pin cache in slices while the tooltip displays the row's source text.
+local function QueueBroadItemLocation(key, questID, preferred, questDB, itemDB)
+    if not ns.QueueBudgetedWork or not itemDB then return false end
+    local starts = ns.QuestData.Value(questDB, "startedBy", questID)
+    local items = starts and starts[3]
+    if type(items) ~= "table" then return false end
+    for _, id in pairs(items) do
+        local drops = ns.QuestData.Value(itemDB, "npcDrops", tonumber(id))
+        if type(drops) == "table" and #drops > 16 then
+            local context = { id = questID, areaID = preferred, starterKind = "item" }
+            local cache = questStarterLocationCache
+            cache[key] = {}
+            local queued = ns.QueueBudgetedWork(key, function()
+                ns.GetQuestStarterLocations(context, 1, true)
+            end, function()
+                cache[key] = nil
+                if cache == questStarterLocationCache and ns.RefreshQuestTooltip then
+                    ns.RefreshQuestTooltip(questID)
+                end
+            end, nil, function() cache[key] = nil end)
+            if not queued then cache[key] = nil end
+            return queued
+        end
+    end
+    return false
+end
+
+-- Reuse the exact NPC or drop source selected by left-click. Only distance
+-- changes between hovers. The cache resets with QuestieDB's other pin data.
+function ns.QuestTooltipLocations(context)
+    local questID = tonumber(context and context.id)
+    if not questID or not (ns.QuestData and ns.QuestData.GetEntities) then return nil end
+    local pinKey, preferred = LocationCacheKey(context, questID)
+    local key = "tooltip:" .. pinKey
+    local cached = questStarterLocationCache[key]
+    if not cached then
+        local questDB, npcDB, itemDB, objectDB = ns.QuestData.GetEntities()
+        if not questDB then return nil end
+        if context.starterKind == "item" and not questStarterLocationCache[pinKey]
+            and QueueBroadItemLocation(key, questID, preferred, questDB, itemDB) then return nil end
+        local starter = ns.GetQuestStarterLocations(context, 1)[1]
+        if not starter then
+            local starts = ns.QuestData.Value(questDB, "startedBy", questID)
+            starter = TooltipEndpoint(starts, npcDB, objectDB, preferred)
+        elseif starter.kind == "item" then
+            local low = tonumber(ns.QuestData.Value(npcDB, "minLevel", starter.npcID))
+            local high = tonumber(ns.QuestData.Value(npcDB, "maxLevel", starter.npcID))
+            starter.minLevel = low and low > 0 and low or nil
+            starter.maxLevel = high and high > 0 and high or nil
+        end
+        local ends = ns.QuestData.Value(questDB, "finishedBy", questID)
+        cached = { starter = starter, finisher = TooltipEndpoint(ends, npcDB, objectDB, preferred, starter) }
+        questStarterLocationCache[key] = cached
+    end
+    return TooltipLocation(cached.starter, true), TooltipLocation(cached.finisher, false)
 end
 
 local function StarterLocationSource(location)
@@ -1435,6 +1573,14 @@ local function FormatMoney(amount)
     return table.concat(parts, " ")
 end
 
+-- Instance rows share Quest Progress's reward math without a second zone build.
+function ns.QuestTooltipRewards(questID)
+    return AdjustedQuestXP(questID, QuestXPMultiplier()), QuestMoney(questID)
+end
+ns.QuestTooltipNumber = FormatNumber
+ns.QuestTooltipMoney = FormatMoney
+ns.QuestTrivialRange = TrivialQuestRange
+
 local function QuestScore(questDB, questID, source)
     local playerLevel = UnitLevel and UnitLevel("player") or 0
     local questLevel = tonumber(ns.QuestData.Value(questDB, "questLevel", questID)) or playerLevel
@@ -1448,15 +1594,18 @@ local function QuestScore(questDB, questID, source)
     return score, questLevel
 end
 
-local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier, skills)
-    if ExcludedFromQuestProgress(questID) then return nil end
+local function ExcludedQuest(data, questDB, questID)
+    if ExcludedFromQuestProgress(questID) then return true end
     local specialFlags = tonumber(data.Value(questDB, "specialFlags", questID)) or 0
     local questFlags = tonumber(data.Value(questDB, "questFlags", questID)) or 0
-    local recurring = BitSet(specialFlags, 1) or BitSet(questFlags, 4096) or BitSet(questFlags, 32768)
-    if recurring or data.IsComplete(questID) or data.IsInLog(questID)
-        or (ns.IsQuestHidden and ns.IsQuestHidden(questID)) then
-        return nil
-    end
+    return BitSet(specialFlags, 1) or BitSet(questFlags, 4096) or BitSet(questFlags, 32768)
+        or data.IsComplete(questID) or data.IsInLog(questID)
+        or (ns.IsQuestHidden and ns.IsQuestHidden(questID))
+end
+ns.ExcludedQuest = ExcludedQuest
+
+local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier, skills)
+    if ExcludedQuest(data, questDB, questID) then return nil end
     local available, requirement = data.RequirementsMet(questDB, questID, skills)
     if not available then return nil end
 
@@ -1625,16 +1774,11 @@ local function CandidatesForSpecialCategories(data, questDB, npcDB, itemDB, obje
     return result
 end
 
-local function QuestRow(candidate, zone)
+local function QuestRow(candidate, zone, category)
     local label = candidate.questLevel > 0
         and string.format("%s (Level %d)", candidate.name, candidate.questLevel)
         or candidate.name
-    local rewards = {}
-    if candidate.xp > 0 then rewards[#rewards + 1] = FormatNumber(candidate.xp) .. " XP" end
-    if candidate.money and candidate.money > 0 then rewards[#rewards + 1] = FormatMoney(candidate.money) end
     local requirement = candidate.professionRequirement
-    local tooltip = requirement and (requirement .. "\n" .. candidate.source) or candidate.source
-    if #rewards > 0 then tooltip = tooltip .. "\nRewards: " .. table.concat(rewards, ", ") end
     local context = {
         id = candidate.id,
         name = candidate.name,
@@ -1644,12 +1788,18 @@ local function QuestRow(candidate, zone)
         zoneName = zone and zone.name,
         areaID = zone and zone.areaID,
         starterKind = candidate.starterKind,
+        dungeon = zone and zone.expansionID and zone.name,
+        category = category and category.name,
+        professionRequirement = requirement,
+        xp = candidate.xp,
+        money = candidate.money,
     }
     local row = {
         key = "zone-quest-" .. tostring(candidate.id),
         label = label,
         detail = requirement and (requirement .. " • " .. candidate.source) or candidate.source,
-        tooltip = tooltip,
+        questContext = context,
+        tooltipFunc = ns.ShowQuestTooltip,
         state = "info",
         icon = candidate.icon or QUEST_ICON,
         indentLevel = 1,
@@ -1879,6 +2029,8 @@ local function AppendQuestCategoryRows(rows, category)
     end
     rows[#rows + 1] = {
         key = "zone-quests-category-" .. tostring(category.id),
+        questSummary = category,
+        tooltipFunc = ns.ShowQuestSummaryTooltip,
         label = function()
             return string.format("%s %s", CategoryExpanded() and "−" or "+", category.name)
         end,
@@ -1902,7 +2054,7 @@ local function AppendQuestCategoryRows(rows, category)
         expanded = CategoryExpanded,
     }
     for index = 1, #category.candidates do
-        local row = QuestRow(category.candidates[index], nil)
+        local row = QuestRow(category.candidates[index], nil, category)
         row.indentLevel = 1
         row.visible = CategoryExpanded
         rows[#rows + 1] = row
@@ -1920,6 +2072,8 @@ local function AppendZoneRows(rows, zone, options)
     end
     local summary = {
         key = "zone-quests-summary-" .. tostring(zoneAreaID),
+        questSummary = zone,
+        tooltipFunc = ns.ShowQuestSummaryTooltip,
         label = function()
             return string.format("%s %d %s quest%s available", ZoneExpanded() and "−" or "+",
                 #zone.candidates, zone.name, #zone.candidates == 1 and "" or "s")
@@ -1961,6 +2115,8 @@ local function AppendDungeonGroupRows(rows, groups)
     local function DungeonsExpanded() return IsContinentExpanded(DUNGEON_GROUP_KEY) end
     rows[#rows + 1] = {
         key = "zone-quests-dungeons",
+        questSummary = { name = "Dungeon quests", groups = groups },
+        tooltipFunc = ns.ShowQuestSummaryTooltip,
         label = function()
             return string.format("%s Dungeon quests", DungeonsExpanded() and "−" or "+")
         end,
@@ -2173,6 +2329,8 @@ local function Build()
         local function ContinentExpanded() return IsContinentExpanded(continentID) end
         rows[#rows + 1] = {
             key = "zone-quests-continent-" .. tostring(continentID),
+            questSummary = { name = groupName, groups = continentZones },
+            tooltipFunc = ns.ShowQuestSummaryTooltip,
             label = function()
                 return string.format("%s %s", ContinentExpanded() and "−" or "+", groupName)
             end,
