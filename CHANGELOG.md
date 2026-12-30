@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.133 - 2026-12-29
+
+- Moved **Concerted Efforts** and its Horde counterpart **For Great Honor**
+  to **PvP quests** in Quest Progress. They no longer count toward city totals.
+
 ## 0.9.132 - 2026-12-28
 
 - Added **Upcoming Lessons** to Professions. See the next trainer recipe

@@ -24,6 +24,12 @@ local CLOTH_DONATIONS = {
 local PVP_GROUP_KEY = "pvp"
 local DUNGEON_GROUP_KEY = "dungeons"
 local PVP_SORT_FALLBACK = -25
+-- QuestieDB files these battleground mark turn-ins under their capitals.
+-- Include both steps here. QuestCandidate still filters repeatable turn-ins.
+local PVP_CAPITAL_TURN_INS = {
+    [8371] = true, [8385] = true, -- Concerted Efforts (Ironforge)
+    [8367] = true, [8388] = true, -- For Great Honor (Orgrimmar)
+}
 local PVP_AREA_IDS = {
     2597, -- Alterac Valley
     3277, -- Warsong Gulch
@@ -568,6 +574,7 @@ local function PvPIcon()
 end
 
 local function IsPvPQuest(questDB, questID)
+    if PVP_CAPITAL_TURN_INS[tonumber(questID)] then return true end
     local areaOrSort = tonumber(ns.QuestData.Value(questDB, "zoneOrSort", questID))
     if not areaOrSort then return false end
     if areaOrSort == PvPSortID() then return true end
