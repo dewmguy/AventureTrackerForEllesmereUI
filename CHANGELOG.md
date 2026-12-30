@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.135 - 2026-12-30
+
+- **Quest Progress → Dungeon quests** now follows each chain back to the
+  step you can work on. It shows quests in your log, pickups inside the
+  instance and the minimum level for steps you cannot accept yet.
+- Outdoor errands appear in the plan when they lead to the run. The tracker
+  checks recorded locations for pickups, objectives and turn-ins, and can
+  show the same prerequisite under more than one dungeon.
+- Normal quest lists still filter by level and log status. Corrected the
+  maximum reputation check for quests with a reputation ceiling.
+
 ## 0.9.134 - 2026-12-30
 
 - Hover a quest to see pickup and turn-in locations, objectives, required

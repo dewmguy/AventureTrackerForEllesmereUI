@@ -536,7 +536,8 @@ local function ReputationRequirementMet(required, maximum)
     if not factionID or not threshold then return true end
     local current = ReputationValue(factionID)
     if current == nil then return false end
-    return maximum and current <= threshold or current >= threshold
+    if maximum then return current <= threshold end
+    return current >= threshold
 end
 
 local function QuestMatchesClassAndRace(questDB, questID)
@@ -557,21 +558,34 @@ local function QuestMatchesClassAndRace(questDB, questID)
     return true
 end
 
-local function QuestRequirementsMet(questDB, questID, skills)
+local function EvaluateQuestRequirements(questDB, questID, skills, planning)
     if IsKnownUnavailableQuest(questID) then return false end
     if ns.IsQuestEventAvailable and not ns.IsQuestEventAvailable(questDB, questID) then return false end
     local level = UnitLevel and UnitLevel("player") or 0
     local requiredLevel = tonumber(EntityValue(questDB, "requiredLevel", questID)) or 0
     local requiredMaxLevel = tonumber(EntityValue(questDB, "requiredMaxLevel", questID)) or 0
-    if requiredLevel > level or (requiredMaxLevel > 0 and level > requiredMaxLevel) then return false end
+    if not planning and requiredLevel > level then return false end
+    if requiredMaxLevel > 0 and level > requiredMaxLevel then return false end
 
     if not QuestMatchesClassAndRace(questDB, questID) then return false end
     if ns.YieldForBudget then ns.YieldForBudget() end
 
-    -- Do not expose future chain steps, but allow a follow-up as soon as its
-    -- recorded prerequisite state is genuinely satisfied.
-    if not QuestChainRequirementsMet(questDB, questID) then return false end
-    if not NoneComplete(EntityValue(questDB, "exclusiveTo", questID)) then return false end
+    local exclusive = EntityValue(questDB, "exclusiveTo", questID)
+    if planning then
+        -- A future parent can still be accepted, but a finished parent can
+        -- no longer be active for a child that needs it in the quest log.
+        local parent = math.abs(tonumber(EntityValue(questDB, "parentQuest", questID)) or 0)
+        if parent > 0 and IsQuestComplete(parent) and not IsQuestInLog(parent) then return false end
+        if type(exclusive) == "table" then
+            for _, other in pairs(exclusive) do
+                local id = tonumber(other)
+                if id and id > 0 and id ~= questID and IsQuestInLog(id) then return false end
+            end
+        end
+    elseif not QuestChainRequirementsMet(questDB, questID) then
+        return false
+    end
+    if not NoneComplete(exclusive) then return false end
     local nextQuest = tonumber(EntityValue(questDB, "nextQuestInChain", questID)) or 0
     if nextQuest > 0 and (IsQuestComplete(nextQuest) or IsQuestInLog(nextQuest)) then return false end
     local untilCompleted = tonumber(EntityValue(questDB, "availableUntilCompleted", questID)) or 0
@@ -588,6 +602,16 @@ local function QuestRequirementsMet(questDB, questID, skills)
     if not ReputationRequirementMet(EntityValue(questDB, "requiredMinRep", questID), false) then return false end
     if not ReputationRequirementMet(EntityValue(questDB, "requiredMaxRep", questID), true) then return false end
     return ProfessionRequirementsMet(questDB, questID, skills)
+end
+
+local function QuestRequirementsMet(questDB, questID, skills)
+    return EvaluateQuestRequirements(questDB, questID, skills, false)
+end
+
+-- The dungeon planner handles this step's log/completion state and walks
+-- its prerequisites. A positive result does not mark it available to accept.
+local function CanPlanDungeonStep(questDB, questID, skills)
+    return EvaluateQuestRequirements(questDB, questID, skills, true)
 end
 
 local function JoinNames(entity, ids, limit)
@@ -652,6 +676,7 @@ ns.QuestData = {
     HasChainPrerequisite = QuestHasChainPrerequisite,
     ChainRequirementsMet = QuestChainRequirementsMet,
     RequirementsMet = QuestRequirementsMet,
+    CanPlanDungeonStep = CanPlanDungeonStep,
     ProfessionSkills = QuestProfessionSkills,
     Starter = QuestStarter,
 }

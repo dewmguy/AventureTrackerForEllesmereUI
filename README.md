@@ -114,13 +114,17 @@ Version 0.9.2 includes:
   a group for its difficulty spread and combined rewards.
 - current-zone quests pinned open at the top of Quest Progress, followed by
   collapsed continent summaries that reveal visited-zone summaries and then
-  their quests; a global dungeon category groups eligible quests by dungeon
-  without requiring a prior visit; separate top-level categories collect
+  their quests. The Dungeon quests group shows the current step of each
+  recorded chain, including quests already in your log and steps above your
+  level. It distinguishes pickups inside, outdoor preparations and objectives
+  inside when the recorded locations support that distinction.
+  Separate top-level categories collect
   applicable profession, class and PvP quests plus quests for the currently
   active holiday or event. Profession quests show their skill requirements
   and stay together even when the giver is in the current zone or a dungeon.
-  Active holiday quests retain their event category. Each quest appears once
-  in Quest Progress;
+  Active holiday quests retain their event category. Preparatory quests can
+  also appear in their normal zone or class list and in multiple dungeon
+  plans when they lead to multiple runs.
 - a separate `Library Collection (donated/total)` section for the obtainable
   Forever collection,
   showing current-zone books first, collected books with their faction turn-in,
@@ -304,6 +308,8 @@ Long forms `/advtracker` and `/adventuretracker` are also available.
 - `QuestEvents.lua` — live-calendar gating for holiday and recurring-event quests
 - `Instances.lua` — run and boss timers, QuestieDB quest suggestions and
   Encounter Journal upgrade drops
+- `DungeonPlans.lua` and `DungeonEvidence.lua` — dungeon prerequisites,
+  log state and classification of pickups, objectives and turn-ins.
 - `QuestTooltips.lua` and `QuestMaterials.lua` — on-demand quest details,
   turn-in counts and materials for unfinished crafts.
 - `Quests.lua` — visited-zone quest progress, aggregate rewards and future

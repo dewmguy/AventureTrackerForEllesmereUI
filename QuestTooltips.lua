@@ -53,6 +53,28 @@ end
 function ns.ShowQuestSummaryTooltip(owner)
     local group = owner.data and owner.data.questSummary
     if not group then return false end
+    if group.dungeonPlans or group.expansionID then
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+        GameTooltip:SetText(group.name, 1, 0.82, 0)
+        if group.groups then
+            local steps = {}
+            for _, dungeon in ipairs(group.groups) do
+                for _, quest in ipairs(dungeon.candidates) do steps[#steps+1] = quest end
+            end
+            Line(ns.DungeonStepCounts(steps))
+        else
+            Line(ns.DungeonStepCounts(group.candidates))
+            local ahead = 0
+            for _, quest in ipairs(group.candidates) do
+                if quest.plan.targetID ~= quest.id then ahead = ahead+1 end
+            end
+            if ahead > 0 then
+                Line(string.format("%d current prerequisite%s", ahead, ahead == 1 and "" or "s"), BLUE)
+            end
+        end
+        GameTooltip:Show()
+        return true
+    end
     local player, trivial = UnitLevel("player"), ns.QuestTrivialRange()
     local counts, total, xp, money = {}, 0, 0, 0
     -- Count only the candidates that survived the player's filters and limits.
@@ -376,6 +398,11 @@ local function Header(ctx)
     end
     Line(table.concat(details, "  •  "), SOFT)
     Line(ctx.professionRequirement, BLUE)
+    if ctx.plan then
+        local status, purpose = ns.DungeonStepText(ctx.plan)
+        Line(status, ctx.plan.inLog and GREEN or (ctx.plan.locked and AMBER or BLUE))
+        Line(purpose, SOFT)
+    end
 end
 
 local function Place(location)
@@ -390,7 +417,13 @@ local function Places(ctx)
     local start, finish = ns.QuestTooltipLocations(ctx)
     local same = start and finish and start.kind ~= "item" and start.name == finish.name
         and start.zoneName == finish.zoneName and start.kind == finish.kind
-    if start then
+    if ctx.plan and ctx.plan.inLog then
+        if finish then
+            Line("Turn in to " .. finish.name)
+            Line(Place(finish), SOFT)
+        end
+        return nil
+    elseif start then
         if start.kind == "item" then
             Line(start.itemName, GOLD)
             local levels = ""
@@ -466,7 +499,7 @@ function ns.ShowQuestTooltip(owner)
     local links = FollowUps(ctx.id, expanded)
     if expanded then
         ShowChain(links)
-    elseif links[1] then
+    elseif links[1] and not (ctx.plan and ctx.plan.targetID == links[1].id) then
         Line("Leads to " .. links[1].name .. (#links > 1 and " …" or ""), BLUE)
     end
     Hints(owner, start, more or #links > 0, expanded)

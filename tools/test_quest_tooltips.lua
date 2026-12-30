@@ -63,7 +63,7 @@ local function modifier(down)
     shift=down
     callbacks.MODIFIER_STATE_CHANGED.handler(nil,"MODIFIER_STATE_CHANGED","LSHIFT")
 end
-for _,file in ipairs({"Data/RecipeCatalog","Data/SmithingQuests","Quests","RecipeCatalog","SmithingQuests","QuestMaterials","QuestTooltips"}) do
+for _,file in ipairs({"Data/RecipeCatalog","Data/SmithingQuests","DungeonEvidence","DungeonPlans","Quests","RecipeCatalog","SmithingQuests","QuestMaterials","QuestTooltips"}) do
     assert(loadfile(file..".lua"))("Test", ns)
 end
 

@@ -1,0 +1,155 @@
+-- Exercise the live quest provider with a small fake QuestieDB. Run from the
+-- addon folder under Lua 5.1+ or Fengari.
+local ns = { BudgetedSort=table.sort, YieldForBudget=function() end }
+local done, active, hidden, events = {}, {}, {}, {}
+local level, provider, spawnReads = 26, nil, 0
+local config = {showZoneQuests=true, questShowNPCStarters=true, questShowObjectStarters=true,
+    questShowItemStarters=true, questDifficultyFilter="atlevel"}
+local zones = {
+    uiMapIdToAreaId={[1455]=1537}, areaIdToUiMapId={[1537]=1455,[3]=1418},
+    dungeons={[1337]={"Uldaman",{1517,10033},3}, [719]={"Blackfathom Deeps",{},40}},
+    subZoneToParentZone={[1517]=3,[10033]=1337},
+}
+LibQuestieDB = {
+    RequireContract=function() return true end,
+    Enum={raceMaskById={[1]=1},classKeys={PALADIN=2,MAGE=128}},
+    Support={Get=function(key) if key=="ZoneDB" then return zones end end},
+}
+function UnitLevel() return level end
+function UnitClass() return "Paladin","PALADIN" end
+function UnitRace() return "Human","Human",1 end
+function UnitFactionGroup() return "Alliance" end
+function ns.Get(k) return config[k] end
+function ns.Set(k,v) config[k]=v end
+function ns.CharacterKey() return "Tester" end
+function ns.GetZoneName() return "Ironforge",1455 end
+function ns.RegisterProvider(k,_,f) if k=="zone-quests" then provider=f end end
+function ns.IsQuestHidden(id) return hidden[id] end
+function ns.GetProfessionList() return {} end
+function ns.IsQuestEventAvailable(_,id) return id~=98 end
+C_QuestLog = {
+    IsQuestFlaggedCompleted=function(id) return done[id]==true end,
+    IsOnQuest=function(id) return active[id]==true end,
+}
+function CreateFrame()
+    return {RegisterEvent=function(self,event)
+            events[event] = events[event] or {}
+            table.insert(events[event],self)
+        end,
+        SetScript=function(self,k,f) self.handler=f end}
+end
+
+local npc = {
+    [11]={name="City contact",spawns={[1537]={{50,50}}}},
+    [12]={name="Inside",spawns={[10033]={{-1,-1}}}},
+    [13]={name="Dig site",spawns={[1517]={{50,50}}}},
+    [14]={name="Two sources",spawns={[1337]={{-1,-1}},[3]={{50,50}}}},
+    [15]={name="Second dungeon",spawns={[719]={{-1,-1}}}},
+}
+local q = {
+    [1]={name="A",zoneOrSort=1537,questLevel=8},
+    [2]={name="B",zoneOrSort=1537,preQuestSingle={1},requiredLevel=28,questLevel=28},
+    [3]={name="C",zoneOrSort=1517,preQuestSingle={2},requiredLevel=37,finishedBy={{12}}},
+    [4]={name="D",zoneOrSort=1517,preQuestSingle={3},startedBy={{12}}},
+    [5]={name="Outdoor task",zoneOrSort=1517,startedBy={{13}},finishedBy={{13}}},
+    [6]={name="Optional introduction",zoneOrSort=1537,breadcrumbForQuestId=7},
+    [7]={name="Inside pickup",zoneOrSort=1517,breadcrumbs={6},startedBy={{12}}},
+    [8]={name="Other chain",zoneOrSort=1517,preQuestSingle={9,10},finishedBy={{12}}},
+    [9]={name="Wrong faction",zoneOrSort=1537,requiredRaces=2},
+    [10]={name="Right faction",zoneOrSort=1537},
+    [11]={name="Group",zoneOrSort=1517,preQuestGroup={12,13},finishedBy={{12}}},
+    [12]={name="First",zoneOrSort=1537},
+    [13]={name="Second",zoneOrSort=1537},
+    [14]={name="Loop",zoneOrSort=1517,preQuestSingle={15}},
+    [15]={name="Cycle",zoneOrSort=1537,preQuestSingle={14}},
+    [16]={name="Mixed",zoneOrSort=1517,objectives={[3]={{33}}}},
+    [17]={name="Other dungeon",zoneOrSort=719,preQuestSingle={2},finishedBy={{15}}},
+    [18]={name="Parent required",zoneOrSort=1517,parentQuest=19,finishedBy={{12}}},
+    [19]={name="Parent",zoneOrSort=1537},
+    [20]={name="Choice",zoneOrSort=1517,preQuestSingle={21,22},finishedBy={{12}}},
+    [21]={name="Can pick up",zoneOrSort=1537},
+    [22]={name="Already accepted",zoneOrSort=1537},
+    [23]={name="Ordinary quest",zoneOrSort=1537,requiredLevel=40},
+    [97]={name="Repeatable",zoneOrSort=1517,specialFlags=1},
+    [98]={name="Closed event",zoneOrSort=1517},
+    [99]={name="Mage only",zoneOrSort=1517,requiredClasses=128},
+}
+for _, row in pairs(q) do
+    row.startedBy = row.startedBy or {{11}}
+    row.finishedBy = row.finishedBy or {{11}}
+    row.questLevel = row.questLevel or 40
+end
+local function Adapter(records)
+    local ids = {}
+    for id in pairs(records) do ids[#ids+1]=id end
+    return setmetatable({GetAllIds=function() return ids end}, {__index=function(_,key)
+        return function(id)
+            if key=="spawns" then spawnReads=spawnReads+1 end
+            return records[id] and records[id][key]
+        end
+    end})
+end
+QuestDB, NpcDB, ObjectDB = Adapter(q), Adapter(npc), Adapter({})
+ItemDB = Adapter({[33]={name="Stone",class=12,npcDrops={14}}})
+for _, name in ipairs({"Instances","DungeonEvidence","DungeonPlans","Quests","Data/SmithingQuests",
+    "SmithingQuests","QuestMaterials","QuestTooltips"}) do
+    assert(loadfile(name..".lua"))("Test",ns)
+end
+local function Build(event)
+    for _,frame in ipairs(events[event] or {}) do frame.handler(frame,event) end
+    local rows, steps = {}, {}
+    for _, row in ipairs(provider().rows) do
+        assert(not rows[row.key], "duplicate "..row.key)
+        rows[row.key]=row
+        local id = tonumber(row.key:match("^dungeon:1337%-zone%-quest%-(%d+)$"))
+        if id then steps[id]=row end
+    end
+    return steps,rows
+end
+done[1],active[22]=true,true
+local steps,rows=Build("QUEST_LOG_UPDATE")
+assert(steps[2] and steps[2].rightText=="Requires level 28" and steps[2].detail:find("Leads to C"))
+assert(not steps[1] and not steps[3] and not steps[4] and not steps[5] and not steps[6])
+assert(steps[7].rightText=="Pick up inside" and steps[16].detail:find("outside"))
+assert(steps[10] and not steps[9] and steps[12] and steps[13] and not steps[11])
+assert(steps[19] and not steps[18] and steps[22] and not steps[21])
+assert(not steps[14] and not steps[15] and not steps[97] and not steps[98] and not steps[99])
+assert(not rows["zone-quest-2"] and not rows["zone-quest-23"])
+assert(rows["dungeon:719-zone-quest-2"] and not rows["zone-quests-dungeons"].detail:find("available"))
+local reads=spawnReads
+Build()
+assert(spawnReads==reads)
+print("PASS level gates, eligibility, alternate paths, shared steps, mixed sources, aliases and cached redraw")
+level=28
+steps,rows=Build("PLAYER_LEVEL_UP")
+assert(steps[2].rightText=="To pick up" and rows["zone-quest-2"])
+active[2],active[19],done[12],done[1]=true,true,true,nil
+steps,rows=Build("QUEST_ACCEPTED")
+assert(steps[2].rightText=="In your log" and not steps[2].onClick and steps[2].onRightClick)
+assert(steps[2].detail:find("Leads to C") and not steps[1] and not steps[3])
+assert(not rows["zone-quest-2"] and steps[18] and not steps[19] and steps[13] and not steps[12])
+local summary=rows["zone-quests-summary-dungeon:1337"]
+assert(summary.detail:find("in your log") and not summary.label():find("available"))
+local lines={}
+GameTooltip={SetOwner=function() end,SetText=function(_,s) lines={s} end,
+    AddLine=function(_,s) lines[#lines+1]=s end,Show=function() end}
+assert(summary.tooltipFunc({data=summary}) and not table.concat(lines):find("available"))
+assert(steps[2].tooltipFunc({data=steps[2]}) and table.concat(lines):find("In your log"))
+assert(not table.concat(lines):find("Left%-click"))
+print("PASS active B, missing history, no stale pickup action, group/quest tooltips, current zone and active parent")
+done[1],done[2],active[2],done[13],done[19],active[19]=true,true,nil,true,true,nil
+steps=Build("QUEST_TURNED_IN")
+assert(steps[3].rightText=="Requires level 37" and steps[11] and not steps[2] and not steps[18])
+level=52
+steps,rows=Build("PLAYER_LEVEL_UP")
+assert(steps[3] and not rows["zone-quest-23"])
+active[3]=true
+assert(Build("QUEST_ACCEPTED")[3].rightText=="In your log")
+active[3]=nil
+assert(Build("QUEST_REMOVED")[3].rightText=="To pick up")
+done[3]=true
+assert(Build("QUEST_TURNED_IN")[4].rightText=="Pick up inside")
+done[4],hidden[7]=true,true
+steps=Build("QUEST_TURNED_IN")
+assert(not steps[4] and not steps[7])
+print("PASS turn-in, abandon, locked pickup, gray steps, inside follow-up, hidden and completed quests")

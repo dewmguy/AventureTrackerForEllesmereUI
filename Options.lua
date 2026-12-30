@@ -624,7 +624,7 @@ local function BuildQuests(pageName, parent, yOffset)
             all = "All Eligible Quests", nontrivial = "Hide Trivial (Gray)",
             atlevel = "At-Level or Higher",
         }, { "all", "nontrivial", "atlevel" },
-            "Filters by displayed quest level after the actual minimum-level and prerequisite availability rules are satisfied."),
+            "Filters available quests by level. Dungeon plans keep the current step at every level."),
         Slider("questMaxPerZone", "Maximum Quests per Zone", 0, 50, 1,
             "Limits displayed quests after filtering and sorting. Zero shows every matching quest."))
     y = y - h
@@ -634,7 +634,7 @@ local function BuildQuests(pageName, parent, yOffset)
     y = y - h
     _, h = W:DualRow(parent, y,
         Toggle("questShowItemStarters", "Item-Started Quests", "Includes quests started by an item dropped from a known enemy."),
-        Label("Hard availability rules remain active regardless of these filters: completed, accepted, unavailable and prerequisite-gated quests stay hidden."))
+        Label("Dungeon plans also show quests in your log and upcoming level requirements."))
     y = y - h
     return math.abs(y)
 end

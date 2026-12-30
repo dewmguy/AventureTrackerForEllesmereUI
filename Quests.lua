@@ -121,9 +121,20 @@ local function ResolveDungeonCatalog()
     return dungeonCatalog or nil
 end
 
+local parentZones, parentOverrides
+function ns.DungeonLocationTables()
+    if not parentZones then
+        local zones = QuestieSupport("ZoneDB") or {}
+        local private = zones.private or {}
+        parentZones = Materialize(zones.subZoneToParentZone or private.subZoneToParentZone) or {}
+        parentOverrides = Materialize(zones.subZoneToParentZoneOverride or private.subZoneToParentZoneOverride) or {}
+    end
+    return parentZones, parentOverrides, ResolveDungeonCatalog()
+end
+
 local function ResolveDungeonAreaNames()
     if dungeonAreaNames ~= nil then return dungeonAreaNames or nil end
-    local catalog = ResolveDungeonCatalog()
+    local parents, overrides, catalog = ns.DungeonLocationTables()
     if type(catalog) ~= "table" then
         dungeonAreaNames = false
         dungeonAreaEntrances = false
@@ -152,6 +163,9 @@ local function ResolveDungeonAreaNames()
             local function AddArea(value)
                 value = tonumber(value)
                 if value and value > 0 and not NON_DUNGEON_AREA_IDS[value] then
+                    -- A quest-sort alias can be an exterior dig site.
+                    local parent = tonumber(overrides[value] or parents[value])
+                    if value ~= areaID and parent and parent == entry[3] then return end
                     names[value] = name
                     if entrance then entrances[value] = entrance end
                 end
@@ -336,6 +350,12 @@ end
 
 local function LocationCacheKey(context, questID)
     local preferredAreaID = tonumber(context.areaID)
+    if context.plan and context.plan.id ~= context.plan.targetID and context.plan.evidence.mixed then
+        -- Prefer a drop outside the portal if it unlocks a later run.
+        local catalog = ResolveDungeonCatalog()
+        local entry = catalog and catalog[preferredAreaID]
+        if entry and entry[3] then preferredAreaID = entry[3] end
+    end
     if not preferredAreaID then
         local _, mapID = ns.GetZoneName()
         preferredAreaID = CurrentAreaID(mapID)
@@ -1594,25 +1614,39 @@ local function QuestScore(questDB, questID, source)
     return score, questLevel
 end
 
-local function ExcludedQuest(data, questDB, questID)
+local function ExcludedQuest(data, questDB, questID, allowInLog)
     if ExcludedFromQuestProgress(questID) then return true end
     local specialFlags = tonumber(data.Value(questDB, "specialFlags", questID)) or 0
     local questFlags = tonumber(data.Value(questDB, "questFlags", questID)) or 0
     return BitSet(specialFlags, 1) or BitSet(questFlags, 4096) or BitSet(questFlags, 32768)
-        or data.IsComplete(questID) or data.IsInLog(questID)
+        or data.IsComplete(questID) or (not allowInLog and data.IsInLog(questID))
         or (ns.IsQuestHidden and ns.IsQuestHidden(questID))
 end
 ns.ExcludedQuest = ExcludedQuest
 
-local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier, skills)
-    if ExcludedQuest(data, questDB, questID) then return nil end
-    local available, requirement = data.RequirementsMet(questDB, questID, skills)
-    if not available then return nil end
+local function QuestCandidate(data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier, skills, plan)
+    local available, requirement
+    if plan then
+        requirement = plan.requirement
+    else
+        if ExcludedQuest(data, questDB, questID) then return nil end
+        available, requirement = data.RequirementsMet(questDB, questID, skills)
+        if not available then return nil end
+    end
 
     local source, icon, starterKind = data.Starter(questDB, npcDB, itemDB, questID, objectDB)
+    if not source and plan then
+        local starts = data.Value(questDB, "startedBy", questID)
+        local itemID = starts and starts[3] and starts[3][1]
+        if itemID then
+            source, starterKind = data.Value(itemDB, "name", itemID), "item"
+        end
+        if not source and plan.inLog then source = "In your log" end
+    end
     if not source then return nil end
     local score, questLevel = QuestScore(questDB, questID, source)
     return {
+        plan = plan,
         id = questID,
         name = data.Value(questDB, "name", questID) or ("Quest " .. tostring(questID)),
         source = source,
@@ -1693,31 +1727,43 @@ local function DungeonDefinitions()
     return dungeonDefinitions
 end
 
+-- Include the dungeon's alternate quest sorts (e.g. Uldaman uses 1517)
+-- without treating those area IDs as proof of an interior location.
+local function DungeonTargetIDs(questDB, definition)
+    if definition.targets then return definition.targets end
+    local ids, seen = {}, {}
+    local function Add(list)
+        for _, id in ipairs(list or {}) do
+            if not seen[id] then ids[#ids+1], seen[id] = id, true end
+        end
+    end
+    for _, areaID in ipairs(definition.areas) do Add(CandidateIDs(questDB, areaID)) end
+    Add(ns.ExtraDungeonTargets(definition.id))
+    definition.targets = ids
+    return ids
+end
+
 local function CandidatesForDungeons(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
-    local groups, claimed = {}, {}
-    local definitions = DungeonDefinitions()
-    for definitionIndex = 1, #definitions do
-        local definition = definitions[definitionIndex]
-        local candidates, seen = {}, {}
-        for areaIndex = 1, #definition.areas do
-            local ids = CandidateIDs(questDB, definition.areas[areaIndex])
-            for questIndex = 1, #ids do
-                local questID = ids[questIndex]
-                if not seen[questID] and not claimed[questID] and not specialCandidateCache.profession[questID]
-                    and not IsPvPQuest(questDB, questID) then
-                    seen[questID] = true
-                    local candidate = QuestCandidate(
-                        data, questDB, npcDB, itemDB, objectDB, questID, xpMultiplier)
-                    if candidate then
-                        candidates[#candidates + 1] = candidate
-                        claimed[questID] = true
-                    end
-                end
-                if ns.YieldForBudget then ns.YieldForBudget() end
+    local groups, definitions = {}, DungeonDefinitions()
+    if #definitions == 0 then return groups end
+    local resolve = ns.CreateDungeonPlanner(data, questDB, npcDB, itemDB, objectDB, function(id)
+        return not specialCandidateCache.profession[id] and not IsPvPQuest(questDB, id)
+    end)
+    for _, definition in ipairs(definitions) do
+        local candidates = {}
+        local plans = resolve(definition.id, DungeonTargetIDs(questDB, definition))
+        for _, plan in ipairs(plans) do
+            local candidate = QuestCandidate(data, questDB, npcDB, itemDB, objectDB,
+                plan.id, xpMultiplier, nil, plan)
+            if candidate then
+                -- Keep a normal zone or class pickup available in its own
+                -- list too when it's only here because of a later step.
+                local area = tonumber(data.Value(questDB, "zoneOrSort", candidate.id))
+                candidate.dungeonSort = definition.areaSet[area]
+                candidates[#candidates+1] = candidate
             end
         end
         if #candidates > 0 then
-            SortRawCandidates(candidates)
             groups[#groups + 1] = {
                 id = definition.id,
                 areaID = definition.areaID,
@@ -1789,6 +1835,7 @@ local function QuestRow(candidate, zone, category)
         areaID = zone and zone.areaID,
         starterKind = candidate.starterKind,
         dungeon = zone and zone.expansionID and zone.name,
+        plan = candidate.plan,
         category = category and category.name,
         professionRequirement = requirement,
         xp = candidate.xp,
@@ -1809,6 +1856,12 @@ local function QuestRow(candidate, zone, category)
         end,
         rightClickHint = "Right-click for reports, hiding or the Wowhead link.",
     }
+    if candidate.plan then
+        row.key = zone.expansionID .. "-" .. row.key
+        row.rightText, row.detail = ns.DungeonStepText(candidate.plan, candidate.source)
+        row.attention = nil
+        if candidate.plan.inLog then return row end
+    end
     if context.starterKind == "npc" or context.starterKind == "item" then
         row.onClick = function() ns.ShowQuestStarterLocation(context) end
         row.clickHint = function()
@@ -1919,10 +1972,12 @@ local function CachedDungeonGroups(data, questDB, npcDB, itemDB, objectDB, xpMul
 end
 
 local function QuestPassesPresentationFilters(candidate)
+    if candidate.plan and candidate.plan.inLog then return true end
     local starterKind = candidate.starterKind
     if starterKind == "npc" and not ns.Get("questShowNPCStarters") then return false end
     if starterKind == "object" and not ns.Get("questShowObjectStarters") then return false end
     if starterKind == "item" and not ns.Get("questShowItemStarters") then return false end
+    if candidate.plan then return true end
 
     local mode = ns.Get("questDifficultyFilter")
     local questLevel = tonumber(candidate.questLevel) or 0
@@ -2075,11 +2130,14 @@ local function AppendZoneRows(rows, zone, options)
         questSummary = zone,
         tooltipFunc = ns.ShowQuestSummaryTooltip,
         label = function()
+            if zone.expansionID then return (ZoneExpanded() and "− " or "+ ") .. zone.name end
             return string.format("%s %d %s quest%s available", ZoneExpanded() and "−" or "+",
                 #zone.candidates, zone.name, #zone.candidates == 1 and "" or "s")
         end,
-        detail = RewardSummary(zone.totalXP, zone.totalMoney, zone.moneyKnown),
+        detail = zone.expansionID and ns.DungeonStepCounts(zone.candidates)
+            or RewardSummary(zone.totalXP, zone.totalMoney, zone.moneyKnown),
         tooltip = function()
+            if zone.expansionID then return ns.DungeonStepCounts(zone.candidates) end
             return ZoneExpanded()
                 and string.format("Collapse the available quests in %s.", zone.name)
                 or string.format("Expand the available quests in %s.", zone.name)
@@ -2115,12 +2173,12 @@ local function AppendDungeonGroupRows(rows, groups)
     local function DungeonsExpanded() return IsContinentExpanded(DUNGEON_GROUP_KEY) end
     rows[#rows + 1] = {
         key = "zone-quests-dungeons",
-        questSummary = { name = "Dungeon quests", groups = groups },
+        questSummary = { name = "Dungeon quests", groups = groups, dungeonPlans = true },
         tooltipFunc = ns.ShowQuestSummaryTooltip,
         label = function()
             return string.format("%s Dungeon quests", DungeonsExpanded() and "−" or "+")
         end,
-        detail = string.format("%d dungeon%s • %d quest%s available.", #groups,
+        detail = string.format("%d dungeon%s • %d quest step%s", #groups,
             #groups == 1 and "" or "s", questCount, questCount == 1 and "" or "s"),
         tooltip = function()
             return DungeonsExpanded() and "Collapse dungeon quests."
@@ -2188,7 +2246,8 @@ local function Build()
             group.totalXP, group.totalMoney, group.moneyKnown = totalXP, totalMoney, moneyKnown
             dungeonGroups[#dungeonGroups + 1] = group
             for candidateIndex = 1, #candidates do
-                dungeonQuestIDs[candidates[candidateIndex].id] = true
+                local candidate = candidates[candidateIndex]
+                if candidate.dungeonSort then dungeonQuestIDs[candidate.id] = true end
             end
         end
     end
@@ -2434,6 +2493,8 @@ events:SetScript("OnEvent", function(_, event, ...)
         reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions,
             dungeonAreaNames, dungeonAreaEntrances = nil, nil, nil, nil, nil, nil, nil, nil
         questStarterLocationCache = {}
+        parentZones, parentOverrides = nil, nil
+        ns.ResetDungeonEvidence()
         candidateIndexOwner, starterIndexOwner = nil, nil
         zoneResultCache = {}
         questStateRevision = questStateRevision + 1
