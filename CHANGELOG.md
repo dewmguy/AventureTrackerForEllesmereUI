@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.136 - 2026-12-31
+
+- **Recommended craftable upgrades** now lists the item count and gear
+  slots. Hover to preview up to three items and see whether you have the
+  materials for each. The recommendations and their order are unchanged.
+
 ## 0.9.135 - 2026-12-30
 
 - **Quest Progress → Dungeon quests** now follows each chain back to the

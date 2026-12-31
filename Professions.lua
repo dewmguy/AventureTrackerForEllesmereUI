@@ -2274,22 +2274,57 @@ local function AddBestCookingFoodRow(rows, profession)
     return true
 end
 
+local function UpgradeMaterialsReady(materials)
+    if not materials or #materials == 0 then return nil end
+    for _, material in ipairs(materials) do
+        if GetItemCount(material.itemID) < (tonumber(material.quantity) or 0) then return false end
+    end
+    return true
+end
+
+local function UpgradeSummary(upgrades)
+    local slots, seen = {}, {}
+    for _, upgrade in ipairs(upgrades) do
+        local slot = SLOT_LABELS[upgrade.item.equipLoc]
+        if slot and not seen[slot] then
+            seen[slot] = true
+            slots[#slots + 1] = slot
+        end
+    end
+    local count = string.format("%d item%s", #upgrades, #upgrades == 1 and "" or "s")
+    if #slots == 0 then return count end
+    local preview = table.concat(slots, ", ", 1, math.min(3, #slots))
+    if #slots > 3 then preview = preview .. " +" .. (#slots - 3) .. " more" end
+    return count .. " • " .. preview
+end
+
 local function AddCraftedGearUpgradeRows(rows, profession)
     local upgrades = GearUpgradeRecipes(profession)
     if #upgrades == 0 then return false end
     local skillLineID = profession.skillLineID
-    local singular, plural = ProfessionRecipeTerms(profession)
     local function ExpandedNow() return CraftedGearExpanded(skillLineID) end
     rows[#rows + 1] = {
         key = "crafted-gear-upgrades-" .. tostring(skillLineID),
         label = function()
             return string.format("%s Recommended craftable upgrades", ExpandedNow() and "−" or "+")
         end,
-        detail = string.format("%d learned %s meet the item level and rarity threshold.",
-            #upgrades, #upgrades == 1 and singular or plural),
-        tooltip = "Compares learned, usable crafted gear with the item worn in the same slot. Item level is primary; each rarity tier is treated as roughly five additional item levels, and the craft must clear a small margin. Unique equip and use effects are not scored.",
+        detail = UpgradeSummary(upgrades),
+        tooltip = function()
+            local lines = {}
+            for index = 1, math.min(3, #upgrades) do
+                local upgrade = upgrades[index]
+                local ready = UpgradeMaterialsReady(upgrade.recipe.reagents)
+                local line = upgrade.item.name
+                if ready ~= nil then
+                    line = line .. (ready and " • |cff71e689Materials ready|r" or " • Missing materials")
+                end
+                lines[#lines + 1] = line
+            end
+            if #upgrades > 3 then lines[#lines + 1] = "+" .. (#upgrades - 3) .. " more" end
+            return table.concat(lines, "\n")
+        end,
         clickHint = function()
-            return ExpandedNow() and "Click to collapse recommended upgrades." or "Click to expand recommended upgrades."
+            return ExpandedNow() and "Click to hide items." or "Click to show items."
         end,
         onClick = function() ToggleCraftedGear(skillLineID) end,
         disclosure = true,
@@ -2304,13 +2339,6 @@ local function AddCraftedGearUpgradeRows(rows, profession)
         local hasMaterials = #materials > 0
         local function MaterialsExpandedNow()
             return hasMaterials and CraftedGearMaterialsExpanded(skillLineID, upgrade.itemID)
-        end
-        local function MaterialsReady()
-            for materialIndex = 1, #materials do
-                local material = materials[materialIndex]
-                if GetItemCount(material.itemID) < (tonumber(material.quantity) or 0) then return false end
-            end
-            return hasMaterials
         end
         rows[#rows + 1] = {
             key = string.format("crafted-gear-upgrade-%s-%s", tostring(skillLineID), tostring(upgrade.itemID)),
@@ -2333,7 +2361,7 @@ local function AddCraftedGearUpgradeRows(rows, profession)
             tooltipFunc = ItemTooltip(upgrade.itemID),
             state = function()
                 if not hasMaterials then return "info" end
-                return MaterialsReady() and "ready" or "warning"
+                return UpgradeMaterialsReady(materials) and "ready" or "warning"
             end,
             icon = item.icon or upgrade.recipe.icon or profession.icon,
             indentLevel = 1,
