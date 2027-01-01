@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.148 - 2027-01-01
+
+- Legacy Progress now shows only the next eligible leveling milestone for
+  your class. It advances from Novice to Experienced to Master, then hides
+  the row. This applies to all nine classes.
+
 ## 0.9.147 - 2027-01-01
 
 - Working Overtime now improves estimated skill-up chances for crafts and

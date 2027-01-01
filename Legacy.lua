@@ -12,12 +12,19 @@ local LEGACY_PROFESSIONS = {
     [333] = { "enchanting", "enchanter" },
 }
 local CHECKPOINTS = { 150, 225, 300 }
--- Forever lists two IDs per Spelunker tier. Keep the English titles as a
--- fallback for builds with different IDs (questing.wiki/wow-forever/legacy/).
-local SPELUNKER_TIER = {
-    [62031] = 1, [64016] = 1, ["novice spelunker"] = 1,
-    [62032] = 2, [64017] = 2, ["experienced spelunker"] = 2,
-    [62033] = 3, [64018] = 3, ["master spelunker"] = 3,
+-- Each pair represents the same milestone under two achievement IDs.
+-- Ordered Novice, Experienced, Master. https://questing.wiki/wow-forever/legacy/
+local MILESTONES = {
+    DRUID      = { {61502, 63972}, {61503, 63973}, {61504, 63974} },
+    HUNTER     = { {61989, 63975}, {61992, 63976}, {61993, 63977} },
+    MAGE       = { {61994, 63978}, {61995, 63979}, {61996, 63980} },
+    PALADIN    = { {61997, 63981}, {61998, 63982}, {61999, 63983} },
+    PRIEST     = { {62000, 63984}, {62001, 63985}, {62002, 63986} },
+    ROGUE      = { {62003, 63987}, {62004, 63988}, {62005, 63989} },
+    SHAMAN     = { {62006, 63990}, {62007, 63991}, {62008, 63992} },
+    WARLOCK    = { {62009, 63993}, {62010, 63994}, {62011, 63995} },
+    WARRIOR    = { {61499, 63969}, {61500, 63970}, {61501, 63971} },
+    SPELUNKER  = { {62031, 64016}, {62032, 64017}, {62033, 64018} },
 }
 local CHALLENGE_ICON = 236544
 local challengeCatalog
@@ -171,28 +178,35 @@ end
 
 -- Legacy progress is account-wide. Cache the requirement on the challenge,
 -- then check the current character when building recommendations.
-local classByName = {}
-for _, token in ipairs({
-    "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR",
-}) do
-    classByName[token:lower()] = token
-    local male = LOCALIZED_CLASS_NAMES_MALE and Readable(LOCALIZED_CLASS_NAMES_MALE[token])
-    local female = LOCALIZED_CLASS_NAMES_FEMALE and Readable(LOCALIZED_CLASS_NAMES_FEMALE[token])
-    if male then classByName[male:lower()] = token end
-    if female then classByName[female:lower()] = token end
+local classByName, tierByID, tierByTitle = {}, {}, {}
+local prefixes = { "novice ", "experienced ", "master " }
+for series, tiers in pairs(MILESTONES) do
+    local function RegisterName(name)
+        if not name then return end
+        local label = name:lower()
+        if series ~= "SPELUNKER" then classByName[label] = series end
+        for index, tier in ipairs(tiers) do
+            tierByTitle[prefixes[index] .. label] = tier
+        end
+    end
+    RegisterName(series)
+    if series ~= "SPELUNKER" then
+        RegisterName(LOCALIZED_CLASS_NAMES_MALE and Readable(LOCALIZED_CLASS_NAMES_MALE[series]))
+        RegisterName(LOCALIZED_CLASS_NAMES_FEMALE and Readable(LOCALIZED_CLASS_NAMES_FEMALE[series]))
+    end
+    for _, tier in ipairs(tiers) do
+        tierByID[tier[1]], tierByID[tier[2]] = tier, tier
+        if series ~= "SPELUNKER" then tier.classToken = series end
+    end
 end
 
-local function ChallengeClass(category, name, description, criteria)
+local function ChallengeClass(category, description, criteria)
     -- Some clients report the parent "Classes" category. Only recognize
     -- specific leveling goals, never incidental mentions of a class.
     local token = category and classByName[category:lower()]
     if token then return token end
-    local title = name:lower()
-    local label = title:match("^novice (.+)$") or title:match("^experienced (.+)$")
-        or title:match("^master (.+)$")
-    if classByName[label] then return classByName[label] end
     if description then
-        label = description:lower():match("^reach level %d+ for the first time on an? (.-)%.?$")
+        local label = description:lower():match("^reach level %d+ for the first time on an? (.-)%.?$")
         if classByName[label] then return classByName[label] end
     end
     if #criteria == 1 then
@@ -283,7 +297,7 @@ local function ScanChallenges()
     local ok, categories = pcall(GetCategoryList)
     if not ok or type(categories) ~= "table" then return challengeCatalog end
     local seen = {}
-    local nextSpelunker
+    local tierEntries = {}
     for categoryIndex = 1, #categories do
         local categoryID = categories[categoryIndex]
         local categoryName
@@ -297,6 +311,9 @@ local function ScanChallenges()
             local info = { pcall(GetAchievementInfo, categoryID, achievementIndex) }
             local achievementID = info[1] and PublicNumber(info[2]) or nil
             local completed = info[5] == true
+            local tier = tierByID[achievementID]
+            -- A completed copy takes precedence regardless of scan order.
+            if tier and completed then tierEntries[tier] = false end
             if achievementID and not completed and not seen[achievementID] and not ns.IsExplorerChallenge(achievementID) then
                 seen[achievementID] = true
                 local points = TraitAward(achievementID)
@@ -309,6 +326,7 @@ local function ScanChallenges()
                     if eligible then
                         local criteria, criteriaDone, criteriaCount, progress, skillLineID, skillGoal = Criteria(achievementID)
                         local name = Readable(info[3]) or ("Legacy Challenge " .. tostring(achievementID))
+                        tier = tier or tierByTitle[name:lower()]
                         local description = Readable(info[9])
                         local textParts = { name }
                         if description then textParts[#textParts + 1] = description end
@@ -321,7 +339,7 @@ local function ScanChallenges()
                         local entry = {
                             id = achievementID,
                             name = name,
-                            spelunkerTier = SPELUNKER_TIER[achievementID] or SPELUNKER_TIER[name:lower()],
+                            isSpelunker = tier and not tier.classToken,
                             description = description,
                             category = categoryName,
                             icon = info[11] or CHALLENGE_ICON,
@@ -331,18 +349,17 @@ local function ScanChallenges()
                             criteriaCount = criteriaCount,
                             progress = progress,
                             searchText = searchText,
-                            classToken = ChallengeClass(categoryName, name, description, criteria),
+                            classToken = tier and tier.classToken or ChallengeClass(categoryName, description, criteria),
                             professionID = professionID,
                             isCheckpoint = professionID and IsSkillCheckpoint(skillGoal, searchText),
                         }
-                        -- Later dungeon sets can already have progress. Choose the
-                        -- earliest eligible tier before ranking by relevance.
-                        if not entry.spelunkerTier then
+                        if not tier then
                             catalog[#catalog + 1] = entry
-                        elseif not nextSpelunker or entry.spelunkerTier < nextSpelunker.spelunkerTier
-                            or (entry.spelunkerTier == nextSpelunker.spelunkerTier
-                                and (entry.progress or 0) > (nextSpelunker.progress or 0)) then
-                            nextSpelunker = entry
+                        else
+                            local previous = tierEntries[tier]
+                            if previous == nil or (previous and (progress or 0) > (previous.progress or 0)) then
+                                tierEntries[tier] = entry
+                            end
                         end
                     end
                 end
@@ -351,7 +368,16 @@ local function ScanChallenges()
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
-    if nextSpelunker then catalog[#catalog + 1] = nextSpelunker end
+    -- Pick one goal per series before relevance scoring. Progress on a
+    -- later tier must never displace the next eligible one.
+    for _, tiers in pairs(MILESTONES) do
+        for _, tier in ipairs(tiers) do
+            if tierEntries[tier] then
+                catalog[#catalog + 1] = tierEntries[tier]
+                break
+            end
+        end
+    end
     return catalog
 end
 
@@ -405,7 +431,7 @@ local function ChallengeScore(entry, activeProfessions, playerClass)
         reasons[#reasons + 1] = "already in progress"
     end
     -- Keep the next tier available even before its first dungeon clear.
-    if score == 0 and entry.spelunkerTier then score = 1 end
+    if score == 0 and entry.isSpelunker then score = 1 end
     return score, reasons
 end
 
