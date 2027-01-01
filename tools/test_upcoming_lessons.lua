@@ -175,3 +175,43 @@ C_Container={
 }
 assert(ns.GetRecipeItemInventorySignature()=="16072;16083;16084;16112;16113")
 print("PASS Triage lessons, Cooking and Fishing books and bag change detection")
+
+-- Wool in the bags is enough for another orange craft after 100, but
+-- spending it should not delay the trainer's next cloth tier.
+names[197]="Tailoring"
+settings.showProfessionSynergy=true
+level,known,bags,bank=25,{[3848]=true},{[2997]=18,[2321]=24},{}
+local routeKey,trainerKey="profession-route-197","next-trainer-197"
+rows=run(197,97,150)
+assert(has(rows[trainerKey].label(),"Bolt of Silk Cloth") and has(rows[trainerKey].detail,"100 Tailoring"))
+local function checkWool(result,crafts)
+    local text=result[routeKey].label()
+    assert(has(text,crafts.."x Double-Stitched Woolen Shoulders to reach 100"),text)
+    assert(has(result["profession-route-material-197-2997"].label,(3*crafts).."x Bolt of Woolen Cloth"))
+    assert(has(result["profession-route-material-197-2321"].label,(2*crafts).."x Fine Thread"))
+end
+checkWool(rows,3)
+bags[2997]=90
+checkWool(run(197,97,150),3)
+-- A bag update can arrive ahead of the skill message for the same craft.
+checkWool(run(197,99,150,"BAG_UPDATE_DELAYED"),1)
+rows=run(197,100,150,"BAG_UPDATE_DELAYED")
+assert(has(rows[routeKey].label(),"Learn Bolt of Silk Cloth first"))
+assert(not has(rows[trainerKey].detail,"100 Tailoring"))
+assert(ns.MarkProfessionRecipeCachesDirty(3839))
+rows=run(197,100,150,"NEW_RECIPE_LEARNED")
+assert(has(rows[routeKey].label(),"10x Bolts of Silk Cloth to reach 110"))
+assert(rows["profession-route-material-197-4306"].label=="40x Silk Cloth")
+bags[4306]=12
+rows=run(197,100,150,"BAG_UPDATE_DELAYED")
+assert(has(rows["profession-route-material-197-4306"].detail,"28 more needed"))
+assert(has(run(197,109,150)[routeKey].label(),"1x Bolt of Silk Cloth to reach 110"))
+assert(run(197,110,150)[routeKey].spellID~=3839)
+print("PASS wool stops at the Silk lesson, matching trainer, craft and shopping counts")
+
+for _,tier in ipairs({{55,75,2964},{140,150,3865},{205,225,18401}}) do
+    local start,maximum,spell=tier[1],tier[2],tier[3]
+    known[spell]=true
+    assert(run(197,start,maximum)[routeKey].spellID==spell)
+end
+print("PASS orange Wool, Mageweave and Runecloth bolts also take priority")

@@ -2767,8 +2767,9 @@ end
 local function BuildProfessionRows(profession, professions, mapID, zoneName, inventoryOnly)
     local cacheKey = tostring(profession.skillLineID)
     local stable = stableProfessionRows[cacheKey]
-    if not stable then
+    if not stable or stable.rank ~= profession.rank or stable.cap ~= profession.maxRank then
         stable = BuildStableProfessionRows(profession, professions, mapID, zoneName)
+        stable.rank, stable.cap = profession.rank, profession.maxRank
         stableProfessionRows[cacheKey] = stable
     end
     local rows = {}

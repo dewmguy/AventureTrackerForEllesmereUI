@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.140 - 2027-01-01
+
+- Tailoring now stops wool crafts at 100 and recommends Bolt of Silk Cloth
+  as soon as you can train it. Basic cloth bolts take priority while orange,
+  even if you still have materials for the previous tier.
+- Crafting quantities and trainer previews update together when a skill
+  increase arrives with a bag update.
+
 ## 0.9.139 - 2027-01-01
 
 - **Recommended craftable upgrades** now checks for learned recipes missing

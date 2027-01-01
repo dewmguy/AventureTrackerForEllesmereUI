@@ -29,6 +29,12 @@ local EASY_SOURCES = {
     ["quest+trainer"] = true,
 }
 
+-- Basic bolts stock the next tier of Tailoring recipes. Use product IDs,
+-- leaving the trainer and difficulty data in charge of the skill ranges.
+local CLOTH_BOLTS = {
+    [2996] = true, [2997] = true, [4305] = true, [4339] = true, [14048] = true,
+}
+
 local function ItemCount(itemID)
     local api = C_Item and C_Item.GetItemCount or _G.GetItemCount
     if type(api) ~= "function" then return 0 end
@@ -272,6 +278,9 @@ local function ScoreAt(candidate, rank, supplies, spent)
     local difficulty, chance = DifficultyAt(entry, rank)
     if chance <= 0 then return end
     local tier = difficulty == "orange" and 5 or difficulty == "yellow" and 4 or 3
+    -- Apply the same preference at a future lesson and after learning it.
+    -- Leftover cloth should not extend the old batch past an orange bolt.
+    if candidate.clothBolt and difficulty == "orange" then tier = 6 end
     local materials = candidate.materials
     if not materials then
         materials = CandidateMaterials(entry, supplies)
@@ -333,6 +342,7 @@ local function CandidateList(profession, mapID, supplies)
             local candidate = {
                 entry = entry, training = fact, learnAt = learnAt,
                 learned = known, easy = easy, acquisition = acquisition,
+                clothBolt = profession.skillLineID == 197 and CLOTH_BOLTS[entry.productID],
                 utility = utility[entry.productID] or 0,
             }
             if learnAt <= rank then
@@ -407,7 +417,7 @@ local function PickCandidate(profession, mapID)
     -- A useful bulk component is the one deliberate exception to the orange
     -- default: use it when bags support several crafts and the orange route
     -- cannot even be started from current materials.
-    if best.orange and best.materials.bagCrafts == 0 then
+    if best.orange and not best.clothBolt and best.materials.bagCrafts == 0 then
         for _, candidate in ipairs(candidates) do
             if not candidate.orange and candidate.chance >= 0.35
                 and candidate.utility >= 2 and candidate.materials.bagCrafts >= 5 then
@@ -420,6 +430,7 @@ local function PickCandidate(profession, mapID)
     end
 
     local rank = tonumber(profession.rank) or 0
+    best.rank, best.cap = profession.rank, profession.maxRank
     best.target = BatchTarget(best, candidates, future, rank, tonumber(profession.maxRank), supplies)
     -- Keep the low-odds tail visible for shopping without asking players to
     -- grind hundreds of expensive items just to turn a recipe gray.
@@ -455,7 +466,8 @@ local function SelectProfessionRoute(profession, mapID, reuseSelected)
     local routeKey = tostring(profession.skillLineID)
     local routeSelections = stagedRouteByProfession or selectedRouteByProfession
     local candidate = routeSelections[routeKey]
-    if candidate then
+    local plan = candidate and (candidate.smithingOptions or candidate)
+    if plan and plan.rank == profession.rank and plan.cap == profession.maxRank then
         return reuseSelected and RefreshCandidateInventory(candidate) or candidate
     end
     candidate = PickCandidate(profession, mapID)
@@ -925,6 +937,7 @@ end
 
 PluralCraftName = function(name, count)
     if count == 1 then return name end
+    if name:match("^Bolt of ") then return (name:gsub("^Bolt of ", "Bolts of ")) end
     local lower = name:lower()
     if lower:sub(-4) == "fish" or lower:sub(-1) == "s" then return name end
     if lower:match("[^aeiou]y$") then return name:sub(1, -2) .. "ies" end
