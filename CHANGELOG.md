@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.142 - 2027-01-01
+
+- **Recommended craftable upgrades** now shows the strongest wearable
+  upgrade per slot across your professions. Each winner appears under the
+  profession that makes it. Rings and trinkets each get one recommendation
+  for the weaker equipped item.
+
 ## 0.9.141 - 2027-01-01
 
 - Click a crafting recommendation's icon or right-click its row to open

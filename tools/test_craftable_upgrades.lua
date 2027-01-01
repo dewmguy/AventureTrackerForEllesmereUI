@@ -21,8 +21,15 @@ function GetProfessionInfo() return "Tailoring",1,100,150,nil,nil,197 end
 function UnitLevel() return level end
 function UnitClass() return class,class end
 function UnitFactionGroup() return "Alliance" end
-function GetInventoryItemID(_,slot) if slot==3 then return equipped end end
-function GetInventoryItemLink(_,slot) if slot==3 then return "item:"..equipped end end
+local otherSlots={}
+function GetInventoryItemID(_,slot)
+    if slot==3 then return equipped end
+    return otherSlots[slot]
+end
+function GetInventoryItemLink(unit,slot)
+    local id=GetInventoryItemID(unit,slot)
+    if id then return "item:"..id end
+end
 function ns.CharacterKey() return "Tailor" end
 function ns.Get(k) return settings[k] end
 function ns.Set(k,v) settings[k]=v end
@@ -41,7 +48,7 @@ C_Item = {
         local id=itemID(value)
         local item=gear[id]
         if not item then return end
-        local name=id==4698 and "Seer's Mantle" or ns.RecipeCatalogData.names[id]
+        local name=item[5] or (id==4698 and "Seer's Mantle" or ns.RecipeCatalogData.names[id])
         return name,"item:"..id,item[2],item[3],item[4],"Armor","Cloth",1,item[1],1,0,4,1
     end,
     GetItemCount=function() return 0 end,
@@ -61,7 +68,7 @@ local function upgrades(reason)
     local rows,count={},0
     for _,section in ipairs(build(reason or "UNIT_INVENTORY_CHANGED")) do
         for _,row in ipairs(section.rows) do
-            local id=tonumber(row.key:match("^crafted%-gear%-upgrade%-197%-(%d+)$"))
+            local id=tonumber(row.key:match("^crafted%-gear%-upgrade%-%d+%-(%d+)$"))
             if id then
                 assert(not rows[id],"duplicate upgrade "..id)
                 rows[id]=row
@@ -178,7 +185,8 @@ live.GetRecipeSchematic=function() end
 assert(ns.ScanProfessionRecipes(true))
 local repaired=ns.GetProfessionRecipeCache(197).recipes["3848"]
 assert(repaired.resultItemID==4314 and #repaired.reagents==2)
-assert(upgrades()[4315])
+rows,count=upgrades()
+assert(count==4 and rows[4315] and not rows[4314],"one upgrade per slot across five learned crafts")
 print("PASS interrupted scans, simultaneous lessons, missing schematics and item links")
 
 -- Some recipe info arrives after the window opens. Simulate learning
@@ -188,11 +196,104 @@ db={}
 IsSpellKnown=nil
 live.GetRecipeInfo=function(id) if id~=3848 then return getInfo(id) end end
 assert(ns.ScanProfessionRecipes(true))
-assert(not upgrades()[4314])
+assert(not ns.GetProfessionRecipeCache(197).recipes["3848"])
 live.GetRecipeInfo=getInfo
 assert(ns.ScanProfessionRecipes(false))
-assert(upgrades()[4314] and not ns.ScanProfessionRecipes(false))
+assert(ns.GetProfessionRecipeCache(197).recipes["3848"].resultItemID==4314)
+assert(not ns.ScanProfessionRecipes(false))
 print("PASS late recipe info recovered on the next update without polling")
+
+-- Only the two shoulder recipes are learned. The weaker one is still the
+-- right choice until the player can wear Reinforced Woolen Shoulders.
+db,learned={}, { [3848]=true, [3849]=true }
+settings.professionRecipeCatalogExpandedByCharacter={}
+assert(ns.ScanProfessionRecipes(true))
+local function onlyUpgrade(id)
+    local result,n=upgrades()
+    assert(n==1 and result[id],"expected only upgrade "..id)
+    return result
+end
+level=17
+onlyUpgrade(4314)
+level=19
+rows=onlyUpgrade(4315)
+group=rows["crafted-gear-upgrades-197"]
+assert(group.detail:match("^1 item ") and not group.expanded())
+local tip=group.tooltip()
+assert(tip:find(ns.RecipeCatalogData.names[4315],1,true) and not tip:find(ns.RecipeCatalogData.names[4314],1,true))
+assert(not tip:find("+1 more",1,true) and not rows[4315].visible())
+for key in pairs(rows) do
+    assert(not tostring(key):find("crafted-gear-upgrade-material-197-4314-",1,true))
+end
+group.onClick()
+rows[4315].onClick()
+for id,quantity in pairs({[2997]=6,[2319]=2,[2321]=2}) do
+    local row=rows["crafted-gear-upgrade-material-197-4315-"..id]
+    assert(row and row.visible() and row.label:match("^"..quantity.."x "))
+end
+live.OpenRecipe=function(id) opened=id end
+rows[4315].onIconClick()
+assert(opened==3849)
+opened=nil
+rows[4315].onRightClick()
+assert(opened==3849 and rows[4315].expanded())
+print("PASS strongest wearable shoulders, collapsed preview, materials and recipe shortcuts")
+
+-- Empty slots still need a real comparison between competing crafts.
+equipped=nil
+onlyUpgrade(4315)
+gear[4314][2]=3 -- rare 22 outranks uncommon 24
+onlyUpgrade(4314)
+equipped=4698
+onlyUpgrade(4314)
+-- Equal adjusted level. Give the higher ID a worse name so only rarity
+-- can win, then make the names and IDs disagree to test the next tie.
+gear[4314]={"INVTYPE_SHOULDER",2,27,17,"Amber"}
+gear[4315]={"INVTYPE_SHOULDER",3,22,19,"Zinc"}
+onlyUpgrade(4315)
+gear[4315]={"INVTYPE_SHOULDER",2,27,19,"Agate"}
+onlyUpgrade(4315)
+gear[4315][5]="Amber"
+onlyUpgrade(4314)
+print("PASS empty slot, quality-adjusted ranking, rarity, name and item ID ties")
+
+-- Synthetic locations isolate the evaluator from the crafting source.
+-- Robes share the chest slot. Paired slots compare to the weaker piece,
+-- which is the second ring and the first trinket here.
+gear[4314][1],gear[4315][1],gear[4315][3]="INVTYPE_CHEST","INVTYPE_ROBE",28
+onlyUpgrade(4315)
+for _,pair in ipairs({{"INVTYPE_FINGER",11,12},{"INVTYPE_TRINKET",14,13}}) do
+    local loc,strong,weak=pair[1],pair[2],pair[3]
+    gear[4314][1],gear[4315][1]=loc,loc
+    gear[90001],gear[90002]={loc,2,32,1,"Strong"},{loc,2,20,1,"Weak"}
+    otherSlots={[strong]=90001,[weak]=90002}
+    onlyUpgrade(4315)
+    otherSlots[weak]=90001
+    assert(not upgrades()["crafted-gear-upgrades-197"])
+end
+print("PASS shared chest slot and one recommendation for the weaker ring or trinket")
+
+-- Both active professions compete for the same slot. Blacksmithing sorts
+-- first, so make its synthetic trinket both win and lose against Tailoring.
+local getProfessions,getProfessionInfo=GetProfessions,GetProfessionInfo
+function GetProfessions() return 1,2 end
+function GetProfessionInfo(index)
+    if index==2 then return "Blacksmithing",1,100,150,nil,nil,164 end
+    return getProfessionInfo(index)
+end
+otherSlots={}
+gear[90003]={"INVTYPE_TRINKET",2,29,1,"Forged Trinket"}
+db.professionRecipeCache.Tailor["164"]={
+    cacheVersion=3,professionName="Blacksmithing",skillLineID=164,learnedCount=1,
+    recipes={["90004"]={recipeID=90004,resultItemID=90003,reagents={}}},
+}
+rows=onlyUpgrade(90003)
+assert(rows["crafted-gear-upgrades-164"] and not rows["crafted-gear-upgrades-197"])
+gear[90003][3]=26
+rows=onlyUpgrade(4315)
+assert(rows["crafted-gear-upgrades-197"] and not rows["crafted-gear-upgrades-164"])
+GetProfessions,GetProfessionInfo=getProfessions,getProfessionInfo
+print("PASS one winner across professions, shown under the winning profession only")
 
 -- Fire the tracker's real events against a work queue that keeps just the
 -- latest callback for a given key, as the addon's budgeted worker does.

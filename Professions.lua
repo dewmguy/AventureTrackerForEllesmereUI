@@ -2265,10 +2265,18 @@ local function GearRecipeCache(profession)
     return cache
 end
 
-local function GearUpgradeRecipes(profession)
+local function BetterCraftForSlot(item, itemID, score, best)
+    if not best then return true end
+    if score ~= best.score then return score > best.score end
+    if item.quality ~= best.item.quality then return item.quality > best.item.quality end
+    if item.name ~= best.item.name then return item.name < best.item.name end
+    return itemID < best.itemID
+end
+
+local function ConsiderCraftableGear(profession, bestBySlot)
     local cache = GearRecipeCache(profession)
-    if not cache or type(cache.recipes) ~= "table" then return {} end
-    local upgrades, seen = {}, {}
+    if not cache or type(cache.recipes) ~= "table" then return end
+    local seen = {}
     for _, recipe in pairs(cache.recipes) do
         local itemID = tonumber(recipe.resultItemID)
         if itemID and not seen[itemID] then
@@ -2281,12 +2289,14 @@ local function GearUpgradeRecipes(profession)
             if equipLoc and EQUIPMENT_SLOTS[equipLoc] then
                 local item = ItemInfo(itemID)
                 if item and IsUsableEquippable(itemID, item) and not ItemIsEquipped(itemID, item.equipLoc) then
-                    local candidateLevel = AdjustedItemLevel(item)
-                    local equipped = EquippedComparison(item)
-                    if IsRecommendedUpgrade(item, equipped) then
-                        upgrades[#upgrades + 1] = {
-                            recipe = recipe, item = item, itemID = itemID, equipped = equipped,
-                            gain = equipped.empty and math.huge or candidateLevel - equipped.adjustedLevel,
+                    -- The first slot identifies the group, including both
+                    -- ring slots, both trinket slots and shared armor slots.
+                    local slot = EQUIPMENT_SLOTS[item.equipLoc][1]
+                    local score = AdjustedItemLevel(item)
+                    if BetterCraftForSlot(item, itemID, score, bestBySlot[slot]) then
+                        bestBySlot[slot] = {
+                            recipe = recipe, item = item, itemID = itemID,
+                            skillLineID = profession.skillLineID, score = score,
                         }
                     end
                 end
@@ -2294,13 +2304,28 @@ local function GearUpgradeRecipes(profession)
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
-    table.sort(upgrades, function(a, b)
-        if a.gain ~= b.gain then return a.gain > b.gain end
-        local aSlot, bSlot = SLOT_LABELS[a.item.equipLoc] or "", SLOT_LABELS[b.item.equipLoc] or ""
-        if aSlot ~= bSlot then return aSlot < bSlot end
-        return a.item.name < b.item.name
-    end)
-    return upgrades
+end
+
+local function GearUpgradesByProfession(professions)
+    local bestBySlot, bySkill = {}, {}
+    for _, profession in ipairs(professions) do
+        if CRAFTING_PROFESSIONS[profession.skillLineID] then
+            ConsiderCraftableGear(profession, bestBySlot)
+        end
+    end
+    -- Every candidate for a slot faces the same equipped item and threshold.
+    -- Read that item once, after ranking, even when the slot is empty.
+    for _, best in pairs(bestBySlot) do
+        local equipped = EquippedComparison(best.item)
+        if IsRecommendedUpgrade(best.item, equipped) then
+            best.gain = equipped.empty and math.huge or best.score - equipped.adjustedLevel
+            local skill = best.skillLineID
+            bySkill[skill] = bySkill[skill] or {}
+            table.insert(bySkill[skill], best)
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return bySkill
 end
 
 local function AddRecipePlan(rows, profession, professions, mapID, reuseSelected)
@@ -2428,9 +2453,14 @@ local function UpgradeSummary(upgrades)
     return count .. " • " .. preview
 end
 
-local function AddCraftedGearUpgradeRows(rows, profession)
-    local upgrades = GearUpgradeRecipes(profession)
-    if #upgrades == 0 then return false end
+local function AddCraftedGearUpgradeRows(rows, profession, upgrades)
+    if not upgrades then return false end
+    table.sort(upgrades, function(a, b)
+        if a.gain ~= b.gain then return a.gain > b.gain end
+        local aSlot, bSlot = SLOT_LABELS[a.item.equipLoc] or "", SLOT_LABELS[b.item.equipLoc] or ""
+        if aSlot ~= bSlot then return aSlot < bSlot end
+        return a.item.name < b.item.name
+    end)
     local skillLineID = profession.skillLineID
     local function ExpandedNow() return CraftedGearExpanded(skillLineID) end
     rows[#rows + 1] = {
@@ -2774,6 +2804,7 @@ local function AddTrainerRecipeRows(rows, profession, previewRows)
 end
 
 local stableProfessionRows = {}
+local stableGearUpgrades
 
 local function AppendRows(target, source)
     for index = 1, #(source or {}) do
@@ -2786,7 +2817,10 @@ local function BuildStableProfessionRows(profession, professions, mapID, zoneNam
     local beforeRoute, foodRows, gearRows, afterRoute = {}, {}, {}, {}
     if CRAFTING_PROFESSIONS[profession.skillLineID] then
         AddRankPlan(beforeRoute, profession, mapID)
-        if ns.Get("showProfessionGear") then AddCraftedGearUpgradeRows(gearRows, profession) end
+        if ns.Get("showProfessionGear") then
+            stableGearUpgrades = stableGearUpgrades or GearUpgradesByProfession(professions)
+            AddCraftedGearUpgradeRows(gearRows, profession, stableGearUpgrades[profession.skillLineID])
+        end
     elseif GATHERING_KINDS[profession.skillLineID] then
         AddRankPlan(beforeRoute, profession, mapID)
         if profession.skillLineID == 186 then
@@ -2850,6 +2884,7 @@ local function Build(invalidationReason, publishProgress, hasPreviousResult)
     if ns.BeginProfessionRouteBuild then ns.BeginProfessionRouteBuild(inventoryOnly) end
     if not inventoryOnly then
         stableProfessionRows = {}
+        stableGearUpgrades = nil
         if ns.ResetProfessionRouteSelections then ns.ResetProfessionRouteSelections() end
     end
     if not ns.Get("showProfessions") then

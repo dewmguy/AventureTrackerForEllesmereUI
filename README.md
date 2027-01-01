@@ -247,8 +247,9 @@ Version 0.9.2 includes:
   subtract relevant bag inventory and turn known intermediate crafts such as
   bars or grinding stones into exact Mining, Herbalism, Skinning or Fishing
   material targets;
-- a learned crafted-gear recommendation that prefers a class-usable upgrade
-  over the currently equipped item, plus attainable unlearned crafted upgrades;
+- one recommended craftable upgrade per equipment slot across all learned
+  recipes, ranked by item level and rarity. Rings and trinkets are each
+  compared with the weaker of the two equipped items.
 - coordinate-free gathering and Fishing summaries without repeating the zone
   name in each row;
 - one current-zone Fishing opportunity row recommending a named lake, river,
