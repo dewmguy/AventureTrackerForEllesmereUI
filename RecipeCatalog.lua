@@ -31,7 +31,7 @@ local RECIPE_CLASS_ELIGIBILITY = {
 local UNCONFIRMED_RECIPE_ITEMS = {
     [215384] = true, -- Plans: Low-Background Truesilver Plates (wowhead.com/forever/item=215384)
 }
-local catalogByProfession
+local catalogByProfession, catalogBySpell
 local recipeItemsBySpell
 local sourceIndexState
 local RecipeSource
@@ -272,23 +272,36 @@ end
 
 local function ParseCatalog()
     if catalogByProfession then return catalogByProfession end
-    catalogByProfession = {}
+    -- Parsing can yield between rows. Publish both indexes together so a
+    -- concurrent recipe-learn event never sees a half-built catalogue.
+    local byProfession, bySpell = {}, {}
     local data = ns.RecipeCatalogData
     for index = 1, #(data and data.recipes or {}) do
+        if catalogByProfession then return catalogByProfession end
         local entry = DecodeRecipe(data.recipes[index], true)
         if entry then
             local professionIndex = entry.professionIndex
-            local list = catalogByProfession[professionIndex]
-            if not list then list = {}; catalogByProfession[professionIndex] = list end
+            local list = byProfession[professionIndex]
+            if not list then list = {}; byProfession[professionIndex] = list end
             list[#list + 1] = entry
+            bySpell[entry.spellID] = entry
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
+    catalogByProfession, catalogBySpell = byProfession, bySpell
     return catalogByProfession
 end
 
 function ns.GetRecipeCatalogForProfession(skillLineID)
     return ParseCatalog()[PROFESSION_INDEX[tonumber(skillLineID)]] or {}
+end
+
+function ns.GetCatalogRecipeBySpell(skillLineID, spellID)
+    ParseCatalog()
+    local entry = catalogBySpell[tonumber(spellID)]
+    if entry and entry.professionIndex == PROFESSION_INDEX[tonumber(skillLineID)] then
+        return entry
+    end
 end
 
 local function StartSourceIndex()

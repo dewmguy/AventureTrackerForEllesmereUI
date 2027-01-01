@@ -379,45 +379,82 @@ function ns.GetProfessionRecipeCache(skillLineID, professionName)
     return RecipeCache(skillLineID, professionName)
 end
 
-function ns.MarkProfessionRecipeCachesDirty(spellID)
-    spellID = tonumber(spellID)
-    if not spellID then return false end
-    local root = ns.DB().professionRecipeCache
-    local character = type(root) == "table" and root[ns.CharacterKey()]
-    if type(character) ~= "table" then return false end
-    local reportedSkillLine, reportedRoot
+local function SaveRecipeCache(profession, cache)
+    local db, characterKey = ns.DB(), ns.CharacterKey()
+    if type(db.professionRecipeCache) ~= "table" then db.professionRecipeCache = {} end
+    local root = db.professionRecipeCache
+    if type(root[characterKey]) ~= "table" then root[characterKey] = {} end
+    cache.professionName = profession.name
+    cache.skillLineID = profession.skillLineID
+    cache.cacheVersion = RECIPE_CACHE_VERSION
+    cache.rank = profession.rank
+    root[characterKey][tostring(profession.skillLineID)] = cache
+end
+
+-- Only call this for a confirmed learned recipe. The catalogue can fill
+-- gaps in a live result, but never proves ownership or overrides game data.
+local function FillRecipeDetails(recipe, entry)
+    if not entry then return end
+    local product = tonumber(recipe.resultItemID)
+    if product and product > 0 and product ~= entry.productID then return end
+    recipe.resultItemID = entry.productID
+    local names = ns.RecipeCatalogData.names or {}
+    recipe.name = recipe.name or names[entry.productID]
+    if not recipe.reagents or #recipe.reagents == 0 then
+        recipe.reagents = {}
+        for index, material in ipairs(entry.reagents) do
+            recipe.reagents[index] = {
+                itemID = material.itemID, quantity = material.quantity,
+                name = names[material.itemID],
+            }
+        end
+    end
+end
+
+local function RecordLearnedRecipe(profession, spellID, entry)
+    local cache = RecipeCache(profession.skillLineID, profession.name)
+    if not cache then
+        cache = { recipes = {}, learnedCount = 0 }
+        SaveRecipeCache(profession, cache)
+    end
+    if type(cache.recipes) ~= "table" then cache.recipes = {} end
+    local key = tostring(spellID)
+    if not cache.recipes[key] then
+        cache.recipes[key] = { recipeID = spellID }
+        cache.learnedCount = (cache.learnedCount or 0) + 1
+    end
+    FillRecipeDetails(cache.recipes[key], entry)
+    -- Keep the next real profession scan authoritative for live schematics.
+    cache.dirty = true
+    return cache
+end
+
+local function RecipeProfessionIDs(spellID)
     if C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillLineForRecipe then
         local ok, skillLine, _, rootSkillLine = pcall(C_TradeSkillUI.GetTradeSkillLineForRecipe, spellID)
         if ok then
-            reportedSkillLine = PublicNumber(skillLine)
-            reportedRoot = PublicNumber(rootSkillLine)
+            local skill, root = PublicNumber(skillLine), PublicNumber(rootSkillLine)
+            return skill and skill > 0 and skill or nil, root and root > 0 and root or nil
         end
     end
-    local changed = false
-    for cacheKey, cache in pairs(character) do
-        local skillLineID = tonumber(cacheKey)
-        local matches = skillLineID and (skillLineID == reportedSkillLine or skillLineID == reportedRoot)
-        if not matches and skillLineID and ns.GetRecipeCatalogForProfession then
-            for _, entry in ipairs(ns.GetRecipeCatalogForProfession(skillLineID) or {}) do
-                if tonumber(entry.spellID) == spellID then matches = true break end
-                if ns.YieldForBudget then ns.YieldForBudget() end
-            end
+end
+
+local learnedRevisions = {}
+function ns.MarkProfessionRecipeCachesDirty(spellID)
+    spellID = PublicNumber(spellID)
+    if not spellID or spellID <= 0 then return false end
+    local reportedSkillLine, reportedRoot = RecipeProfessionIDs(spellID)
+    for _, profession in ipairs(ProfessionList()) do
+        local skill = tonumber(profession.skillLineID)
+        local entry = ns.GetCatalogRecipeBySpell(skill, spellID)
+        if skill and (skill == reportedSkillLine or skill == reportedRoot
+            or (entry and not reportedSkillLine and not reportedRoot)) then
+            RecordLearnedRecipe(profession, spellID, entry)
+            learnedRevisions[skill] = (learnedRevisions[skill] or 0) + 1
+            return true
         end
-        if matches and type(cache) == "table" and cache.cacheVersion == RECIPE_CACHE_VERSION then
-            -- LEARNED_SPELL_IN_TAB is authoritative. Record the new recipe in
-            -- the persistent snapshot immediately so catalogue rows do not
-            -- reclassify its consumed item as an available vendor recipe.
-            if type(cache.recipes) ~= "table" then cache.recipes = {} end
-            local recipeKey = tostring(spellID)
-            if not cache.recipes[recipeKey] then
-                cache.recipes[recipeKey] = { recipeID = spellID, learnedEvent = true }
-            end
-            cache.dirty = true
-            changed = true
-        end
-        if ns.YieldForBudget then ns.YieldForBudget() end
     end
-    return changed
+    return false
 end
 
 local function FormatMoney(amount)
@@ -911,17 +948,13 @@ local function ShowLiveTrainerTooltip(owner, service)
 end
 
 local function RecipeBelongsToProfession(recipeID, skillLineID)
-    if not (C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillLineForRecipe) then return true end
-    local ok, recipeSkillLine, _, rootSkillLine = pcall(C_TradeSkillUI.GetTradeSkillLineForRecipe, recipeID)
-    if not ok then return true end
-    recipeSkillLine = PublicNumber(recipeSkillLine)
-    rootSkillLine = PublicNumber(rootSkillLine)
+    local recipeSkillLine, rootSkillLine = RecipeProfessionIDs(recipeID)
     if not recipeSkillLine and not rootSkillLine then return true end
     skillLineID = PublicNumber(skillLineID)
     return recipeSkillLine == skillLineID or rootSkillLine == skillLineID
 end
 
-function ns.ScanProfessionRecipes(auditExisting)
+local function OpenPlayerProfession()
     if ns.IsCombatRestricted() or not (C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo
         and (C_TradeSkillUI.GetAllRecipeIDs or C_TradeSkillUI.GetFilteredRecipeIDs) and C_TradeSkillUI.GetRecipeInfo
         and C_TradeSkillUI.GetRecipeSchematic) then return false end
@@ -929,9 +962,11 @@ function ns.ScanProfessionRecipes(auditExisting)
         local ok, ready = pcall(C_TradeSkillUI.IsTradeSkillReady)
         if not ok or not ready then return false end
     end
-    if C_TradeSkillUI.IsNPCCrafting then
-        local ok, value = pcall(C_TradeSkillUI.IsNPCCrafting)
-        if ok and value then return false end
+    for _, name in ipairs({ "IsNPCCrafting", "IsTradeSkillLinked", "IsTradeSkillGuild" }) do
+        if C_TradeSkillUI[name] then
+            local ok, value = pcall(C_TradeSkillUI[name])
+            if not ok or value then return false end
+        end
     end
 
     local ok, base = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
@@ -942,11 +977,23 @@ function ns.ScanProfessionRecipes(auditExisting)
     local profession = FindProfession(nil, professionName) or FindProfession(skillLineID, nil)
     if not profession then return false end
     if reportedProfessionID and PublicNumber(profession.skillLineID) ~= reportedProfessionID then return false end
-    skillLineID = profession.skillLineID
+    return profession
+end
+
+function ns.ScanProfessionRecipes(auditExisting)
+    local profession = OpenPlayerProfession()
+    if not profession then return false end
+    local skillLineID = profession.skillLineID
+    local revision = learnedRevisions[skillLineID]
+    local function StillCurrent()
+        local current = OpenPlayerProfession()
+        return current and current.skillLineID == skillLineID and revision == learnedRevisions[skillLineID]
+    end
 
     local existing = RecipeCache(skillLineID, profession.name)
     local auditKey = tostring(ns.CharacterKey()) .. ":" .. tostring(skillLineID)
-    local shouldAudit = auditExisting == true and auditedRecipeCaches[auditKey] ~= true
+    local previousAudit = auditedRecipeCaches[auditKey]
+    local shouldAudit = previousAudit == "retry" or (auditExisting == true and previousAudit ~= true)
     if existing and existing.dirty ~= true and not shouldAudit then
         -- The recipe snapshot is already durable SavedVariables data. Opening
         -- the same profession is not evidence that its learned recipes changed.
@@ -965,36 +1012,50 @@ function ns.ScanProfessionRecipes(auditExisting)
     if type(returned) == "table" then recipeIDs = returned end
     if #recipeIDs == 0 then return false end
 
+    -- If an entry is still loading, allow one retry on a list update, then
+    -- wait for the next opening. Never poll or loop on an unavailable ID.
+    local incomplete = false
+    local function ReadInfo(recipeID)
+        local ok, info = pcall(C_TradeSkillUI.GetRecipeInfo, recipeID)
+        if ok and type(info) == "table" then return info end
+        incomplete = true
+    end
+    local function FinishAudit()
+        if not incomplete then
+            auditedRecipeCaches[auditKey] = true
+        elseif previousAudit == "retry" then
+            auditedRecipeCaches[auditKey] = nil
+        else
+            auditedRecipeCaches[auditKey] = "retry"
+        end
+    end
+
     if existing and existing.dirty ~= true and shouldAudit then
         -- Persistent snapshots avoid repeating the expensive schematic scan on
         -- every profession-window event. Once per login, compare only the
-        -- authoritative learned flags and repair the snapshot if it is missing
-        -- a recipe learned before the cache/event tracking was introduced.
-        local missingLearnedRecipe = false
+        -- authoritative learned flags, including recipes with missing results.
+        local needsScan = false
         for i = 1, #recipeIDs do
             local recipeID = recipeIDs[i]
-            local infoOK, info = pcall(C_TradeSkillUI.GetRecipeInfo, recipeID)
-            if infoOK and type(info) == "table" and info.learned
-                and RecipeBelongsToProfession(recipeID, skillLineID)
-                and not (existing.recipes and existing.recipes[tostring(recipeID)]) then
-                missingLearnedRecipe = true
-                break
+            local info = ReadInfo(recipeID)
+            local saved = existing.recipes and existing.recipes[tostring(recipeID)]
+            if info and (info.learned or saved) and RecipeBelongsToProfession(recipeID, skillLineID) then
+                local missingProduct = saved and not saved.resultItemID and ns.GetCatalogRecipeBySpell(skillLineID, recipeID)
+                if (info.learned and (not saved or missingProduct)) or (info.learned == false and saved) then
+                    needsScan = true
+                    break
+                end
             end
             if ns.YieldForBudget then ns.YieldForBudget() end
         end
-        auditedRecipeCaches[auditKey] = true
-        if not missingLearnedRecipe then
+        if not StillCurrent() then return false end
+        if not needsScan then
+            FinishAudit()
             existing.rank = profession.rank
             return false
         end
     end
 
-    local db = ns.DB()
-    if type(db.professionRecipeCache) ~= "table" then db.professionRecipeCache = {} end
-    local characterKey = ns.CharacterKey()
-    if type(db.professionRecipeCache[characterKey]) ~= "table" then db.professionRecipeCache[characterKey] = {} end
-    local character = db.professionRecipeCache[characterKey]
-    local cacheKey = tostring(skillLineID)
     -- Every scan is a full snapshot of the open profession. Never merge it with
     -- an older cache, since stale recipes may belong to a different profession.
     local cache = { recipes = {} }
@@ -1002,11 +1063,18 @@ function ns.ScanProfessionRecipes(auditExisting)
     local learnedCount = 0
     for i = 1, #recipeIDs do
         local recipeID = recipeIDs[i]
-        local infoOK, info = pcall(C_TradeSkillUI.GetRecipeInfo, recipeID)
-        if infoOK and type(info) == "table" and info.learned
-            and RecipeBelongsToProfession(recipeID, skillLineID) then
-            local schematicOK, schematic = pcall(C_TradeSkillUI.GetRecipeSchematic, recipeID, false)
-            if schematicOK and type(schematic) == "table" then
+        local info = ReadInfo(recipeID)
+        if (not info or info.learned == nil)
+            and existing and existing.recipes and existing.recipes[tostring(recipeID)] then
+            incomplete = true
+            FinishAudit()
+            return false
+        end
+        if info and info.learned then
+            if RecipeBelongsToProfession(recipeID, skillLineID) then
+                local schematicOK, schematic = pcall(C_TradeSkillUI.GetRecipeSchematic, recipeID, false)
+                -- A learned flag can arrive before the schematic or item link.
+                if not schematicOK or type(schematic) ~= "table" then schematic = {} end
                 local reagents = {}
                 local slots = schematic.reagentSlotSchematics or {}
                 for j = 1, #slots do
@@ -1033,13 +1101,13 @@ function ns.ScanProfessionRecipes(auditExisting)
                     local resultOK, value = pcall(C_TradeSkillUI.GetRecipeItemLink, recipeID)
                     if resultOK then resultLink = value end
                 end
-                local resultItemID = ItemID(resultLink)
+                local resultItemID = ItemID(resultLink) or PublicNumber(schematic.outputItemID)
                 local resultIcon
                 if resultItemID and C_Item and C_Item.GetItemInfoInstant then
                     local instantOK, _, _, _, _, icon = pcall(C_Item.GetItemInfoInstant, resultItemID)
                     if instantOK then resultIcon = icon end
                 end
-                cache.recipes[tostring(recipeID)] = {
+                local recipe = {
                     recipeID = recipeID,
                     name = info.name or (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(recipeID)) or ("Recipe " .. tostring(recipeID)),
                     icon = info.icon or info.iconID or resultIcon or profession.icon,
@@ -1048,22 +1116,24 @@ function ns.ScanProfessionRecipes(auditExisting)
                     reagents = reagents,
                     resultItemID = resultItemID,
                 }
+                if not resultItemID or resultItemID <= 0 or #reagents == 0 then
+                    FillRecipeDetails(recipe, ns.GetCatalogRecipeBySpell(skillLineID, recipeID))
+                end
+                cache.recipes[tostring(recipeID)] = recipe
                 learnedCount = learnedCount + 1
             end
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
 
-    cache.professionName = profession.name
-    cache.skillLineID = skillLineID
-    cache.cacheVersion = RECIPE_CACHE_VERSION
-    cache.rank = profession.rank
+    -- A scan can yield while the panel closes, switches professions or a
+    -- new lesson arrives. Do not overwrite newer knowledge with an old scan.
+    if not StillCurrent() then return false end
     cache.scannedAt = time and time() or 0
     cache.learnedCount = learnedCount
-    cache.dirty = nil
-    character[cacheKey] = cache
-    auditedRecipeCaches[auditKey] = true
-    return learnedCount > 0
+    SaveRecipeCache(profession, cache)
+    FinishAudit()
+    return learnedCount > 0 or existing ~= nil
 end
 
 local function GatheringEntries(mapID, kind)
@@ -2137,8 +2207,30 @@ local function IsRecommendedUpgrade(item, equipped)
     return candidateLevel >= equipped.adjustedLevel + 2
 end
 
+-- Reconcile an older snapshot once per character and profession. Rebuilds
+-- caused by equipment, bags or arriving item data reuse the repaired cache.
+local checkedGearCaches = {}
+local function GearRecipeCache(profession)
+    local skill = profession.skillLineID
+    local key = tostring(ns.CharacterKey()) .. ":" .. tostring(skill)
+    local cache = RecipeCache(skill, profession.name)
+    if checkedGearCaches[key] == (cache or false) then return cache end
+    for _, entry in ipairs(ns.GetRecipeCatalogForProfession(skill)) do
+        local recipe = cache and cache.recipes and cache.recipes[tostring(entry.spellID)]
+        if recipe then
+            if not recipe.resultItemID then cache.dirty = true end
+            FillRecipeDetails(recipe, entry)
+        elseif ns.IsProfessionRecipeKnown and ns.IsProfessionRecipeKnown(entry.spellID) then
+            cache = RecordLearnedRecipe(profession, entry.spellID, entry)
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    checkedGearCaches[key] = cache or false
+    return cache
+end
+
 local function GearUpgradeRecipes(profession)
-    local cache = RecipeCache(profession.skillLineID, profession.name)
+    local cache = GearRecipeCache(profession)
     if not cache or type(cache.recipes) ~= "table" then return {} end
     local upgrades, seen = {}, {}
     for _, recipe in pairs(cache.recipes) do

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.139 - 2027-01-01
+
+- **Recommended craftable upgrades** now checks for learned recipes missing
+  from saved profession data and restores missing items and materials.
+  Learning several recipes at once or changing equipment updates the list.
+
 ## 0.9.138 - 2027-01-01
 
 - Trainer recipes now show the price beside the item type and material on

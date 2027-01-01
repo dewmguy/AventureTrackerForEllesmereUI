@@ -2160,7 +2160,7 @@ local eventNames = {
     "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA",
     "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED",
     "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED", "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_COMBAT_CONFIG_CHANGED",
-    "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_TALENT_UPDATE", "SKILL_LINES_CHANGED",
+    "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "NEW_RECIPE_LEARNED", "PLAYER_TALENT_UPDATE", "SKILL_LINES_CHANGED",
     "CHAT_MSG_SKILL", "UNIT_INVENTORY_CHANGED", "UNIT_CONNECTION", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
     "PLAYER_UPDATE_RESTING", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_FLAGS_CHANGED", "UNIT_FLAGS", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
     "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_CLOSE", "ITEM_DATA_LOAD_RESULT", "SPELL_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED",
@@ -2170,6 +2170,7 @@ local eventNames = {
     "TRAIT_TREE_CURRENCY_INFO_UPDATED", "TRAIT_CONFIG_UPDATED", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "ACHIEVEMENT_EARNED",
 }
 for i = 1, #eventNames do pcall(events.RegisterEvent, events, eventNames[i]) end
+local equipmentEvent = pcall(events.RegisterEvent, events, "PLAYER_EQUIPMENT_CHANGED")
 pcall(events.RegisterEvent, events, "UNIT_AURA")
 
 CurrentBagRecommendationSignature = function()
@@ -2440,7 +2441,12 @@ local function ProvidersForTrackerEvent(event, ...)
     elseif event == "SPELL_DATA_LOAD_RESULT" then
         local spellID, succeeded = ...
         return ns.ConsumeSpellDataProviders and ns.ConsumeSpellDataProviders(spellID, succeeded) or nil
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        return { "professions" }
     elseif event == "UNIT_INVENTORY_CHANGED" then
+        -- Prefer the dedicated event so inventory noise and a second event
+        -- for the same equipment swap do not rebuild the profession lists.
+        if equipmentEvent then return { "readiness", "instances" } end
         return { "readiness", "professions", "instances" }
     elseif event == "SKILL_LINES_CHANGED" or event == "CHAT_MSG_SKILL" then
         return { "legacy", "zone-quests", "professions", "character-reminders" }
@@ -2475,6 +2481,9 @@ local function IsContextOnlyEvent(event)
         or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST"
 end
 
+-- A trainer can teach several recipes before the worker runs. The work
+-- queue coalesces identical keys, so keep every spell until the batch starts.
+local pendingLearnedSpells = {}
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "BAG_UPDATE" then
         if ns.MarkReadinessInventoryBagDirty then ns.MarkReadinessInventoryBagDirty((...)) end
@@ -2498,10 +2507,18 @@ events:SetScript("OnEvent", function(_, event, ...)
         if trainerScanTimer and trainerScanTimer.Cancel then trainerScanTimer:Cancel() end
         trainerScanTimer = nil
         return
-    elseif event == "LEARNED_SPELL_IN_TAB" and ns.MarkProfessionRecipeCachesDirty then
+    elseif (event == "LEARNED_SPELL_IN_TAB" or event == "NEW_RECIPE_LEARNED") and ns.MarkProfessionRecipeCachesDirty then
         local spellID = (...)
+        if spellID and not (_G.issecretvalue and _G.issecretvalue(spellID)) then
+            pendingLearnedSpells[spellID] = true
+        end
         ns.QueueBudgetedWork("profession-cache-dirty", function()
-            return ns.MarkProfessionRecipeCachesDirty(spellID)
+            local batch = pendingLearnedSpells
+            pendingLearnedSpells = {}
+            for id in pairs(batch) do
+                ns.MarkProfessionRecipeCachesDirty(id)
+                ns.YieldForBudget()
+            end
         end, function()
             ns.RequestRefresh({ "professions", "character-reminders" }, event)
         end)
