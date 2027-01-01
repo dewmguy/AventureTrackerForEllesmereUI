@@ -196,9 +196,10 @@ local MINING_MATERIALS = {
     [12365] = { nodes = { "small_thorium_vein", "rich_thorium_vein" }, names = { "Thorium Veins" }, action = "gather" },
 }
 
+-- Craftable upgrade slots only. Cosmetic shirts remain in the recipe catalog.
 local EQUIPMENT_SLOTS = {
     INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 },
-    INVTYPE_BODY = { 4 }, INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 },
+    INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 },
     INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 },
     INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 }, INVTYPE_FINGER = { 11, 12 },
     INVTYPE_TRINKET = { 13, 14 }, INVTYPE_CLOAK = { 15 },
@@ -216,7 +217,7 @@ local ARMOR_WEAR_SLOTS = {
 
 local SLOT_LABELS = {
     INVTYPE_HEAD = "Head", INVTYPE_NECK = "Neck", INVTYPE_SHOULDER = "Shoulders",
-    INVTYPE_BODY = "Shirt", INVTYPE_CHEST = "Chest", INVTYPE_ROBE = "Chest",
+    INVTYPE_CHEST = "Chest", INVTYPE_ROBE = "Chest",
     INVTYPE_WAIST = "Waist", INVTYPE_LEGS = "Legs", INVTYPE_FEET = "Feet",
     INVTYPE_WRIST = "Wrists", INVTYPE_HAND = "Hands", INVTYPE_FINGER = "Finger",
     INVTYPE_TRINKET = "Trinket", INVTYPE_CLOAK = "Back", INVTYPE_WEAPON = "Weapon",

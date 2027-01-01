@@ -258,6 +258,16 @@ onlyUpgrade(4314)
 print("PASS empty slot, quality-adjusted ranking, rarity, name and item ID ties")
 
 -- Synthetic locations isolate the evaluator from the crafting source.
+-- A shirt never fills an upgrade slot, even when no shirt is equipped.
+gear[4314][1],gear[4315][1]="INVTYPE_BODY","INVTYPE_CHEST"
+rows=onlyUpgrade(4315)
+assert(rows["crafted-gear-upgrades-197"].detail:match("^1 item "))
+gear[4315][1]="INVTYPE_BODY"
+rows,count=upgrades()
+assert(count==0 and not rows["crafted-gear-upgrades-197"])
+assert(ns.GetProfessionRecipeCache(197).recipes["3848"].resultItemID==4314)
+print("PASS shirts stay learned but never create an upgrade row or inflate the count")
+
 -- Robes share the chest slot. Paired slots compare to the weaker piece,
 -- which is the second ring and the first trinket here.
 gear[4314][1],gear[4315][1],gear[4315][3]="INVTYPE_CHEST","INVTYPE_ROBE",28

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.144 - 2027-01-01
+
+- **Recommended craftable upgrades** now skips shirts, even when the shirt
+  slot is empty. Shirt recipes remain available for leveling and collection.
+
 ## 0.9.143 - 2027-01-01
 
 - The tracker rechecks the list below the buff icons after training and other
