@@ -63,5 +63,50 @@ assert(rows[2].sourceText:find((route.optionalCrafts-5).." short",1,true))
 assert(fish[2].sourceText:find("~"..(route.optionalCrafts-5).." total",1,true))
 route,rows=plan(235,300)
 assert(rows[1].label():find("is green",1,true))
-ns.GetRecipeCatalogForProfession=catalog
 print("PASS combined Cooking runs, Fishing shortages, prices, estimates, recipe switches and caps")
+
+-- Trout turns yellow at 215, green at 235 and gray at 255.
+local overtime,reads=0,0
+function ns.GetWorkingOvertimeRank() reads=reads+1 return overtime end
+local base=plan(225,300)
+assert(base.chance==0.75 and reads==1)
+-- Sum the expected crafts for all 20 points through gray, rounding only once.
+local expected={144,139,134,129,125,120}
+for points=0,5 do
+    overtime=points
+    route,rows=plan(235,300)
+    local percent=50+2*points
+    assert(math.abs(route.chance*100-percent)<0.0001 and route.tier==3)
+    assert(rows[1].detail:find(percent.."% skill-up chance",1,true))
+    assert((rows[1].tooltip:find("Working Overtime",1,true)~=nil)==(points>0))
+    assert(route.expectedCrafts==expected[points+1])
+end
+assert(reads==7)
+assert(rows[1].tooltip:find("Working Overtime (5/5) • 50% → 60%",1,true))
+route,rows,fish=plan(225,300)
+assert(route.expectedCrafts<base.expectedCrafts and route.optionalCrafts<base.optionalCrafts)
+assert(rows[2].label=="~"..route.expectedCrafts.."x Raw Mithril Head Trout")
+assert(fish[2].label=="Catch ~"..(route.expectedCrafts-5).."x Raw Mithril Head Trout")
+assert(fish[2].sourceText:find("~"..(route.optionalCrafts-5).." total",1,true))
+route,rows=plan(195,205)
+assert(route.chance==1 and route.expectedCrafts==10 and not rows[1].tooltip:find("Overtime"))
+route=plan(219,225)
+assert(route.chance==1 and route.tier==4)
+assert(not plan(255,300))
+overtime=1
+route,rows=plan(254,300)
+assert(rows[1].tooltip:find("2.5% → 2.6%",1,true))
+print("PASS Working Overtime ranks, recipe colors, capped chance, expected crafts and gathering totals")
+
+local cook={name="Cooking",skillLineID=185,rank=235,maxRank=300}
+overtime=5
+ns.BeginProfessionRouteBuild(false)
+local boosted=ns.PrepareProfessionRouteCandidate(cook,84,false)
+ns.CommitProfessionRouteBuild()
+overtime=0
+ns.BeginProfessionRouteBuild(true)
+local reset=ns.PrepareProfessionRouteCandidate(cook,84,true)
+assert(reset.chance==0.5 and reset.expectedCrafts>boosted.expectedCrafts)
+ns.DiscardProfessionRouteBuild()
+ns.GetRecipeCatalogForProfession=catalog
+print("PASS a Working Overtime refund invalidates the previous shopping list on inventory refresh")

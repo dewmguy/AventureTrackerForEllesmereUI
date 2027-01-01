@@ -140,6 +140,21 @@ assert(plan().entry.spellID==13378)
 costs[10938],costs[10998]=nil,1
 print("PASS a change in reagent prices switches the recommended enchant")
 
+-- Direct enchants have no product item. Apply the same bonus to their casts.
+scan(140,{[13378]=true},{[6339]=1,[10940]=200,[10998]=200})
+function ns.GetWorkingOvertimeRank() return 5 end
+local _,_,boosted=plan()
+local foundShield=false
+for _,candidate in ipairs(boosted) do
+    if candidate.entry.spellID==13378 then
+        assert(candidate.tier==4 and math.abs(candidate.chance-0.90)<0.0001)
+        foundShield=true
+    end
+end
+assert(foundShield)
+ns.GetWorkingOvertimeRank=nil
+print("PASS Working Overtime raises direct enchant chances without changing recipe color")
+
 -- An available trainer service does not prove that the spell is learned.
 cache=scan(110,{[7795]=true},{[6339]=1,[10940]=200,[10998]=200})
 assert(not cache.recipes["13378"])

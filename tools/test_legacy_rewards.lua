@@ -117,3 +117,33 @@ assert(questEvent("QUEST_TURNED_IN",96339)[2]=="legacy")
 assert(questEvent("QUEST_REMOVED",96383)[2]=="legacy")
 assert(questEvent("QUEST_ACCEPTED",1,125)=="zone-quests")
 print("PASS targeted Legacy refresh for reward pickups only")
+
+-- A pending point, the overall Legacy rank and unspent points do not
+-- confer Working Overtime. A late trait load or a refund updates routes.
+options.showLegacy=false
+assert(ns.GetWorkingOvertimeRank()==0)
+local applied,reads=2,0
+function C_Traits.GetConfigIDByTreeID(id) assert(id==101) return 42 end
+function C_Traits.GetNodeInfo(config,node)
+    assert(config==42 and node==110290)
+    reads=reads+1
+    return {activeRank=applied,currentRank=5}
+end
+assert(questEvent("TRAIT_CONFIG_LIST_UPDATED")=="professions")
+assert(ns.GetWorkingOvertimeRank()==2)
+assert(not questEvent("TRAIT_NODE_CHANGED",123))
+assert(not questEvent("TRAIT_TREE_CHANGED",999) and reads==2)
+assert(not questEvent("TRAIT_NODE_CHANGED",110290))
+applied=5
+assert(questEvent("TRAIT_NODE_CHANGED",110290)=="professions")
+applied=0
+assert(questEvent("TRAIT_TREE_CHANGED",101)=="professions")
+applied=nil
+assert(ns.GetWorkingOvertimeRank()==0)
+applied=3
+issecretvalue=function(n) return n==3 end
+assert(ns.GetWorkingOvertimeRank()==0)
+issecretvalue=nil
+C_Traits.GetNodeInfo=function() error("config not ready") end
+assert(ns.GetWorkingOvertimeRank()==0)
+print("PASS Working Overtime uses applied ranks, refreshes on changes and tolerates missing trait data")

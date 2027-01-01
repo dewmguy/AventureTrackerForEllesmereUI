@@ -224,6 +224,12 @@ Version 0.9.2 includes:
   combines consecutive batches when the same recipe stays useful across
   trainer unlocks, marks uncertain quantities with ~ and turns missing materials into a concrete local mob,
   object, vendor or paired-Mining action;
+- Working Overtime estimates based on the character's applied Legacy points.
+  Each [rank](https://www.wowhead.com/forever/spell=1225451/working-overtime)
+  increases the base skill-up chance by 4%, capped at 100%. A 50% chance
+  becomes 60% at 5/5. This follows [SkillUp Forever's analysis of 408 crafts](https://www.curseforge.com/wow/addons/skillup-forever/files/10107557)
+  at full rank and extrapolates the multiplier for ranks 1–4. Batch sizes
+  and gathering goals account for the changing odds at each skill point.
 - Enchanting routes that compare direct enchants with item crafts. They use
   the character's learned spells, available trainer lessons and reagent costs.
   The materials list shows a missing runed rod once for the entire batch.

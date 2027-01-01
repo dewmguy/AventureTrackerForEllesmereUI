@@ -9,6 +9,7 @@ local LearnedMap
 local PluralCraftName
 local selectedRouteByProfession = {}
 local stagedRouteByProfession
+local stagedOvertimeRank
 local committedRouteInventorySignature = ""
 local stagedRouteInventorySignature
 
@@ -184,7 +185,7 @@ LearnedMap = function(profession)
 end
 ns.GetLearnedProfessionSpells = LearnedMap
 
-local function ChanceAt(entry, skill)
+local function BaseChanceAt(entry, skill)
     local yellow, grey = tonumber(entry.yellowAt) or 0, tonumber(entry.greyAt) or 0
     skill = tonumber(skill) or 0
     if yellow <= 0 or grey <= yellow or skill >= grey then return 0 end
@@ -192,18 +193,26 @@ local function ChanceAt(entry, skill)
     return math.max(0, math.min(1, (grey - skill) / (grey - yellow)))
 end
 
-local function DifficultyAt(entry, skill)
-    local chance = ChanceAt(entry, skill)
+-- The 5/5 crafting log supports a multiplier, with 4% per rank estimated
+-- between 0 and 5. Keep difficulty tied to the original recipe thresholds.
+-- https://www.curseforge.com/wow/addons/skillup-forever/files/10107557
+local function ChanceAt(candidate, skill)
+    local base = BaseChanceAt(candidate.entry, skill)
+    return math.min(1, base * (1 + 0.04 * candidate.overtimeRank)), base
+end
+
+local function DifficultyAt(candidate, skill)
+    local chance, base = ChanceAt(candidate, skill)
     if chance <= 0 then return "gray", chance end
-    if skill < (tonumber(entry.yellowAt) or 0) then return "orange", chance end
-    if chance > 0.5 then return "yellow", chance end
+    if skill < (tonumber(candidate.entry.yellowAt) or 0) then return "orange", chance end
+    if base > 0.5 then return "yellow", chance end
     return "green", chance
 end
 
-local function ExpectedCrafts(entry, fromSkill, toSkill)
+local function ExpectedCrafts(candidate, fromSkill, toSkill)
     local expected = 0
     for skill = fromSkill, math.max(fromSkill, toSkill - 1) do
-        local chance = ChanceAt(entry, skill)
+        local chance = ChanceAt(candidate, skill)
         if chance <= 0 then return math.huge end
         expected = expected + (1 / chance)
     end
@@ -313,7 +322,7 @@ end
 -- subtracting the ingredients already used to reach each checkpoint.
 local function ScoreAt(candidate, rank, supplies, spent)
     local entry = candidate.entry
-    local difficulty, chance = DifficultyAt(entry, rank)
+    local difficulty, chance = DifficultyAt(candidate, rank)
     if chance <= 0 then return end
     local tier = difficulty == "orange" and 5 or difficulty == "yellow" and 4 or 3
     -- Apply the same preference at a future lesson and after learning it.
@@ -344,7 +353,7 @@ local function ScoreAt(candidate, rank, supplies, spent)
     local bonus = 0
     if bagCrafts > 0 then
         local target = difficulty == "orange" and entry.yellowAt or math.min(entry.greyAt, rank + 10)
-        bonus = bagCrafts >= ExpectedCrafts(entry, rank, target) and 6000000 or 2000000
+        bonus = bagCrafts >= ExpectedCrafts(candidate, rank, target) and 6000000 or 2000000
     end
 
     -- A trainable recipe and a learned recipe compete on reagent cost.
@@ -367,7 +376,7 @@ local function BreakScoreTie(a, b)
     return a.entry.spellID < b.entry.spellID
 end
 
-local function CandidateList(profession, mapID, supplies)
+local function CandidateList(profession, mapID, supplies, overtimeRank)
     local rank, cap = tonumber(profession.rank) or 0, tonumber(profession.maxRank) or 0
     if rank >= cap then return {} end
     local training = TrainingBySpell(profession.skillLineID)
@@ -395,11 +404,11 @@ local function CandidateList(profession, mapID, supplies)
         -- It becomes actionable here only after the teaching item is owned.
         local actionableAcquisition = acquisition and (acquisition.kind == "owned"
             or acquisition.kind == "vendor" or acquisition.kind == "quest")
-        if learnAt < cap and ChanceAt(entry, math.max(rank, learnAt)) > 0
+        if learnAt < cap and BaseChanceAt(entry, math.max(rank, learnAt)) > 0
             and (known or easy or actionableAcquisition) and #(entry.reagents or {}) > 0 then
             local rod = enchanting and enchanting.rodBySpell[entry.spellID]
             local candidate = {
-                entry = entry, training = fact, learnAt = learnAt,
+                entry = entry, training = fact, learnAt = learnAt, overtimeRank = overtimeRank,
                 learned = known, easy = easy, acquisition = acquisition,
                 enchanting = profession.skillLineID == 333,
                 rodID = rod, missingRod = rod and rodRank < enchanting.rodRank[rod],
@@ -432,8 +441,8 @@ local function BatchTarget(best, candidates, future, rank, cap, supplies)
     if best.utilityException then
         -- This detour is worthwhile only while we already have the supplies.
         local target = rank + 1
-        while target < limit and ChanceAt(entry, target) >= 0.35
-            and ExpectedCrafts(entry, rank, target + 1) <= best.materials.bagCrafts do
+        while target < limit and ChanceAt(best, target) >= 0.35
+            and ExpectedCrafts(best, rank, target + 1) <= best.materials.bagCrafts do
             target = target + 1
         end
         limit = target
@@ -451,7 +460,7 @@ local function BatchTarget(best, candidates, future, rank, cap, supplies)
     table.sort(checks)
     for _, skill in ipairs(checks) do
         local spent = {}
-        local crafts = ExpectedCrafts(entry, rank, skill)
+        local crafts = ExpectedCrafts(best, rank, skill)
         for _, part in ipairs(entry.reagents) do spent[part.itemID] = part.quantity * crafts end
         local score = ScoreAt(best, skill, supplies, spent)
         for _, pool in ipairs({candidates, future}) do
@@ -469,9 +478,13 @@ local function BatchTarget(best, candidates, future, rank, cap, supplies)
     return limit
 end
 
-local function PickCandidate(profession, mapID)
+local function OvertimeRank()
+    return stagedOvertimeRank or (ns.GetWorkingOvertimeRank and ns.GetWorkingOvertimeRank()) or 0
+end
+
+local function PickCandidate(profession, mapID, overtimeRank)
     local supplies = {}
-    local candidates, future = CandidateList(profession, mapID, supplies)
+    local candidates, future = CandidateList(profession, mapID, supplies, overtimeRank or OvertimeRank())
     local best = candidates[1]
     if not best then return nil end
 
@@ -498,10 +511,10 @@ local function PickCandidate(profession, mapID)
     local green = math.ceil((best.entry.yellowAt + best.entry.greyAt) / 2)
     if rank < green and best.target > green then
         best.optionalTarget = best.target
-        best.optionalCrafts = ExpectedCrafts(best.entry, rank, best.target)
+        best.optionalCrafts = ExpectedCrafts(best, rank, best.target)
         best.target = green
     end
-    best.expectedCrafts = ExpectedCrafts(best.entry, rank, best.target)
+    best.expectedCrafts = ExpectedCrafts(best, rank, best.target)
     best.estimated = best.expectedCrafts > best.target - rank
     best.materials.routeCrafts = best.expectedCrafts
     return best, candidates
@@ -531,10 +544,11 @@ local function SelectProfessionRoute(profession, mapID, reuseSelected)
     local routeSelections = stagedRouteByProfession or selectedRouteByProfession
     local candidate = routeSelections[routeKey]
     local plan = candidate and (candidate.smithingOptions or candidate)
-    if plan and plan.rank == profession.rank and plan.cap == profession.maxRank then
+    local overtimeRank = OvertimeRank()
+    if plan and plan.rank == profession.rank and plan.cap == profession.maxRank and candidate.overtimeRank == overtimeRank then
         return reuseSelected and RefreshCandidateInventory(candidate) or candidate
     end
-    candidate = PickCandidate(profession, mapID)
+    candidate = PickCandidate(profession, mapID, overtimeRank)
     routeSelections[routeKey] = candidate
     return candidate
 end
@@ -584,8 +598,10 @@ function ns.PrepareProfessionRouteCandidate(profession, mapID, reuseSelected, go
     local key = tostring(profession.skillLineID)
     local previous = reuseSelected and selections[key]
     local options = previous and previous.smithingOptions
-    if not options or options.rank ~= profession.rank or options.cap ~= profession.maxRank then
-        local normal, ranked = PickCandidate(profession, mapID)
+    local overtimeRank = OvertimeRank()
+    if not options or options.rank ~= profession.rank or options.cap ~= profession.maxRank
+        or previous.overtimeRank ~= overtimeRank then
+        local normal, ranked = PickCandidate(profession, mapID, overtimeRank)
         if not normal then
             selections[key] = nil
             return nil
@@ -652,6 +668,9 @@ end
 
 function ns.BeginProfessionRouteBuild(reuseSelected)
     stagedRouteByProfession = {}
+    -- One character trait read for the entire set of crafting and gathering
+    -- plans, even when work is spread across multiple game frames.
+    stagedOvertimeRank = ns.GetWorkingOvertimeRank and ns.GetWorkingOvertimeRank() or 0
     stagedRouteInventorySignature = nil
     if reuseSelected then
         for key, candidate in pairs(selectedRouteByProfession) do
@@ -671,11 +690,13 @@ function ns.CommitProfessionRouteBuild()
     committedRouteInventorySignature = stagedRouteInventorySignature
         or RouteInventorySignature(selectedRouteByProfession)
     stagedRouteByProfession = nil
+    stagedOvertimeRank = nil
     stagedRouteInventorySignature = nil
 end
 
 function ns.DiscardProfessionRouteBuild()
     stagedRouteByProfession = nil
+    stagedOvertimeRank = nil
     stagedRouteInventorySignature = nil
 end
 
@@ -1054,14 +1075,20 @@ local function RouteIcon(entry, profession)
     return profession.icon
 end
 
+-- Keep small bonuses visible, e.g. 2.5% to 2.6% for the last green point.
+local function ChancePercent(chance)
+    return string.format("%.3g%%", chance * 100)
+end
+
 function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneName, reuseSelected)
     local candidate = SelectProfessionRoute(profession, mapID, reuseSelected)
     if not candidate then return false end
 
     local enchant = candidate.entry.enchantName
     local recipeName = SpellName(candidate.entry.spellID, candidate.entry.productID, enchant)
-    local _, chance = DifficultyAt(candidate.entry, profession.rank)
-    local chanceText = string.format("%d%% estimated skill-up chance", math.floor(chance * 100 + 0.5))
+    local chance = candidate.chance
+    local percent = ChancePercent(chance)
+    local chanceText = percent .. " estimated skill-up chance"
     local crafts = candidate.expectedCrafts
     local craftName = enchant and recipeName or PluralCraftName(recipeName, crafts)
     local estimate = candidate.estimated
@@ -1085,7 +1112,7 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
     local detail = string.format("%s • %d ingredient%s",
         chanceText, #materials, #materials == 1 and "" or "s")
     if estimate then
-        detail = string.format("%d%% skill-up chance now", math.floor(chance * 100 + 0.5))
+        detail = percent .. " skill-up chance now"
         if profession.rank < candidate.entry.yellowAt then
             detail = detail .. " • Turns yellow at " .. candidate.entry.yellowAt
         end
@@ -1120,8 +1147,13 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
     elseif candidate.tier == 3 and not candidate.utilityException then
         if not enchant or candidate.learned then label = recipeName .. " is green" end
         sourceText = learnText
-        detail = string.format("%d%% skill-up chance now • ~%d %s to reach %d",
-            math.floor(chance * 100 + 0.5), crafts, enchant and "casts" or "crafts", candidate.target)
+        detail = string.format("%s skill-up chance now • ~%d %s to reach %d",
+            percent, crafts, enchant and "casts" or "crafts", candidate.target)
+    end
+    local base = BaseChanceAt(candidate.entry, profession.rank)
+    if chance > base then
+        tooltip = tooltip .. string.format("\nWorking Overtime (%d/5) • %s → %s",
+            candidate.overtimeRank, ChancePercent(base), percent)
     end
     if candidate.missingRod then
         state = "warning"

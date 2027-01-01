@@ -62,6 +62,29 @@ local function LegacyRank()
     if ok then return PublicNumber(rank) end
 end
 
+-- Working Overtime (spell 1225451) belongs to this character's Professions
+-- tree. Only activeRank excludes pending edits in the Legacy window.
+local WORKING_OVERTIME_NODE = 110290
+local function ProfessionsTreeID()
+    local constants = _G.Constants and _G.Constants.LegacyConsts
+    return constants and constants.LEGACY_TREE_PROFESSIONS_ID or 1187
+end
+
+local function ReadWorkingOvertimeRank()
+    if not (C_Traits and C_Traits.GetConfigIDByTreeID and C_Traits.GetNodeInfo) then return 0 end
+    local ok, config = pcall(C_Traits.GetConfigIDByTreeID, ProfessionsTreeID())
+    if not ok or not PublicNumber(config) or config <= 0 then return 0 end
+    local found, node = pcall(C_Traits.GetNodeInfo, config, WORKING_OVERTIME_NODE)
+    local rank = found and type(node) == "table" and PublicNumber(node.activeRank)
+    return rank and math.max(0, math.min(5, math.floor(rank))) or 0
+end
+
+local lastOvertimeRank
+function ns.GetWorkingOvertimeRank()
+    lastOvertimeRank = ReadWorkingOvertimeRank()
+    return lastOvertimeRank
+end
+
 local function AvailablePoints(rank)
     if not rank or rank <= 0 or not C_Traits then return nil end
     local constants = _G.Constants.LegacyConsts
@@ -515,11 +538,23 @@ local events = CreateFrame("Frame")
 for _, event in ipairs({
     "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ACHIEVEMENT_EARNED",
     "CRITERIA_UPDATE", "RECEIVED_ACHIEVEMENT_LIST", "MAP_EXPLORATION_UPDATED",
+    "TRAIT_CONFIG_LIST_UPDATED", "TRAIT_NODE_CHANGED", "TRAIT_TREE_CHANGED",
 }) do
     pcall(events.RegisterEvent, events, event)
 end
-events:SetScript("OnEvent", function(_, event, achievementID)
-    ns.InvalidateExploration(event, achievementID)
+events:SetScript("OnEvent", function(_, event, id)
+    -- Tracker.lua already handles config commits. Also catch late config
+    -- loading and resets without rebuilding for previews or unrelated talents.
+    if event == "TRAIT_CONFIG_LIST_UPDATED" or event == "TRAIT_NODE_CHANGED" or event == "TRAIT_TREE_CHANGED" then
+        if event == "TRAIT_NODE_CHANGED" and PublicNumber(id) ~= WORKING_OVERTIME_NODE then return end
+        if event == "TRAIT_TREE_CHANGED" and PublicNumber(id) ~= ProfessionsTreeID() then return end
+        local previous = lastOvertimeRank
+        if previous ~= nil and ns.GetWorkingOvertimeRank() ~= previous and ns.RequestRefresh then
+            ns.RequestRefresh("professions", event)
+        end
+        return
+    end
+    ns.InvalidateExploration(event, id)
     -- Tracker.lua already schedules a refresh after a map change. Recheck the
     -- destination in case discovery fired before the player map switched.
     if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then return end

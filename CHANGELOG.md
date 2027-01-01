@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.147 - 2027-01-01
+
+- Working Overtime now improves estimated skill-up chances for crafts and
+  enchants. Craft counts, shopping lists and gathering goals use the same
+  bonus. Hover over a recommendation to see how your points affect the odds.
+
 ## 0.9.146 - 2027-01-01
 
 - Enchanting rank reminders now name a trainer for your rank and faction
