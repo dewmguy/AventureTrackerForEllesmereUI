@@ -1058,6 +1058,9 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
         disclosure = true,
         expanded = ExpandedNow,
     }
+    if candidate.learned and ns.AddCraftRecipeShortcut then
+        ns.AddCraftRecipeShortcut(rows[#rows], profession.skillLineID, candidate.entry.spellID)
+    end
     for index = 1, #materials do
         local material = materials[index]
         rows[#rows + 1] = {

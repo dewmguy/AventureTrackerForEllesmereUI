@@ -692,6 +692,15 @@ local function AcquireSection(index)
     return button
 end
 
+local function OverRowIcon(row)
+    local left, bottom, width, height = row.icon:GetRect()
+    if not left or not bottom then return false end
+    local scale = row:GetEffectiveScale()
+    local x, y = GetCursorPosition()
+    x, y = x / scale, y / scale
+    return x >= left and x <= left + width and y >= bottom and y <= bottom + height
+end
+
 local function AcquireRow(index)
     local row = rowPool[index]
     if row then return row end
@@ -791,10 +800,16 @@ local function AcquireRow(index)
     end)
     row:SetScript("OnClick", function(self, mouseButton)
         if self._trackerDragged then return end
+        local action
         if mouseButton == "RightButton" then
-            if self.data and type(self.data.onRightClick) == "function" then
+            action = self.data and self.data.onRightClick
+        elseif self.data and self.data.onIconClick and OverRowIcon(self) then
+            action = self.data.onIconClick
+        end
+        if action or mouseButton == "RightButton" then
+            if type(action) == "function" then
                 GameTooltip_Hide()
-                local ok, message = pcall(self.data.onRightClick, self)
+                local ok, message = pcall(action, self)
                 if not ok then
                     local handler = geterrorhandler and geterrorhandler()
                     if type(handler) == "function" then handler(message) end

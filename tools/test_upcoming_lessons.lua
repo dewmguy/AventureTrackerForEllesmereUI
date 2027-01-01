@@ -23,6 +23,7 @@ function IsSpellKnown(id) return known[id] end
 function GetItemCount(id, all) return (bags[id] or 0) + (all and bank[id] or 0) end
 function ns.DB() return db end
 function ns.Get(k) return settings[k] end
+function ns.Set(k,v) settings[k]=v end
 function ns.CharacterKey() return who end
 function ns.GetZoneName() return "Stormwind City",1453 end
 function ns.RegisterProvider(id, _, f) if id=="professions" then build=f end end
@@ -197,6 +198,7 @@ checkWool(run(197,97,150),3)
 checkWool(run(197,99,150,"BAG_UPDATE_DELAYED"),1)
 rows=run(197,100,150,"BAG_UPDATE_DELAYED")
 assert(has(rows[routeKey].label(),"Learn Bolt of Silk Cloth first"))
+assert(not rows[routeKey].onRightClick and not rows[routeKey].onIconClick)
 assert(not has(rows[trainerKey].detail,"100 Tailoring"))
 assert(ns.MarkProfessionRecipeCachesDirty(3839))
 rows=run(197,100,150,"NEW_RECIPE_LEARNED")
@@ -215,3 +217,45 @@ for _,tier in ipairs({{55,75,2964},{140,150,3865},{205,225,18401}}) do
     assert(run(197,start,maximum)[routeKey].spellID==spell)
 end
 print("PASS orange Wool, Mageweave and Runecloth bolts also take priority")
+
+-- The shortcut takes a recipe spell, never the crafted item. The ordinary
+-- click remains a local disclosure and opening a recipe never crafts it.
+local combat,opened,panel,child,loaded=false,nil,nil,0,false
+local active=197
+function ns.IsCombatRestricted() return combat end
+function ProfessionsFrame_LoadUI() loaded=true ProfessionsFrame={} end
+C_TradeSkillUI={
+    OpenRecipe=function(id) opened=id end,
+    OpenTradeSkill=function(skillID) panel=skillID end,
+    GetBaseProfessionInfo=function() return {professionID=active} end,
+    GetProfessionChildSkillLineID=function() return child end,
+    GetProfessionInfoByRecipeID=function() return {professionID=42,parentProfessionID=197} end,
+    SetProfessionChildSkillLineID=function(id) child=id end,
+}
+local bolt=run(197,100,150)[routeKey]
+assert(not bolt.expanded())
+bolt.onClick()
+assert(bolt.expanded() and not opened and not panel)
+bolt.onIconClick()
+assert(loaded and opened==3839 and child==42 and not panel and bolt.expanded())
+combat,opened=true,nil
+bolt.onRightClick()
+assert(not opened and not panel)
+combat,active,child=false,185,0
+bolt.onRightClick()
+assert(opened==3839 and child==0 and not panel)
+C_TradeSkillUI.OpenRecipe=nil
+bolt.onIconClick()
+assert(panel==197)
+print("PASS learned recipe shortcut, independent disclosure, combat, profession switch and fallback")
+
+ns.ROLE_LABELS={DAMAGER="Damage"}
+function ns.GetBestCraftedCombatFood()
+    return {recipeID=2546,itemID=2687,role="DAMAGER",name="Dry Pork Ribs",effect="Well Fed",
+        reagents={{itemID=2677,quantity=1}}}
+end
+C_TradeSkillUI.OpenRecipe=function(id) opened=id end
+local cooking=run(185,120,150)
+cooking["best-cooking-food-2687"].onRightClick()
+assert(opened==2546 and not cooking["best-cooking-food-material-2687-2677"].onIconClick)
+print("PASS Well Fed opens its Cooking recipe and keeps ingredients independent")

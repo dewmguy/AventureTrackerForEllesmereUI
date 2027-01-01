@@ -224,6 +224,9 @@ Version 0.9.2 includes:
   combines consecutive batches when the same recipe stays useful across
   trainer unlocks, marks uncertain quantities with ~ and turns missing materials into a concrete local mob,
   object, vendor or paired-Mining action;
+- shortcuts for learned skill-up recipes, recommended gear and Well Fed
+  food in the professions list. Click the icon or right-click the row to
+  open the recipe outside combat. Click the text to toggle materials.
 - a narrow useful-bulk exception for reusable components such as grinding
   stones when the character already carries enough material for a worthwhile
   batch, instead of blindly discarding every yellow or green option;

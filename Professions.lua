@@ -1622,6 +1622,42 @@ local function OpenProfession(name)
     end
 end
 
+-- Forever can leave a profession open without a selected subcategory.
+-- Match the active profession before choosing a child, never a different
+-- profession's tab. Let Blizzard select the recipe in its own list.
+local function PrepareRecipeLine(api, skill, recipeID)
+    if not (api.GetProfessionChildSkillLineID and api.SetProfessionChildSkillLineID
+        and api.GetBaseProfessionInfo and api.GetProfessionInfoByRecipeID) then return end
+    local current = api.GetBaseProfessionInfo()
+    if not current or current.professionID ~= skill or api.GetProfessionChildSkillLineID() ~= 0 then return end
+    local info = api.GetProfessionInfoByRecipeID(recipeID)
+    if info and info.parentProfessionID == skill and (tonumber(info.professionID) or 0) > 0 then
+        api.SetProfessionChildSkillLineID(info.professionID)
+    end
+end
+
+local function OpenCraftRecipe(skill, recipeID)
+    if ns.IsCombatRestricted() then return end
+    local api = C_TradeSkillUI
+    if not api then return end
+    if api.OpenRecipe then
+        if not ProfessionsFrame and ProfessionsFrame_LoadUI then pcall(ProfessionsFrame_LoadUI) end
+        pcall(PrepareRecipeLine, api, skill, recipeID)
+        local ok, opened = pcall(api.OpenRecipe, recipeID)
+        if ok and opened ~= false then return end
+    end
+    if api.OpenTradeSkill then pcall(api.OpenTradeSkill, skill) end
+end
+
+local RECIPE_SHORTCUT_HINT = "Click the icon or right-click to open the recipe."
+function ns.AddCraftRecipeShortcut(row, skill, recipeID)
+    recipeID = tonumber(recipeID)
+    if not (skill and recipeID and recipeID > 0) then return end
+    local function Open() OpenCraftRecipe(skill, recipeID) end
+    row.onIconClick, row.onRightClick = Open, Open
+    row.rightClickHint = RECIPE_SHORTCUT_HINT
+end
+
 local function RankFact(profession)
     local wanted = RANK_FACT_INDEX[profession.maxRank]
     if not wanted then return nil end
@@ -2331,7 +2367,8 @@ local function AddBestCookingFoodRow(rows, profession)
         end,
         detail = string.format("%s • Recommended for %s • %d ingredient%s",
             food.effect, roleLabel, #materials, #materials == 1 and "" or "s"),
-        tooltipFunc = ItemTooltip(food.itemID, "Click to show or hide the required ingredients."),
+        tooltipFunc = ItemTooltip(food.itemID, food.recipeID and RECIPE_SHORTCUT_HINT
+            or "Click to show or hide the required ingredients."),
         state = function() return MaterialsReady() and "ready" or "warning" end,
         icon = food.icon or profession.icon,
         onClick = function() ToggleCookingFood() end,
@@ -2342,6 +2379,7 @@ local function AddBestCookingFoodRow(rows, profession)
         disclosure = true,
         expanded = ExpandedNow,
     }
+    ns.AddCraftRecipeShortcut(rows[#rows], profession.skillLineID, food.recipeID)
     for index = 1, #materials do
         local material = materials[index]
         rows[#rows + 1] = {
@@ -2450,7 +2488,7 @@ local function AddCraftedGearUpgradeRows(rows, profession)
                 return ns.GetProfessionProductMetadata
                     and ns.GetProfessionProductMetadata(upgrade.itemID, "classification") or ""
             end,
-            tooltipFunc = ItemTooltip(upgrade.itemID),
+            tooltipFunc = ItemTooltip(upgrade.itemID, upgrade.recipe.recipeID and RECIPE_SHORTCUT_HINT),
             state = function()
                 if not hasMaterials then return "info" end
                 return UpgradeMaterialsReady(materials) and "ready" or "warning"
@@ -2468,6 +2506,7 @@ local function AddCraftedGearUpgradeRows(rows, profession)
             disclosure = hasMaterials,
             expanded = MaterialsExpandedNow,
         }
+        ns.AddCraftRecipeShortcut(rows[#rows], skillLineID, upgrade.recipe.recipeID)
         for materialIndex = 1, #materials do
             local material = materials[materialIndex]
             local required = tonumber(material.quantity) or 0

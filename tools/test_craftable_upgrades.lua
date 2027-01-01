@@ -123,6 +123,10 @@ for id,quantity in pairs({[2997]=3,[2321]=2}) do
     assert(row and row.visible() and row.label:match("^"..quantity.."x "))
 end
 print("PASS newly learned recipe restored from catalog with the right materials")
+local opened
+C_TradeSkillUI.OpenRecipe=function(id) opened=id end
+rows[4314].onRightClick()
+assert(opened==3848 and rows[4314].expanded(),"open the learned recipe and keep its materials expanded")
 
 -- A previous session saved a missing recipe, a partial recipe, and a
 -- complete live recipe whose materials differ from the catalogue.

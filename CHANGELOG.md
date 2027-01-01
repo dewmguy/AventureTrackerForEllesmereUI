@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.141 - 2027-01-01
+
+- Click a crafting recommendation's icon or right-click its row to open
+  the learned recipe outside combat. Click the text to show or hide
+  materials. This works for skill-ups, craftable upgrades and Cooking's
+  Well Fed recommendation.
+
 ## 0.9.140 - 2027-01-01
 
 - Tailoring now stops wool crafts at 100 and recommends Bolt of Silk Cloth
