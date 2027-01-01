@@ -25,7 +25,8 @@ function ns.DB() return db end
 function ns.Get(k) return settings[k] end
 function ns.Set(k,v) settings[k]=v end
 function ns.CharacterKey() return who end
-function ns.GetZoneName() return "Stormwind City",1453 end
+local currentMap=1453
+function ns.GetZoneName() return "Stormwind City",currentMap end
 function ns.RegisterProvider(id, _, f) if id=="professions" then build=f end end
 function ns.ActivateMapPin(...) pin={...} end
 local repaints=0
@@ -176,6 +177,46 @@ C_Container={
 }
 assert(ns.GetRecipeItemInventorySignature()=="16072;16083;16084;16112;16113")
 print("PASS Triage lessons, Cooking and Fishing books and bag change detection")
+
+-- Rank destinations are separate from the recipes a city trainer offers.
+names[333]="Enchanting"
+local ready,goal="rank-ready-333","rank-goal-333"
+level=19
+rows=run(333,125,150)
+assert(not rows[ready] and has(rows[goal].label,"Reach level 20") and not rows[goal].clickHint)
+level=20
+rows=run(333,124,150)
+assert(not rows[ready] and has(rows[goal].label,"in 1 point") and not rows[goal].clickHint)
+settings.questPlaceMapPinsDirectly=true
+for _,city in ipairs({1453,1455}) do
+    currentMap=city
+    rows,quick=run(333,125,150)
+    assert(rows[ready].label=="Train Expert Enchanting" and quick[ready].detail==rows[ready].detail)
+    assert(has(rows[ready].detail,"Kitta Firewind") and has(rows[ready].detail,"Elwynn Forest"))
+    assert(has(rows[ready].tooltip,"top floor") and has(rows[ready].tooltip,"225"))
+    checkPin(rows[ready],1429,64.9,70.7)
+    assert(has(pin[4],"Tower of Azora"))
+end
+assert(has(run(333,50,75)[ready].detail,"Gimble Thistlefuzz"))
+currentMap=1416
+checkPin(run(333,150,150)[ready],1416,16.8,62.3)
+currentMap=2548
+checkPin(run(333,130,150)[ready],2548,66.2,83.4)
+faction="Horde"
+settings.questPlaceMapPinsDirectly=false
+rows=run(333,150,150)
+assert(has(rows[ready].detail,"Hgarth") and has(rows[ready].clickHint,"chat"))
+checkPin(rows[ready],1442,49.2,57.2)
+level=35
+for _,side in ipairs({"Horde","Alliance"}) do
+    faction=side
+    rows=run(333,200,225)
+    assert(has(rows[ready].detail,"Annora") and has(rows[ready].detail,"Uldaman"))
+    checkPin(rows[ready],1418,66,43)
+    assert(has(pin[4],"rear entrance"))
+end
+currentMap=1453
+print("PASS Enchanting rank gates, faction and local trainers, Uldaman and pin settings")
 
 -- Wool in the bags is enough for another orange craft after 100, but
 -- spending it should not delay the trainer's next cloth tier.

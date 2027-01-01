@@ -63,6 +63,36 @@ local RANK_GOALS = {
 
 local RANK_FACT_INDEX = { [75] = 1, [150] = 2, [225] = 3 }
 
+-- Keyed by the current skill cap. Trainer titles describe the NPC's rank,
+-- which can be higher than the rank offered to players.
+-- https://www.wow-professions.com/forever/enchanting-trainers
+-- https://www.icy-veins.com/wow-forever/enchanting-leveling-guide/
+-- Outdoor coordinates from QuestieDB Forever. The dungeon pin is an entrance.
+local ENCHANTING_TRAINERS = {
+    [75] = {
+        { faction = "Alliance", mapID = 1453, x = 52.9, y = 74.5, label = "Lucan Cordell • Stormwind City" },
+        { faction = "Alliance", mapID = 1455, x = 59.8, y = 45.5, label = "Gimble Thistlefuzz • Ironforge" },
+        { faction = "Alliance", mapID = 1457, x = 58.4, y = 13.1, label = "Taladan • Darnassus" },
+        { faction = "Alliance", mapID = 1444, x = 31.6, y = 44.3, label = "Xylinnia Starshine • Feathermoon Stronghold, Feralas" },
+        { faction = "Horde", mapID = 1454, x = 53.9, y = 38.7, label = "Godan • Orgrimmar" },
+        { faction = "Horde", mapID = 1458, x = 62.5, y = 61.8, label = "Lavinia Crowe • Undercity" },
+        { faction = "Horde", mapID = 1456, x = 44.9, y = 37.5, label = "Teg Dawnstrider • Thunder Bluff" },
+    },
+    [150] = {
+        { faction = "Alliance", mapID = 1429, x = 64.9, y = 70.7, label = "Kitta Firewind • Tower of Azora, Elwynn Forest",
+            directions = "Climb to the top floor of the Tower of Azora." },
+        { faction = "Alliance", mapID = 1416, x = 16.8, y = 62.3, label = "Vanessa Sellers • Dalaran, Alterac Mountains" },
+        { faction = "Alliance", mapID = 2548, x = 66.2, y = 83.4, label = "Melanie Sable • Farholde Keep, Riverglades" },
+        { faction = "Horde", mapID = 1442, x = 49.2, y = 57.2, label = "Hgarth • Sun Rock Retreat, Stonetalon Mountains",
+            directions = "Follow the steep path east of the largest tent to the cliff above the camp." },
+    },
+    [225] = {
+        { mapID = 1418, x = 66.0, y = 43.0, label = "Uldaman rear entrance • Badlands",
+            source = "Annora • Inside Uldaman, Badlands",
+            directions = "Enter Uldaman through the rear entrance in the Badlands (66.0, 43.0). Clear the scorpions in Annora's room to find her." },
+    },
+}
+
 -- Names and destinations are presentation data; skill, level and acquisition
 -- type come from the permanent profession training catalogue.
 local RANK_ACQUISITION = {
@@ -1690,6 +1720,18 @@ local function RankGoal(profession)
     }
 end
 
+local function EnchantingTrainer(cap, mapID)
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local selected
+    for _, trainer in ipairs(ENCHANTING_TRAINERS[cap] or {}) do
+        if not trainer.faction or trainer.faction == faction then
+            if trainer.mapID == mapID then return trainer end
+            selected = selected or trainer
+        end
+    end
+    return selected
+end
+
 local function RankSource(profession, goal, mapID)
     local guidance = goal and goal.guidance
     if guidance and guidance.source then
@@ -1699,6 +1741,7 @@ local function RankSource(profession, goal, mapID)
         end
         return guidance.source
     end
+    if profession.skillLineID == 333 then return "an Enchanting trainer" end
     if profession.skillLineID == 164 and profession.maxRank == 225 then
         return "Brikk Keencraft in Booty Bay"
     elseif profession.skillLineID == 164 and profession.maxRank == 150
@@ -1832,6 +1875,9 @@ local function RankAction(profession, goal, source, ready)
     end
     local trainerLabel = ready and string.format("Train %s %s", goal.name, profession.name)
         or string.format("Learn %s %s in %%d point%%s", goal.name, profession.name)
+    if guidance.mapPin then
+        return trainerLabel, source, nil, profession.icon, guidance.tooltip
+    end
     return trainerLabel,
         string.format("Available now from %s • raises the cap to %d.", source, goal.nextCap),
         function() OpenProfession(profession.name) end, profession.icon, guidance.tooltip
@@ -1839,9 +1885,20 @@ end
 
 local function AddRankPlan(rows, profession, mapID)
     local goal = RankGoal(profession)
-    local source = goal and RankSource(profession, goal, mapID)
     local playerLevel = UnitLevel("player") or 0
     local ready = goal and profession.rank >= goal.skill and playerLevel >= goal.level
+    if ready and profession.skillLineID == 333 then
+        local trainer = EnchantingTrainer(profession.maxRank, mapID)
+        if trainer then
+            local location = trainer.source or string.format("%s (%.1f, %.1f)", trainer.label, trainer.x, trainer.y)
+            local directions = trainer.directions and ("\n" .. trainer.directions) or ""
+            goal.guidance = {
+                source = location, mapPin = trainer,
+                tooltip = string.format("%s%s\nRaises your Enchanting cap to %d.", location, directions, goal.nextCap),
+            }
+        end
+    end
+    local source = goal and RankSource(profession, goal, mapID)
     if goal and goal.acquisition == "vendor" and goal.itemID > 0 and goal.guidance then
         if ns.Get(ready and "showProfessionCaps" or "showProfessionProgress") then
             local key = (ready and "rank-ready-" or "rank-goal-") .. tostring(profession.skillLineID)

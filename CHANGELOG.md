@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.146 - 2027-01-01
+
+- Enchanting rank reminders now name a trainer for your rank and faction
+  once you qualify. Click the row to pin the trainer. For Artisan, the pin
+  marks Uldaman's rear entrance and the tooltip explains how to find Annora.
+
 ## 0.9.145 - 2027-01-01
 
 - Enchanting now compares direct enchants with item crafts for skill-ups.
