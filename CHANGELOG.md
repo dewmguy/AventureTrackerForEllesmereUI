@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.138 - 2027-01-01
+
+- Trainer recipes now show the price beside the item type and material on
+  the second line. The group header still shows the total training cost.
+
 ## 0.9.137 - 2027-01-01
 
 - Moved Spectral Bear Cub and Replica Ironforge Air Rifle pickups out of

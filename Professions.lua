@@ -2605,6 +2605,7 @@ local function AddTrainerRecipeRows(rows, profession, previewRows)
     for index = 1, #services do
         local service = services[index]
         local label = service.name or "Unknown recipe"
+        local price = FormatMoney(service.cost)
         if service.subText and service.subText ~= "" then label = string.format("%s (%s)", label, service.subText) end
         rows[#rows + 1] = {
             key = string.format("trainer-recipe-%s-%d", tostring(profession.skillLineID), index),
@@ -2620,15 +2621,13 @@ local function AddTrainerRecipeRows(rows, profession, previewRows)
             detail = function()
                 local classification = ns.GetProfessionProductMetadata
                     and ns.GetProfessionProductMetadata(service.productID, "classification") or ""
+                local detail = classification ~= "" and (classification .. " • " .. price) or price
                 local requiredSkill = tonumber(service.requiredSkill) or 0
-                local requirement = requiredSkill > (tonumber(profession.rank) or 0)
-                    and string.format("Requires %d", requiredSkill) or ""
-                if requirement ~= "" and classification ~= "" then
-                    return requirement .. " • " .. classification
+                if requiredSkill > (tonumber(profession.rank) or 0) then
+                    return string.format("Requires %d • %s", requiredSkill, detail)
                 end
-                return requirement ~= "" and requirement or classification
+                return detail
             end,
-            sourceText = "Training cost: " .. FormatMoney(service.cost),
             -- SetSpellByID already renders the complete live recipe tooltip.
             -- Appending the captured trainer text would duplicate the recipe,
             -- reagents and crafted-item block underneath it.

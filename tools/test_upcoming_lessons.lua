@@ -63,6 +63,19 @@ assert(rows[nextFA].label=="Next at the trainer: Healing Potion")
 assert(quick[nextFA].detail==rows[nextFA].detail and has(rows[nextFA].detail,"6 skill points away"))
 assert(has(rows[nextFA].detail,"110 First Aid") and rows[nextFA].spellID==1244433)
 local bill=rows["trainer-recipes-total-129"].detail
+-- Only the header shows the full bill. Child prices share the detail line
+-- with the classification, including when item data arrives after the row.
+local lesson=assert(rows["trainer-recipe-129-1"])
+local price=lesson.detail()
+assert(not lesson.sourceText and (price=="Free" or price:match("^%d[%dgsc ]*$")))
+local metadata=ns.GetProfessionProductMetadata
+ns.GetProfessionProductMetadata=function(_,part)
+    return part=="classification" and "Hands • Cloth" or "ilvl 25"
+end
+assert(lesson.detail()=="Hands • Cloth • "..price and lesson.rightText()=="ilvl 25")
+ns.GetProfessionProductMetadata=metadata
+assert(lesson.detail()==price and has(bill,"Total training cost:"))
+print("PASS two-line trainer entries with and without item details")
 settings.showUpcomingProfessionTraining=false
 rows=run(129,104,150)
 assert(rows["trainer-recipes-total-129"].detail==bill and not rows[nextFA])
