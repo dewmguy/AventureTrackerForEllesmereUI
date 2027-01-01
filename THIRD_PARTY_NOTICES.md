@@ -196,3 +196,35 @@ Sources:
 
 - <https://github.com/ATTWoWAddon/AllTheThings/commit/efb59f27785585017cd84d7ddf99dbe8a3aa3622>
 - <https://github.com/ATTWoWAddon/AllTheThings/blob/master/LICENSE>
+
+## ProfessionBuddy
+
+`Data/Enchanting.lua` adapts the direct enchant names, spell IDs, skill
+thresholds, reagents and rod requirements in [ProfessionBuddy's Forever
+Enchanting data](https://github.com/m4ru92/ProfessionBuddy/blob/b12800c183d492fb9f15d9f25f521d9dc8d0742a/ProfessionBuddy/Data/Forever/Enchanting.lua)
+for client build 1.60.1.71619. Only direct enchants matching Adventure
+Tracker's Forever training records are included. Training requirements and
+sources still come from Adventure Tracker's training records. No bundled
+libraries are used.
+
+> MIT License
+>
+> Copyright (c) 2026 m4ru
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.

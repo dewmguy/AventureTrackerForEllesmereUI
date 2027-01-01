@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.145 - 2027-01-01
+
+- Enchanting now compares direct enchants with item crafts for skill-ups.
+  The tracker uses skill color, available tools and supplies, and estimated
+  reagent cost per point. An equally priced learned enchant wins a tie.
+- Runed rods are reusable tools. A missing rod appears once in the
+  materials list, and a higher-tier rod satisfies lower-tier requirements.
+
 ## 0.9.144 - 2027-01-01
 
 - **Recommended craftable upgrades** now skips shirts, even when the shirt

@@ -51,6 +51,8 @@ local function ItemName(itemID)
         local ok, value = pcall(api, itemID)
         if ok and value then return value end
     end
+    local enchanting = ns.EnchantingData
+    if enchanting and enchanting.reagentNames[itemID] then return enchanting.reagentNames[itemID] end
     if ns.RequestItemData then ns.RequestItemData(itemID, "professions") end
     return "Item " .. tostring(itemID)
 end
@@ -79,12 +81,12 @@ local function ItemTooltip(itemID)
     end
 end
 
-local function SpellName(spellID, productID)
+local function SpellName(spellID, productID, fallback)
     if C_Spell and C_Spell.GetSpellName then
         local ok, value = pcall(C_Spell.GetSpellName, spellID)
         if ok and value then return value end
     end
-    return ItemName(productID)
+    return fallback or ItemName(productID)
 end
 
 local function FormatMoney(amount)
@@ -271,6 +273,42 @@ local function SourceEasy(source)
     return source and source:find("trainer", 1, true) ~= nil
 end
 
+local function CarriedRodRank()
+    local rods = ns.EnchantingData.rods
+    for tier = #rods, 1, -1 do
+        if ItemCount(rods[tier]) > 0 then return tier end
+    end
+    return 0
+end
+
+-- The item catalogue cannot describe an effect applied to existing gear.
+-- Join these spells only for Enchanting routes, leaving product searches alone.
+local function EnchantingRecipes(profession, catalog)
+    local data = ns.EnchantingData
+    local cache = ns.GetProfessionRecipeCache and ns.GetProfessionRecipeCache(333, profession.name)
+    local recipes = {}
+    for _, entry in ipairs(catalog) do
+        if not data.rodRank[entry.productID] then recipes[#recipes + 1] = entry end
+    end
+    for id, entry in pairs(data.direct) do
+        if entry.greyAt > profession.rank then
+            local saved = cache and cache.recipes and cache.recipes[tostring(id)]
+            if saved then
+                -- Use the character's actual schematic where available. Scan
+                -- colors go stale as skill increases, so use numeric thresholds.
+                entry = {
+                    spellID = id, enchantName = saved.name or entry.enchantName, icon = saved.icon,
+                    yellowAt = entry.yellowAt, greyAt = entry.greyAt,
+                    reagents = #(saved.reagents or {}) > 0 and saved.reagents or entry.reagents,
+                }
+            end
+            recipes[#recipes + 1] = entry
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return recipes
+end
+
 -- Compare future recipes using the same prices and starting inventory,
 -- subtracting the ingredients already used to reach each checkpoint.
 local function ScoreAt(candidate, rank, supplies, spent)
@@ -296,6 +334,13 @@ local function ScoreAt(candidate, rank, supplies, spent)
             end
         end
     end
+    if candidate.enchanting then
+        -- Each color has four groups (rod and ingredients on hand).
+        -- Cost per expected point ranks recipes within their group.
+        local group = tier * 4 + (candidate.missingRod and 0 or 2) + (bagCrafts > 0 and 1 or 0)
+        local cost = materials.costPerCraft / chance
+        return group + 1 / (1 + cost), tier, chance
+    end
     local bonus = 0
     if bagCrafts > 0 then
         local target = difficulty == "orange" and entry.yellowAt or math.min(entry.greyAt, rank + 10)
@@ -317,20 +362,33 @@ local function ScoreAt(candidate, rank, supplies, spent)
     return score, tier, chance
 end
 
+local function BreakScoreTie(a, b)
+    if a.enchanting and (a.learned == true) ~= (b.learned == true) then return a.learned == true end
+    return a.entry.spellID < b.entry.spellID
+end
+
 local function CandidateList(profession, mapID, supplies)
     local rank, cap = tonumber(profession.rank) or 0, tonumber(profession.maxRank) or 0
     if rank >= cap then return {} end
     local training = TrainingBySpell(profession.skillLineID)
     local learned = LearnedMap(profession)
-    local utility = UtilityIndex()
+    local utility = profession.skillLineID ~= 333 and UtilityIndex()
     local candidates, future = {}, {}
-    for _, entry in ipairs(ns.GetRecipeCatalogForProfession(profession.skillLineID) or {}) do
+    local recipes = ns.GetRecipeCatalogForProfession(profession.skillLineID) or {}
+    local enchanting = profession.skillLineID == 333 and ns.EnchantingData
+    local rodRank
+    if enchanting then
+        recipes = EnchantingRecipes(profession, recipes)
+        rodRank = CarriedRodRank()
+    end
+    for _, entry in ipairs(recipes) do
         local fact = training[entry.spellID]
         local learnAt = fact and fact.learnAt or math.max(1, (tonumber(entry.yellowAt) or 1) - 25)
         local known = learned[entry.spellID] == true or SpellKnown(entry.spellID)
             or (fact and fact.auto == true and learnAt <= rank)
+        if entry.enchantName and known then learnAt = math.min(learnAt, rank) end
         local easy = fact and SourceEasy(fact.source) or false
-        local acquisition = not known and not easy and ns.GetRecipeAcquisitionFact
+        local acquisition = not entry.enchantName and not known and not easy and ns.GetRecipeAcquisitionFact
             and ns.GetRecipeAcquisitionFact(entry, mapID) or nil
         -- A random creature or world-object drop belongs in the attainable
         -- recipe catalogue, not in the player's primary levelling instruction.
@@ -339,11 +397,14 @@ local function CandidateList(profession, mapID, supplies)
             or acquisition.kind == "vendor" or acquisition.kind == "quest")
         if learnAt < cap and ChanceAt(entry, math.max(rank, learnAt)) > 0
             and (known or easy or actionableAcquisition) and #(entry.reagents or {}) > 0 then
+            local rod = enchanting and enchanting.rodBySpell[entry.spellID]
             local candidate = {
                 entry = entry, training = fact, learnAt = learnAt,
                 learned = known, easy = easy, acquisition = acquisition,
+                enchanting = profession.skillLineID == 333,
+                rodID = rod, missingRod = rod and rodRank < enchanting.rodRank[rod],
                 clothBolt = profession.skillLineID == 197 and CLOTH_BOLTS[entry.productID],
-                utility = utility[entry.productID] or 0,
+                utility = utility and utility[entry.productID] or 0,
             }
             if learnAt <= rank then
                 candidate.score, candidate.tier, candidate.chance = ScoreAt(candidate, rank, supplies)
@@ -357,7 +418,7 @@ local function CandidateList(profession, mapID, supplies)
     end
     ns.BudgetedSort(candidates, function(a, b)
         if a.score ~= b.score then return a.score > b.score end
-        return a.entry.spellID < b.entry.spellID
+        return BreakScoreTie(a, b)
     end)
     return candidates, future
 end
@@ -397,7 +458,7 @@ local function BatchTarget(best, candidates, future, rank, cap, supplies)
             for _, other in ipairs(pool) do
                 if other ~= best and other.learnAt <= skill then
                     local value = ScoreAt(other, skill, supplies, spent)
-                    if value and (value > score or (value == score and other.entry.spellID < entry.spellID)) then
+                    if value and (value > score or (value == score and BreakScoreTie(other, best))) then
                         return skill
                     end
                 end
@@ -417,7 +478,7 @@ local function PickCandidate(profession, mapID)
     -- A useful bulk component is the one deliberate exception to the orange
     -- default: use it when bags support several crafts and the orange route
     -- cannot even be started from current materials.
-    if best.orange and not best.clothBolt and best.materials.bagCrafts == 0 then
+    if best.orange and not best.clothBolt and not best.enchanting and best.materials.bagCrafts == 0 then
         for _, candidate in ipairs(candidates) do
             if not candidate.orange and candidate.chance >= 0.35
                 and candidate.utility >= 2 and candidate.materials.bagCrafts >= 5 then
@@ -459,6 +520,9 @@ local function RefreshCandidateInventory(candidate)
     end
     materials.bagCrafts = haveCrafts == math.huge and 0 or haveCrafts
     candidate.materials = materials
+    if candidate.rodID then
+        candidate.missingRod = CarriedRodRank() < ns.EnchantingData.rodRank[candidate.rodID]
+    end
     return candidate
 end
 
@@ -541,6 +605,9 @@ local function RouteInventorySignature(routes)
     local values = {}
     for skillLineID, candidate in pairs(routes or {}) do
         local reagents, seen = {}, {}
+        if candidate.rodID then
+            values[#values + 1] = "rod:" .. CarriedRodRank()
+        end
         for _, reagent in ipairs(candidate.entry and candidate.entry.reagents or {}) do
             local itemID = tonumber(reagent.itemID)
             if itemID and not seen[itemID] then
@@ -977,17 +1044,28 @@ local function RecipeLearnText(candidate, profession, recipeName, mapID)
     return "Learn the recipe before continuing"
 end
 
+local function RouteIcon(entry, profession)
+    if not entry.enchantName then return ItemIcon(entry.productID) end
+    if entry.icon then return entry.icon end
+    if C_Spell and C_Spell.GetSpellTexture then
+        local ok, icon = pcall(C_Spell.GetSpellTexture, entry.spellID)
+        if ok and icon then return icon end
+    end
+    return profession.icon
+end
+
 function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneName, reuseSelected)
     local candidate = SelectProfessionRoute(profession, mapID, reuseSelected)
     if not candidate then return false end
 
-    local recipeName = SpellName(candidate.entry.spellID, candidate.entry.productID)
+    local enchant = candidate.entry.enchantName
+    local recipeName = SpellName(candidate.entry.spellID, candidate.entry.productID, enchant)
     local _, chance = DifficultyAt(candidate.entry, profession.rank)
     local chanceText = string.format("%d%% estimated skill-up chance", math.floor(chance * 100 + 0.5))
     local crafts = candidate.expectedCrafts
-    local craftName = PluralCraftName(recipeName, crafts)
+    local craftName = enchant and recipeName or PluralCraftName(recipeName, crafts)
     local estimate = candidate.estimated
-    local label = string.format("Craft %s%dx %s", estimate and "~" or "", crafts, craftName)
+    local label = string.format("%s%s%dx %s", enchant and "" or "Craft ", estimate and "~" or "", crafts, craftName)
     if candidate.target then label = label .. " to reach " .. candidate.target end
     if not candidate.learned then label = "Learn " .. recipeName .. " first" end
     local materials = RouteMaterials(candidate)
@@ -997,7 +1075,10 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
     end
     local tooltip = string.format("At %d %s, each %s has a %s.",
         profession.rank, profession.name, recipeName, chanceText:lower())
-    if not candidate.quest then
+    if enchant then
+        tooltip = string.format("Apply %s %s%d time%s to reach %d Enchanting.\n%s.",
+            recipeName, estimate and "about " or "", crafts, crafts == 1 and "" or "s", candidate.target, chanceText)
+    elseif not candidate.quest then
         tooltip = tooltip .. string.format(" About %d craft%s should reach %d.",
             crafts, crafts == 1 and "" or "s", candidate.target)
     end
@@ -1014,8 +1095,13 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
     local learnText
     if not candidate.learned then
         learnText = RecipeLearnText(candidate, profession, recipeName, mapID)
-        detail = candidate.quest and learnText or string.format("%s. Craft %s%d to reach %d.",
-            learnText, estimate and "about " or "", crafts, candidate.target)
+        if enchant then
+            detail = string.format("%s • %s%d cast%s to reach %d", learnText,
+                estimate and "~" or "", crafts, crafts == 1 and "" or "s", candidate.target)
+        else
+            detail = candidate.quest and learnText or string.format("%s. Craft %s%d to reach %d.",
+                learnText, estimate and "about " or "", crafts, candidate.target)
+        end
         tooltip = detail .. "\n" .. tooltip
         state = "warning"
     end
@@ -1028,14 +1114,20 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
             sourceText = nil
         end
     elseif candidate.optionalTarget then
-        sourceText = string.format("Turns green at %d • ~%d crafts total if continuing to %d",
-            candidate.target, candidate.optionalCrafts, candidate.optionalTarget)
+        sourceText = string.format("Turns green at %d • ~%d %s total if continuing to %d",
+            candidate.target, candidate.optionalCrafts, enchant and "casts" or "crafts", candidate.optionalTarget)
         tooltip = tooltip .. "\n" .. sourceText
     elseif candidate.tier == 3 and not candidate.utilityException then
-        label = recipeName .. " is green"
+        if not enchant or candidate.learned then label = recipeName .. " is green" end
         sourceText = learnText
-        detail = string.format("%d%% skill-up chance now • ~%d crafts to reach %d",
-            math.floor(chance * 100 + 0.5), crafts, candidate.target)
+        detail = string.format("%d%% skill-up chance now • ~%d %s to reach %d",
+            math.floor(chance * 100 + 0.5), crafts, enchant and "casts" or "crafts", candidate.target)
+    end
+    if candidate.missingRod then
+        state = "warning"
+        local required = "Requires " .. ItemName(candidate.rodID)
+        tooltip = tooltip .. "\n" .. required .. " or better."
+        sourceText = sourceText or required
     end
 
     local function ExpandedNow() return RouteMaterialsExpanded(profession) end
@@ -1049,7 +1141,7 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
         tooltip = tooltip,
         spellID = candidate.entry.spellID,
         state = state,
-        icon = ItemIcon(candidate.entry.productID) or profession.icon,
+        icon = RouteIcon(candidate.entry, profession) or profession.icon,
         onClick = function() ToggleRouteMaterials(profession) end,
         clickHint = function()
             return ExpandedNow() and "Click to collapse crafting materials."
@@ -1060,6 +1152,17 @@ function ns.AddProfessionRouteRow(rows, profession, _professions, mapID, _zoneNa
     }
     if candidate.learned and ns.AddCraftRecipeShortcut then
         ns.AddCraftRecipeShortcut(rows[#rows], profession.skillLineID, candidate.entry.spellID)
+    end
+    if candidate.missingRod then
+        local rod = candidate.rodID
+        rows[#rows + 1] = {
+            key = "profession-route-tool-333-" .. rod,
+            label = ItemName(rod),
+            detail = "Bring one • Reusable enchanting tool",
+            tooltipFunc = ItemTooltip(rod),
+            state = "warning", icon = ItemIcon(rod),
+            indentLevel = 1, visible = ExpandedNow,
+        }
     end
     for index = 1, #materials do
         local material = materials[index]

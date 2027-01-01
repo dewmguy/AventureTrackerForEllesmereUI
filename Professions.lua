@@ -448,8 +448,9 @@ function ns.MarkProfessionRecipeCachesDirty(spellID)
     for _, profession in ipairs(ProfessionList()) do
         local skill = tonumber(profession.skillLineID)
         local entry = ns.GetCatalogRecipeBySpell(skill, spellID)
+        local direct = skill == 333 and ns.EnchantingData and ns.EnchantingData.direct[spellID]
         if skill and (skill == reportedSkillLine or skill == reportedRoot
-            or (entry and not reportedSkillLine and not reportedRoot)) then
+            or ((entry or direct) and not reportedSkillLine and not reportedRoot)) then
             RecordLearnedRecipe(profession, spellID, entry)
             learnedRevisions[skill] = (learnedRevisions[skill] or 0) + 1
             return true
@@ -2102,7 +2103,8 @@ local function BestSkillUpRecipe(profession, professions, mapID)
     local hasMining = HasProfession(professions, 186)
     local best, bestFacts, bestScore
     for _, recipe in pairs(cache.recipes) do
-        if type(recipe) == "table" and (recipe.difficulty or 0) >= 2 and type(recipe.reagents) == "table" and #recipe.reagents > 0 then
+        if type(recipe) == "table" and (recipe.difficulty or 0) >= 2 and type(recipe.reagents) == "table" and #recipe.reagents > 0
+            and not (profession.skillLineID == 333 and ns.EnchantingData and ns.EnchantingData.rodRank[recipe.resultItemID]) then
             local facts = MaterialFacts(recipe, hasMining, mapID)
             local costPenalty = facts.marketCost and math.min(2500, facts.marketCost / 1000) or 0
             local score = (facts.craftable and 100000 or 0)

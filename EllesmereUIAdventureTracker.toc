@@ -4,7 +4,7 @@
 ## Group: EllesmereUI
 ## Notes: A contextual pre-adventure checklist for WoW Forever.
 ## Author: Jeremy Tilden
-## Version: 0.9.144
+## Version: 0.9.145
 ## Dependencies: EllesmereUI
 ## OptionalDeps: EllesmereUIAuraBuffReminders, EllesmereUIQuestTracker, EllesmereUIForeverEssentials, EllesmereUIDamageMeters, PallyPower, QuestieDB, TradeSkillMaster, Auctionator
 ## SavedVariables: EllesmereUIAdventureTrackerDB
@@ -17,6 +17,7 @@ Data\GatheringCatalog.lua
 Data\RecipeCatalog.lua
 Data\RecipeSourceIndex.lua
 Data\ProfessionTraining.lua
+Data\Enchanting.lua
 Data\SmithingQuests.lua
 Data\FishingLevels.lua
 Data\ClassTrainingCatalog.lua

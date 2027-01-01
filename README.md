@@ -224,6 +224,11 @@ Version 0.9.2 includes:
   combines consecutive batches when the same recipe stays useful across
   trainer unlocks, marks uncertain quantities with ~ and turns missing materials into a concrete local mob,
   object, vendor or paired-Mining action;
+- Enchanting routes that compare direct enchants with item crafts. They use
+  the character's learned spells, available trainer lessons and reagent costs.
+  The materials list shows a missing runed rod once for the entire batch.
+  [ProfessionBuddy](THIRD_PARTY_NOTICES.md#professionbuddy) supplies Forever
+  skill thresholds and fallback ingredients for 170 direct enchants.
 - shortcuts for learned skill-up recipes, recommended gear and Well Fed
   food in the professions list. Click the icon or right-click the row to
   open the recipe outside combat. Click the text to toggle materials.
