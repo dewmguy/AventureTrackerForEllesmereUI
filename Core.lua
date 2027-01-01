@@ -1102,6 +1102,7 @@ end
 
 function ns.PrintProviderDiagnostics()
     print("Adventure Tracker provider diagnostics:")
+    if ns.PrintTrackerLayoutDiagnostics then ns.PrintTrackerLayoutDiagnostics() end
     for index = 1, #providers do
         local provider = providers[index]
         local reason = provider.buildingReason or provider.invalidationReason or "none"

@@ -89,6 +89,7 @@ fixedFrame:EnableMouse(true)
 local scrollFrame = CreateFrame("ScrollFrame", nil, frame)
 scrollFrame:SetPoint("TOPLEFT", fixedFrame, "BOTTOMLEFT")
 scrollFrame:SetPoint("TOPRIGHT", fixedFrame, "BOTTOMRIGHT")
+if scrollFrame.SetClipsChildren then scrollFrame:SetClipsChildren(true) end
 scrollFrame:EnableMouseWheel(true)
 
 -- Normally only recommendations scroll. A short viewport can also contain
@@ -145,6 +146,7 @@ local visibleRowsByKey = {}
 local visibleIconsByKey, visibleSectionsByID = {}, {}
 local pendingDisclosuresByKey = {}
 local renderInProgress = false
+local renderRevision = 0
 local skin
 local UpdateLockFade
 local RegisterDragSurface
@@ -1234,6 +1236,8 @@ end
 
 local function TryPatchProviderResult(previous, current)
     if renderInProgress or not frame:IsShown() or ns.Get("collapsed") or ns.Get("hideWhenReady") then return false end
+    -- A patch can yield while a full render repurposes the very same widgets.
+    local revision = renderRevision
     local beforeSections, afterSections = ResultSections(previous), ResultSections(current)
     if #beforeSections ~= #afterSections then return false end
 
@@ -1266,6 +1270,7 @@ local function TryPatchProviderResult(previous, current)
     for index = 1, #afterStatuses do
         local data = afterStatuses[index]
         local button = visibleIconsByKey[data.key]
+        if revision ~= renderRevision or not button then return false end
         button.data = data
         button.icon:SetTexture(data.icon or 134400)
         button.badge:SetText(data.badge or "")
@@ -1279,12 +1284,13 @@ local function TryPatchProviderResult(previous, current)
         local sectionID = tostring(section.id)
         local collapsed = SectionCollapsed(sectionID)
         local heading = visibleSectionsByID[sectionID]
-        if not heading then return false end
+        if revision ~= renderRevision or not heading then return false end
         heading.sectionTitle = section.title or sectionID
         heading.sectionRows = section.rows or {}
         heading.text:SetText(string.format("%s %s", collapsed and "+" or "−", string.upper(heading.sectionTitle)))
         SetAttention(heading, collapsed and SectionAttention(section.rows or {}) or nil, 1)
         for rowIndex = 1, #(section.rows or {}) do
+            if revision ~= renderRevision then return false end
             local data = section.rows[rowIndex]
             local row = visibleRowsByKey[data.key]
             if not collapsed then
@@ -1325,7 +1331,11 @@ function ns.QueueProviderPresentation(providerID, previous, current)
     ns.QueueBudgetedWork("provider-presentation:" .. tostring(providerID), function()
         return TryPatchProviderResult(previous, current)
     end, function(patched)
-        if not patched then ns.RequestRender("provider structure changed: " .. tostring(providerID)) end
+        if patched then
+            ns.RequestPaneLayout()
+        else
+            ns.RequestRender("provider structure changed: " .. tostring(providerID))
+        end
     end)
 end
 
@@ -1460,14 +1470,15 @@ local function FitPane(fromRender)
     local top = titleHeight + inset
     local switched = compact ~= layout.compact
     local rowOffset = fixed - pinned
-    if not fromRender and not switched and layout.height == height and layout.top == top
-            and layout.padding == padding then return end
-
-    if switched or layout.top ~= top or layout.padding ~= padding or layout.pinned ~= pinned
-            or layout.rowOffset ~= rowOffset then
+    -- A shorter list can still fill exactly the same pane. Reconcile the
+    -- scroll window against the last completed render, even at equal heights.
+    local detached = scrollFrame.GetScrollChild and scrollFrame:GetScrollChild() ~= scrollChild
+    if detached then scrollFrame:SetScrollChild(scrollChild) end
+    local reanchor = switched or detached or layout.top ~= top or layout.padding ~= padding
+        or layout.pinned ~= pinned or layout.rowOffset ~= rowOffset or scrollFrame:GetNumPoints() < 2
+    if reanchor then
         fixedFrame:ClearAllPoints()
         scrollFrame:ClearAllPoints()
-        content:ClearAllPoints()
         if switched then fixedFrame:SetParent(compact and scrollChild or frame) end
         if compact then
             fixedFrame:SetPoint("TOPLEFT", scrollChild, "TOPLEFT")
@@ -1478,7 +1489,6 @@ local function FitPane(fromRender)
         end
         scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", padding, -top - pinned)
         scrollFrame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -padding, -top - pinned)
-        content:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -rowOffset)
         if TitleBarMode() == "hidden" then
             collapseButton:ClearAllPoints()
             collapseButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -padding, -top + math.min(4, inset))
@@ -1496,17 +1506,32 @@ local function FitPane(fromRender)
     layout.expanded = rows > 0
     layout.compact, layout.pinned, layout.rowOffset = compact, pinned, rowOffset
     layout.height, layout.top, layout.padding = height, top, padding
-    SetHeightIfChanged(scrollChild, math.max(1, childHeight))
-    SetHeightIfChanged(scrollFrame, math.max(1, visible))
+    local changed = SetHeightIfChanged(frame, height)
+    local listResized = rows > 0 and SetHeightIfChanged(content, rows)
+    if listResized or reanchor or content:GetNumPoints() == 0 then
+        content:ClearAllPoints()
+        content:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -rowOffset)
+        changed = true
+    end
+    changed = SetHeightIfChanged(scrollChild, math.max(1, childHeight)) or changed
+    changed = SetHeightIfChanged(scrollFrame, math.max(1, visible)) or changed
+    changed = changed or not scrollChild:IsShown()
+        or content:IsShown() ~= (rows > 0) or scrollFrame:IsShown() ~= (visible > 0)
+    if not scrollChild:IsShown() then scrollChild:Show() end
     content:SetShown(rows > 0)
     scrollFrame:SetShown(visible > 0)
-    SetHeightIfChanged(frame, height)
+    -- Let native clipping settle once after a full layout. A healthy in-place
+    -- update (such as a buff timer) doesn't need to remeasure the scroll tree.
+    local updateRect = fromRender or layout.settling or changed
+    layout.settling = fromRender
     if visible > 0 then
-        if scrollFrame.UpdateScrollChildRect then scrollFrame:UpdateScrollChildRect() end
-        scrollFrame:SetVerticalScroll(Clamp(scroll, 0, MaximumScroll(), 0))
+        if updateRect and scrollFrame.UpdateScrollChildRect then scrollFrame:UpdateScrollChildRect() end
+        local offset = Clamp(scroll, 0, math.max(0, childHeight - visible), 0)
+        if scrollFrame:GetVerticalScroll() ~= offset then changed = true end
+        if updateRect or changed then scrollFrame:SetVerticalScroll(offset) end
     end
     local anchored = HasUnlockAnchor()
-    if fromRender or not anchored or anchored ~= layout.anchored then QueueSecureActionSync() end
+    if fromRender or (changed and not anchored) or anchored ~= layout.anchored then QueueSecureActionSync() end
     layout.anchored = anchored
 end
 
@@ -1515,9 +1540,22 @@ local function CommitPaneLayout(fixedHeight, contentHeight)
     FitPane(true)
 end
 
+function ns.PrintTrackerLayoutDiagnostics()
+    local sections, rows = 0, 0
+    for _, heading in ipairs(sectionPool) do if heading:IsShown() then sections = sections + 1 end end
+    for _, row in ipairs(rowPool) do if row:IsShown() then rows = rows + 1 end end
+    local state = renderInProgress and "rendering" or ns.Get("collapsed") and "collapsed"
+        or not content:IsVisible() and "list hidden" or "expanded"
+    print(string.format("Tracker: %s, %d sections, %d rows, viewport %.0f, content %.0f, scroll %.0f/%.0f",
+        state, sections, rows, scrollFrame:GetHeight(), content:GetHeight(),
+        scrollFrame:GetVerticalScroll(), MaximumScroll()))
+end
+
 local fitQueued
 function ns.RequestPaneLayout()
-    if fitQueued or not frame:IsShown() then return end
+    -- Every render schedules a final pass after releasing the widget pools.
+    -- Never measure a partially rebuilt list or spin a timer while it yields.
+    if renderInProgress or fitQueued or not frame:IsShown() then return end
     fitQueued = true
     C_Timer.After(0, function()
         fitQueued = false
@@ -2014,7 +2052,6 @@ local function RenderBody(snapshot)
     end
 
     local contentHeight = math.max(12, math.abs(y))
-    SetHeightIfChanged(content, contentHeight)
     HideUnusedPools(iconCount, sectionIndex, rowIndex)
     ApplyTextAppearance(iconCount, sectionIndex, rowIndex)
     for index = 1, rowIndex do
@@ -2037,12 +2074,15 @@ function ns.RequestRender(reason, priority)
     if not ns.QueueBudgetedWork then return end
     ns.QueueBudgetedWork("Render", function()
         renderInProgress = true
+        renderRevision = renderRevision + 1
         local snapshot = ns.BuildSnapshot()
         RenderBody(snapshot)
     end, function()
         renderInProgress = false
+        ns.RequestPaneLayout()
     end, nil, function(message)
         renderInProgress = false
+        ns.RequestPaneLayout()
         local handler = geterrorhandler and geterrorhandler()
         if type(handler) == "function" then handler(message) end
     end, priority == true)

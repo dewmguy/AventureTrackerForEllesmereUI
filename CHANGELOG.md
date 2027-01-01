@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.143 - 2027-01-01
+
+- The tracker rechecks the list below the buff icons after training and other
+  updates, even when the pane stays the same size. It keeps your scroll
+  position within the updated list and respects a manual collapse.
+- `/at diagnostics` now includes the list's visibility, section and row counts,
+  viewport height and scroll position.
+
 ## 0.9.142 - 2027-01-01
 
 - **Recommended craftable upgrades** now shows the strongest wearable
