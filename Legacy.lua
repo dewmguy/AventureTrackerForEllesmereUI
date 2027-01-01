@@ -40,14 +40,33 @@ local function NextCheckpoint(rank)
     end
 end
 
-local function AvailablePoints()
+-- Wiley's pickups use total Legacy rank, independent of spent tree points.
+-- https://www.wowhead.com/forever/item=276236
+-- https://www.wowhead.com/forever/item=277714
+local rewards = {
+    { questID=96339, rank=15, itemID=276236, name="Replica Ironforge Air Rifle" },
+    { questID=96383, rank=25, itemID=277714, name="Spectral Bear Cub" },
+}
+local rewardByQuest = {}
+for _, reward in ipairs(rewards) do rewardByQuest[reward.questID] = reward end
+function ns.IsLegacyRewardQuest(id)
+    return rewardByQuest[tonumber(id)] ~= nil
+end
+
+local function LegacyRank()
     local constants = _G.Constants and _G.Constants.LegacyConsts
-    if not constants or not C_MajorFactions or not C_Traits then return nil end
+    if not constants or not C_MajorFactions then return nil end
     local factionID = constants.LEGACY_REWARD_TRACK_FACTION_ID
+    if not factionID then return nil end
+    local ok, rank = pcall(C_MajorFactions.GetCurrentRenownLevel, factionID)
+    if ok then return PublicNumber(rank) end
+end
+
+local function AvailablePoints(rank)
+    if not rank or rank <= 0 or not C_Traits then return nil end
+    local constants = _G.Constants.LegacyConsts
     local treeID = constants.LEGACY_TREE_PROFESSIONS_ID
-    if not factionID or not treeID then return nil end
-    local ok, renown = pcall(C_MajorFactions.GetCurrentRenownLevel, factionID)
-    if not ok or type(renown) ~= "number" or renown <= 0 then return 0 end
+    if not treeID then return nil end
     local configID = C_Traits.GetConfigIDByTreeID(treeID)
     if not configID then return 0 end
     local infos = C_Traits.GetTreeCurrencyInfo(configID, treeID, false)
@@ -58,6 +77,38 @@ end
 local function OpenLegacy()
     if InCombatLockdown and InCombatLockdown() then return end
     if ToggleLegacySystemUI then ToggleLegacySystemUI() end
+end
+
+local function AddRewardRows(rows, rank)
+    local data = ns.QuestData
+    local accountComplete = C_QuestLog and C_QuestLog.IsQuestFlaggedCompletedOnAccount
+    if not rank or rank < rewards[1].rank or not data or not accountComplete then return end
+    local db = data.GetEntities()
+    if not db then return end
+    for _, reward in ipairs(rewards) do
+        local id = reward.questID
+        if rank >= reward.rank and not (ns.IsQuestHidden and ns.IsQuestHidden(id))
+            and not data.IsComplete(id) and not data.IsInLog(id) then
+            -- A missing character flag alone can't tell us whether an alt
+            -- already claimed this account reward.
+            local ok, claimed = pcall(accountComplete, id)
+            local name = data.Value(db, "name", id)
+            if ok and not (_G.issecretvalue and _G.issecretvalue(claimed)) and claimed == false
+                and name and data.RequirementsMet(db, id) then
+                local context = { id=id, name=name, areaID=17, zoneName="The Barrens", starterKind="npc" }
+                rows[#rows + 1] = {
+                    key = "legacy-reward-" .. id,
+                    label = reward.name,
+                    detail = string.format("Legacy Rank %d • Innkeeper Wiley in Ratchet", reward.rank),
+                    state = "info",
+                    icon = ns.ProfessionItemIcon(reward.itemID),
+                    tooltipFunc = ns.ProfessionItemTooltip(reward.itemID),
+                    onClick = function() ns.ShowQuestStarterLocation(context) end,
+                    onRightClick = function(owner) ns.ShowQuestContextMenu(owner, context) end,
+                }
+            end
+        end
+    end
 end
 
 -- Forever exposes the achievement-to-Legacy-currency relationship live. The
@@ -405,8 +456,9 @@ end
 local function Build()
     if not ns.Get("showLegacy") then return {} end
     local rows = {}
+    local rank = LegacyRank()
     if ns.Get("showUnspentLegacy") then
-        local points = AvailablePoints()
+        local points = AvailablePoints(rank)
         if points and points > 0 then
             rows[#rows + 1] = {
                 key = "unspent-legacy",
@@ -419,6 +471,7 @@ local function Build()
         end
     end
 
+    AddRewardRows(rows, rank)
     local professions = ns.GetProfessionList and ns.GetProfessionList() or {}
     local activeProfessions = {}
     local showGoals = ns.Get("showLegacyProfessionGoals")

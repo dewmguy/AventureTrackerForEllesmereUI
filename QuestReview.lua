@@ -106,7 +106,11 @@ local function RefreshHiddenQuests(reason, questID)
     if ns.RefreshSmithingQuests then ns.RefreshSmithingQuests(questID) end
     if ns.InvalidateInstanceQuestRows then ns.InvalidateInstanceQuestRows() end
     if ns.RequestRefresh then
-        ns.RequestRefresh({ "zone-quests", "instances" }, reason or "hidden quests changed")
+        local providers = { "zone-quests", "instances" }
+        if not questID or (ns.IsLegacyRewardQuest and ns.IsLegacyRewardQuest(questID)) then
+            providers[#providers + 1] = "legacy"
+        end
+        ns.RequestRefresh(providers, reason or "hidden quests changed")
     end
 end
 

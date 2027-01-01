@@ -75,6 +75,9 @@ Version 0.9.2 includes:
 - unspent Legacy point reminders, profession checkpoints and live point-bearing
   Legacy Challenge recommendations ranked for the current zone, instance,
   level, class, professions and existing progress;
+- Legacy Progress reminders for the Replica Ironforge Air Rifle at rank 15
+  and Spectral Bear Cub at rank 25. These use total Legacy rank and require
+  an account completion check. Click a reward to pin Innkeeper Wiley.
 - an unspent talent reminder that can replace Blizzard's callout to the hidden
   Player Spells microbutton and breathes yellow until every point is spent;
 - a bundled, attributed Forever class-training catalog that lists every

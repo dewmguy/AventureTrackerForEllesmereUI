@@ -81,6 +81,9 @@ end
 local function ExcludedFromQuestProgress(questID)
     questID = tonumber(questID)
     if CLOTH_DONATIONS[questID] then return true end
+    -- Legacy reward pickups belong to Legacy Progress even if QuestieDB
+    -- records a class mask or a minimum character level of 1.
+    if ns.IsLegacyRewardQuest and ns.IsLegacyRewardQuest(questID) then return true end
     local library = ns.LibraryBookData
     local questIDs = type(library) == "table" and library.questIDs or nil
     return type(questIDs) == "table" and questIDs[questID] == true
@@ -2512,7 +2515,17 @@ events:SetScript("OnEvent", function(_, event, ...)
         questStateRevision = questStateRevision + 1
         zoneResultCache = {}
     end
-    if ns.RequestRefresh then ns.RequestRefresh("zone-quests", event) end
+    if ns.RequestRefresh then
+        local questID
+        if event == "QUEST_ACCEPTED" then questID = select(2, ...) or (...)
+        elseif event == "QUEST_TURNED_IN" or event == "QUEST_REMOVED" then questID = (...) end
+        if (questID and ns.IsLegacyRewardQuest and ns.IsLegacyRewardQuest(questID))
+            or (event == "ADDON_LOADED" and (...) == "QuestieDB") then
+            ns.RequestRefresh({ "zone-quests", "legacy" }, event)
+        else
+            ns.RequestRefresh("zone-quests", event)
+        end
+    end
 end)
 
 if C_Timer and C_Timer.NewTicker then

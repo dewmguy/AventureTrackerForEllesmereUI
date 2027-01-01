@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.137 - 2027-01-01
+
+- Moved Spectral Bear Cub and Replica Ironforge Air Rifle pickups out of
+  class and zone quest lists. Legacy Progress shows them when you reach
+  the required rank and the game reports the pickup unclaimed on your
+  account. Click a reward to pin Innkeeper Wiley in Ratchet.
+
 ## 0.9.136 - 2026-12-31
 
 - **Recommended craftable upgrades** now lists the item count and gear
