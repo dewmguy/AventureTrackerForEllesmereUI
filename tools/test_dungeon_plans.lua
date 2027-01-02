@@ -3,10 +3,12 @@
 local ns = { BudgetedSort=table.sort, YieldForBudget=function() end }
 local done, active, hidden, events = {}, {}, {}, {}
 local level, provider, spawnReads = 26, nil, 0
-local config = {showZoneQuests=true, questShowNPCStarters=true, questShowObjectStarters=true,
+local config = {showZoneQuests=true, questShowZoneLevels=true, questHighLevelZonesFirst=true,
+    questShowNPCStarters=true, questShowObjectStarters=true,
     questShowItemStarters=true, questDifficultyFilter="atlevel"}
 local zones = {
     uiMapIdToAreaId={[1455]=1537}, areaIdToUiMapId={[1537]=1455,[3]=1418,[139]=1423},
+    instanceIdToAreaId={[70]=1337,[48]=719,[229]=1583,[189]=796,[9999]=8888},
     dungeons={[1337]={"Uldaman",{1517,10033},3}, [719]={"Blackfathom Deeps",{},40},
         [3456]={"Naxxramas",{10062},139,{{139,34.25,19.45}}}, [16871]={"The Barrow Deeps",nil,616},
         [1583]={"Blackrock Spire",nil,51}},
@@ -21,6 +23,22 @@ function UnitLevel() return level end
 function UnitClass() return "Paladin","PALADIN" end
 function UnitRace() return "Human","Human",1 end
 function UnitFactionGroup() return "Alliance" end
+local listReads=0
+C_LFGList={
+    GetAvailableActivities=function(category)
+        assert(category==2)
+        listReads=listReads+1
+        return {1,2,3,4,5,6}
+    end,
+    GetActivityInfoTable=function(id)
+        if id==1 then return {mapID=229,minLevelSuggestion=58,maxLevelSuggestion=60} end
+        if id==2 then return {mapID=48,minLevelSuggestion=25,maxLevelSuggestion=33} end
+        if id==3 then return {mapID=70,minLevelSuggestion=0,maxLevelSuggestion=0} end
+        if id==4 then return {mapID=9999,minLevelSuggestion=20,maxLevelSuggestion=28} end
+        if id==5 then return {mapID=9999,minLevelSuggestion=26,maxLevelSuggestion=34} end
+        error("activity unavailable")
+    end,
+}
 function ns.Get(k) return config[k] end
 function ns.Set(k,v) config[k]=v end
 function ns.CharacterKey() return "Tester" end
@@ -149,12 +167,42 @@ local lines={}
 GameTooltip={SetOwner=function() end,SetText=function(_,s) lines={s} end,
     AddLine=function(_,s) lines[#lines+1]=s end,Show=function() end}
 assert(summary.tooltipFunc({data=summary}) and not table.concat(lines):find("available"))
+assert(table.concat(lines):find("Recommended levels 42–52",1,true))
 assert(steps[2].tooltipFunc({data=steps[2]}) and table.concat(lines):find("In your log"))
 assert(not table.concat(lines):find("Left%-click"))
 print("PASS active B, missing history, no stale pickup action, group/quest tooltips, current zone and active parent")
 local raids,dungeons=rows["zone-quests-raids"],rows["zone-quests-dungeons"]
 assert(raids.label()=="+ Raid quests" and raids.detail=="3 raids • 4 quest steps")
 assert(dungeons.label()=="+ Dungeon quests" and dungeons.detail:find("3 dungeons"))
+local function DungeonOrder(list)
+    local order={}
+    for _,group in ipairs(list["zone-quests-dungeons"].questSummary.groups) do
+        order[#order+1]=group.id
+    end
+    return table.concat(order,",")
+end
+assert(DungeonOrder(rows)=="1583,1337,719")
+assert(rows["zone-quests-summary-dungeon:1583"].rightText=="lvl 55–60")
+assert(summary.rightText=="lvl 42–52" and summary.fitRightText)
+assert(rows["zone-quests-summary-dungeon:719"].rightText=="lvl 25–33")
+assert(listReads==1)
+config.questShowZoneLevels=false
+local _,hiddenLevels=Build()
+assert(DungeonOrder(hiddenLevels)=="1583,1337,719" and not hiddenLevels[summary.key].rightText)
+config.questHighLevelZonesFirst,config.questShowZoneLevels=false,true
+local _,alphabetical=Build()
+assert(DungeonOrder(alphabetical)=="719,1583,1337" and alphabetical[summary.key].rightText=="lvl 42–52")
+config.questHighLevelZonesFirst=true
+assert(listReads==1)
+local fallback,coverage=ns.GetDungeonLevelRanges(nil),0
+for _,range in pairs(fallback) do
+    assert(range[1]>0 and range[2]>=range[1])
+    coverage=coverage+1
+end
+assert(coverage==28 and fallback[719][1]==24 and fallback[796][2]==45 and fallback[16544][1]==28)
+local merged=ns.GetDungeonLevelRanges(zones.instanceIdToAreaId)
+assert(merged[8888][1]==20 and merged[8888][2]==34 and not merged[2159])
+print("PASS dungeon levels, wing ranges, client overrides, cached redraws, independent toggles and alphabetical order")
 local raidSummary=rows["zone-quests-summary-raid:3456"]
 local prep=rows["raid:3456-zone-quest-24"]
 assert(prep and prep.detail:find("Leads to Raid chain target") and rows["zone-quest-24"])

@@ -256,13 +256,13 @@ print("PASS diagnostics report the current list and scroll state")
 -- for a standard right-aligned value restores the regular allocation.
 function methods:GetUnboundedStringWidth() return 46.5 end
 local summary={key="zone-quests-summary-10",label="+ 3 Duskwood quests available",
-    detail="Total rewards: 450 XP",rightText="Lv 18–30",fitRightText=true}
+    detail="Total rewards: 450 XP",rightText="lvl 18–30",fitRightText=true}
 current={id="zone-quests",title="Quest Progress",rows={summary}}
 ns.RequestRender("zone levels")
 settle()
 local zoneRow
 for _,w in ipairs(widgets) do if w.data==summary then zoneRow=w end end
-assert(zoneRow and zoneRow.rightText.value=="Lv 18–30" and zoneRow.rightText:GetWidth()==50)
+assert(zoneRow and zoneRow.rightText.value=="lvl 18–30" and zoneRow.rightText:GetWidth()==50)
 local labelWidth=zoneRow.label:GetWidth()
 summary.fitRightText=nil
 ns.RequestRender("standard right text")

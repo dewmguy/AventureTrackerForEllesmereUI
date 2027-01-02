@@ -38,6 +38,67 @@ local function Read(fn, ...)
     return nil
 end
 
+-- Recommended levels by dungeon area, never the level of an outdoor
+-- prerequisite or of the zone containing the entrance. Sources in
+-- docs/DATA_SOURCES_AND_LICENSES.md. Used if Group Finder omits an activity.
+local dungeonLevels = {
+    [209]   = {22, 30}, -- Shadowfang Keep
+    [491]   = {30, 40}, -- Razorfen Kraul
+    [717]   = {22, 30}, -- The Stockade
+    [718]   = {15, 25}, -- Wailing Caverns
+    [719]   = {24, 32}, -- Blackfathom Deeps
+    [721]   = {29, 38}, -- Gnomeregan
+    [722]   = {37, 46}, -- Razorfen Downs
+    [796]   = {28, 45}, -- Scarlet Monastery
+    [1176]  = {44, 54}, -- Zul'Farrak
+    [1337]  = {42, 52}, -- Uldaman
+    [1477]  = {50, 60}, -- Temple of Atal'Hakkar
+    [1581]  = {18, 23}, -- The Deadmines
+    [1583]  = {55, 60}, -- Blackrock Spire
+    [1584]  = {52, 60}, -- Blackrock Depths
+    [2017]  = {58, 60}, -- Stratholme
+    [2057]  = {58, 60}, -- Scholomance
+    [2100]  = {45, 57}, -- Maraudon
+    [2437]  = {13, 18}, -- Ragefire Chasm
+    [2557]  = {58, 60}, -- Dire Maul
+    [16544] = {28, 33}, -- City of Dalaran
+    [16550] = {35, 40}, -- The Drowned City
+    [16554] = {55, 60}, -- Blackmaw Hold
+    [16611] = {15, 20}, -- Ruins of Lordaeron
+    [16620] = {48, 53}, -- Alcaz Prison
+    [16667] = {58, 60}, -- The Shaper's Terrace
+    [16732] = {24, 29}, -- Excavation Site: Wetlands
+    [16842] = {40, 45}, -- Krol'dok Stronghold
+    [16919] = {13, 18}, -- The Hall of Thanes
+}
+
+function ns.GetDungeonLevelRanges(instanceAreas)
+    if not C_LFGList or type(instanceAreas) ~= "table" then return dungeonLevels end
+    local ids = Read(C_LFGList.GetAvailableActivities, GROUP_FINDER_CATEGORY_ID_DUNGEONS or 2)
+    if type(ids) ~= "table" then return dungeonLevels end
+    local ranges = {}
+    for _, id in ipairs(ids) do
+        local info = Read(C_LFGList.GetActivityInfoTable, id)
+        if type(info) == "table" then
+            local map, low, high = info.mapID, info.minLevelSuggestion, info.maxLevelSuggestion
+            if not (issecretvalue and (issecretvalue(map) or issecretvalue(low) or issecretvalue(high)))
+                and instanceAreas[map] and type(low) == "number" and type(high) == "number"
+                and low > 0 and high >= low then
+                local area = instanceAreas[map]
+                local range = ranges[area]
+                -- A partial list of wings must still cover the entire run.
+                if not range and (area == 796 or area == 1583 or area == 2100) then
+                    range = dungeonLevels[area]
+                end
+                ranges[area] = { math.min(low, range and range[1] or low),
+                    math.max(high, range and range[2] or high) }
+            end
+        end
+        if ns.YieldForBudget then ns.YieldForBudget() end
+    end
+    return setmetatable(ranges, { __index = dungeonLevels })
+end
+
 local function AmuletLocation()
     local count = C_Item and C_Item.GetItemCount or GetItemCount
     if Read(C_Item and C_Item.IsEquippedItem or IsEquippedItem, DRAKEFIRE) then return "carried" end

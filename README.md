@@ -116,14 +116,17 @@ Version 0.9.2 includes:
   reward choices and ingredients for remaining profession crafts. Hover
   a group for its difficulty spread and combined rewards.
 - the current zone first in Quest Progress, followed by visited zones grouped
-  by continent. **Lv 18–30** shows the zone's recommended range. In cities
-  and other unrated areas, **Quest Lv 12–30** covers the listed quests.
-  **Quests → Progress → Sorting** lets you hide ranges or turn off
-  **Highest-Level Zones First** to restore your previous zone order.
+  by continent. **lvl 18–30** shows the zone's recommended range. In cities
+  and other unrated areas, **Quest lvl 12–30** covers the listed quests.
+  Under **Quests → Progress → Sorting**, **Show Level Ranges** and
+  **Highest Levels First** apply to both zones and dungeons. Turning off
+  the latter restores your chosen zone order and lists dungeons alphabetically.
 - **Dungeon quests** and **Raid quests** expand independently
   by instance. Both show the current step of each recorded chain, including
   quests in your log and steps above your level. A prerequisite stays with
   the run it unlocks, even when you pick it up outside the instance.
+  Dungeon levels cover the full run, including all wings. The highest
+  recommended level sorts first, then the starting level, then the name.
   Hover over **Raid quests** to check entry requirements, even after
   you've finished your last quest for a raid. Expand **Onyxia's Lair** to
   follow your faction's Drakefire Amulet chain. The tracker checks your

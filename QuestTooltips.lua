@@ -69,6 +69,7 @@ function ns.ShowQuestSummaryTooltip(owner)
                 end
             end
         else
+            Line(group.levelHint, SOFT)
             Line(ns.DungeonStepCounts(group.candidates))
             local entry = group.raidEntry
             if entry then Line(entry.hint, entry.state == "warning" and AMBER or GREEN) end

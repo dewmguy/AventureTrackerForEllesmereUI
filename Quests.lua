@@ -78,7 +78,7 @@ local specialCandidateCache = { ids = {}, profession = {} }
 local zoneResultCache = {}
 local questStateRevision = 0
 local reverseMap, reverseOverride, areaMap, questXP, dungeonCatalog, dungeonDefinitions
-local dungeonAreaNames, dungeonAreaEntrances
+local dungeonAreaNames, dungeonAreaEntrances, dungeonLevelRanges
 local questStarterLocationCache = {}
 local lastRecordedAreaID
 local merchantOpen, merchantInitialized = false, false
@@ -729,10 +729,20 @@ local function RecommendedZoneLevels(zone)
     end
 end
 
-local function SetZoneLevels(zone, showLevels)
-    local low, high = RecommendedZoneLevels(zone)
+local function SetSummaryLevels(zone, showLevels)
+    local low, high
+    if zone.expansionID then
+        if not dungeonLevelRanges then
+            local zones = QuestieSupport("ZoneDB")
+            dungeonLevelRanges = ns.GetDungeonLevelRanges(zones and zones.instanceIdToAreaId)
+        end
+        local range = dungeonLevelRanges[zone.areaID]
+        if range then low, high = range[1], range[2] end
+    else
+        low, high = RecommendedZoneLevels(zone)
+    end
     zone.hasRecommendedLevels = low ~= nil
-    if not low then
+    if not low and not zone.expansionID then
         -- Cities have no leveling range. Use only quests surviving the
         -- player's filters and zone limit, never a quest's minimum level.
         for _, candidate in ipairs(zone.candidates) do
@@ -746,9 +756,25 @@ local function SetZoneLevels(zone, showLevels)
     zone.minLevel, zone.maxLevel = low or 0, high or 0
     if not showLevels or not low then return end
     local range = low == high and tostring(low) or (low .. "–" .. high)
-    zone.levelText = (zone.hasRecommendedLevels and "Lv " or "Quest Lv ") .. range
+    zone.levelText = (zone.hasRecommendedLevels and "lvl " or "Quest lvl ") .. range
     zone.levelHint = (zone.hasRecommendedLevels and "Recommended " or "Quest ")
         .. (low == high and "level " or "levels ") .. range
+end
+
+local function SortSummaries(groups, highFirst, zoneSortMode)
+    ns.BudgetedSort(groups, function(a, b)
+        if highFirst then
+            if a.hasRecommendedLevels ~= b.hasRecommendedLevels then return a.hasRecommendedLevels end
+            if a.maxLevel ~= b.maxLevel then return a.maxLevel > b.maxLevel end
+            if a.minLevel ~= b.minLevel then return a.minLevel > b.minLevel end
+        end
+        if zoneSortMode == "quests" and #a.candidates ~= #b.candidates then
+            return #a.candidates > #b.candidates
+        elseif zoneSortMode == "recent" and a.lastVisited ~= b.lastVisited then
+            return a.lastVisited > b.lastVisited
+        end
+        return a.name < b.name
+    end)
 end
 
 local function ContinentForMap(mapID)
@@ -2424,13 +2450,17 @@ local function Build()
     local historyScope = ns.Get("questHistoryScope")
     local showLevels = ns.Get("questShowZoneLevels")
     local highFirst = ns.Get("questHighLevelZonesFirst")
-    if currentZone and showLevels then SetZoneLevels(currentZone, true) end
+    if currentZone and showLevels then SetSummaryLevels(currentZone, true) end
+    if showLevels or highFirst then
+        for _, dungeon in ipairs(dungeonGroups) do SetSummaryLevels(dungeon, showLevels) end
+        if highFirst then SortSummaries(dungeonGroups, true) end
+    end
     for zoneIndex = 1, #populated do
         local zone = populated[zoneIndex]
         if zone.areaID ~= currentAreaID and historyScope ~= "current" then
             local continentID, continentName = ContinentForMap(zone.mapID)
             if historyScope ~= "continent" or tostring(continentID) == tostring(currentContinentID) then
-                if highFirst or showLevels then SetZoneLevels(zone, showLevels) end
+                if highFirst or showLevels then SetSummaryLevels(zone, showLevels) end
                 local key = tostring(continentID)
                 local continent = continentsByID[key]
                 if not continent then
@@ -2461,19 +2491,7 @@ local function Build()
     local zoneSortMode = ns.Get("questZoneSortMode")
     for continentIndex = 1, #continents do
         local continent = continents[continentIndex]
-        ns.BudgetedSort(continent.zones, function(a, b)
-            if highFirst then
-                if a.hasRecommendedLevels ~= b.hasRecommendedLevels then return a.hasRecommendedLevels end
-                if a.maxLevel ~= b.maxLevel then return a.maxLevel > b.maxLevel end
-                if a.minLevel ~= b.minLevel then return a.minLevel > b.minLevel end
-            end
-            if zoneSortMode == "quests" and #a.candidates ~= #b.candidates then
-                return #a.candidates > #b.candidates
-            elseif zoneSortMode == "recent" and a.lastVisited ~= b.lastVisited then
-                return a.lastVisited > b.lastVisited
-            end
-            return a.name < b.name
-        end)
+        SortSummaries(continent.zones, highFirst, zoneSortMode)
         local continentID, continentName = continent.id, continent.name
         local continentZones, continentQuestCount = continent.zones, continent.questCount
         local groupName = tostring(continentID) == "other"
@@ -2593,6 +2611,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         questStarterLocationCache = {}
         parentZones, parentOverrides = nil, nil
         ns.ResetDungeonEvidence()
+        dungeonLevelRanges = nil
         candidateIndexOwner, starterIndexOwner = nil, nil
         zoneResultCache = {}
         questStateRevision = questStateRevision + 1

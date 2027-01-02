@@ -596,10 +596,10 @@ local function BuildQuests(pageName, parent, yOffset)
 
     _, h = W:SectionHeader(parent, "SORTING", y); y = y - h
     _, h = W:DualRow(parent, y,
-        Toggle("questShowZoneLevels", "Show Zone Level Ranges",
-            "Show recommended levels beside each zone. Cities and other areas without a recommendation show the levels of the listed quests."),
-        Toggle("questHighLevelZonesFirst", "Highest-Level Zones First",
-            "Sort visited zones within each continent by the top of their recommended range, then the bottom. Unrated areas come last. Your current zone stays at the top.", true))
+        Toggle("questShowZoneLevels", "Show Level Ranges",
+            "Show recommended levels beside zones and dungeons. Cities and other unrated zones show the levels of the listed quests."),
+        Toggle("questHighLevelZonesFirst", "Highest Levels First",
+            "Sort dungeons and the zones in each continent by the top of their recommended range, then the bottom. Your current zone stays first. Turn this off to list dungeons alphabetically.", true))
     y = y - h
     _, h = W:DualRow(parent, y,
         Dropdown("questSortMode", "Quest Order", {
@@ -611,7 +611,7 @@ local function BuildQuests(pageName, parent, yOffset)
         Dropdown("questZoneSortMode", ns.Get("questHighLevelZonesFirst") and "Equal-Level Zone Order" or "Visited Zone Order", {
             recent = "Most Recently Visited", name = "Name: A-Z", quests = "Most Quests First",
         }, { "recent", "name", "quests" },
-            "Orders visited zones within each continent. When Highest-Level Zones First is on, this breaks ties between matching ranges."))
+            "Orders visited zones within each continent. When Highest Levels First is on, this breaks ties between matching ranges."))
     y = y - h
     _, h = W:DualRow(parent, y,
         Dropdown("questContinentSortMode", "Continent Order", {

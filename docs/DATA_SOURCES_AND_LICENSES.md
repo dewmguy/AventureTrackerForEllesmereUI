@@ -86,6 +86,20 @@ runtime for the Drakefire Amulet reward quests (6502 Alliance, 6602 Horde).
 The client supplies the character's quest log, completion and item counts
 for item 16309. A raid flag alone establishes no entry requirement.
 
+### Quest Progress dungeon levels
+
+Group Finder supplies suggested levels through `C_LFGList.GetActivityInfoTable`.
+QuestieDB's `instanceIdToAreaId` connects each activity's instance map ID
+to its dungeon. The tracker caches the resulting ranges and combines wings
+under one dungeon. It never uses a prerequisite quest or an entrance zone
+to estimate a dungeon's level.
+
+The fallback ranges in `DungeonPlans.lua` cover 28 groups. They were checked
+against [Blizzard's Forever dungeon guide](https://news.blizzard.com/en-gb/article/24301455/explore-the-new-dungeons-of-world-of-warcraft-forever)
+and [Wowhead's dungeon overview](https://www.wowhead.com/forever/guide/dungeons-overview-locations-details).
+Scarlet Monastery, Maraudon and Blackrock Spire retain their full level spans
+when Group Finder lists only some wings.
+
 ### Quest Progress zone levels
 
 `Data/Exploration.lua` includes 42 recommended ranges keyed by UI map ID from

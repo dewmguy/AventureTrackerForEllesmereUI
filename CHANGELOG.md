@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.152 - 2027-01-01
+
+- Dungeon quests now show recommended levels and list the highest-level
+  dungeons first. A dungeon with multiple wings shows their combined range.
+- Zone and dungeon labels use `lvl`. Both share **Show Level Ranges** and
+  **Highest Levels First** under Quests → Progress → Sorting.
+
 ## 0.9.151 - 2027-01-01
 
 - Hover over **Raid quests** to check entry requirements for Onyxia's Lair,

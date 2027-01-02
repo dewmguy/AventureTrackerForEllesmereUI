@@ -82,16 +82,16 @@ local function build()
 end
 local rows,order=build()
 assert(order=="40,28,36,45,8000,11,10,44,1519,1537,616,16651",order)
-assert(rows[40].rightText=="Lv 10–20" and rows[10].rightText=="Lv 18–30")
-assert(rows[8000].rightText=="Lv 32–34" and not rows[1])
-assert(rows[616].rightText=="Lv 55–60" and rows[16651].rightText=="Lv 35–45")
+assert(rows[40].rightText=="lvl 10–20" and rows[10].rightText=="lvl 18–30")
+assert(rows[8000].rightText=="lvl 32–34" and not rows[1])
+assert(rows[616].rightText=="lvl 55–60" and rows[16651].rightText=="lvl 35–45")
 assert(rows[10].tooltipFunc({data=rows[10]}) and table.concat(tip):find("Recommended levels 18–30",1,true))
 print("PASS current zone pinned, ranges by map ID, submaps, highest first per continent and ties")
-assert(rows[1519].rightText=="Quest Lv 20–30" and not rows[1537].rightText)
+assert(rows[1519].rightText=="Quest lvl 20–30" and not rows[1537].rightText)
 assert(rows[1519].tooltipFunc({data=rows[1519]}) and table.concat(tip):find("Quest levels 20–30",1,true))
 settings.questMaxPerZone=1
 rows=build()
-assert(rows[1519].rightText=="Quest Lv 30" and rows[40].rightText=="Lv 10–20")
+assert(rows[1519].rightText=="Quest lvl 30" and rows[40].rightText=="lvl 10–20")
 print("PASS city quest levels respect filters, missing levels and unchanging zone recommendations")
 settings.questShowZoneLevels=false
 settings.questMaxPerZone=0
@@ -104,8 +104,8 @@ settings.questHighLevelZonesFirst=false
 settings.questZoneSortMode="recent"
 rows,order=build()
 assert(order=="40,1519,10,44,1537,36,8000,45,28,11,16651,616",order)
-assert(rows[10].rightText=="Lv 18–30" and scans==1)
+assert(rows[10].rightText=="lvl 18–30" and scans==1)
 settings.questHistoryScope="current"
 rows,order=build()
-assert(order=="40" and rows[40].rightText=="Lv 10–20")
+assert(order=="40" and rows[40].rightText=="lvl 10–20")
 print("PASS independent zone toggles, restored visit order, history scope and cached quest data")
