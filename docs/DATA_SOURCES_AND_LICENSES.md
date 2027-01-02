@@ -74,6 +74,18 @@ The suggestions are hand-selected. No guide text, catch rates, or external
 coordinate tables were imported. Skill estimates use the existing zone and
 subzone thresholds above.
 
+### Raid entry
+
+The Forever raid rules follow [Blizzard's raid overview](https://news.blizzard.com/en-us/article/24303009/world-of-warcraft-forever-raid-overviewlocations-raid-sizes-and-attunement)
+and the guides to [Onyxia's Lair](https://www.wowhead.com/forever/guide/raids/onyxias-lair-attunement-guide),
+[Hyjal Summit](https://www.wowhead.com/forever/guide/raids/hyjal-summit-overview)
+and [The Barrow Deeps](https://www.wowhead.com/forever/guide/raids/barrow-deeps-overview).
+The [Brooch of the Wardens](https://www.wowhead.com/forever/news/how-to-open-the-locked-doors-in-barrow-deeps-to-fight-final-raid-bosses-384168)
+opens an inner door for the group. QuestieDB supplies prerequisites at
+runtime for the Drakefire Amulet reward quests (6502 Alliance, 6602 Horde).
+The client supplies the character's quest log, completion and item counts
+for item 16309. A raid flag alone establishes no entry requirement.
+
 ### Quest Progress zone levels
 
 `Data/Exploration.lua` includes 42 recommended ranges keyed by UI map ID from

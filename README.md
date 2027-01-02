@@ -124,7 +124,13 @@ Version 0.9.2 includes:
   by instance. Both show the current step of each recorded chain, including
   quests in your log and steps above your level. A prerequisite stays with
   the run it unlocks, even when you pick it up outside the instance.
-  Separate top-level categories collect
+  Hover over **Raid quests** to check entry requirements, even after
+  you've finished your last quest for a raid. Expand **Onyxia's Lair** to
+  follow your faction's Drakefire Amulet chain. The tracker checks your
+  bags and equipped gear and warns you if the amulet is in the bank.
+  The Barrow Deeps tooltip distinguishes the shared key for the final three
+  bosses from entry to the raid.
+- Separate top-level categories collect
   applicable profession, class and PvP quests plus quests for the currently
   active holiday or event. Profession quests show their skill requirements
   and stay together even when the giver is in the current zone or a dungeon.

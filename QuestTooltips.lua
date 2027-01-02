@@ -62,8 +62,16 @@ function ns.ShowQuestSummaryTooltip(owner)
                 for _, quest in ipairs(instance.candidates) do steps[#steps+1] = quest end
             end
             Line(ns.DungeonStepCounts(steps))
+            if group.raidEntries then
+                Heading("Raid entry")
+                for _, entry in ipairs(group.raidEntries) do
+                    Line(entry.name .. " • " .. entry.label, entry.state == "warning" and AMBER or GREEN)
+                end
+            end
         else
             Line(ns.DungeonStepCounts(group.candidates))
+            local entry = group.raidEntry
+            if entry then Line(entry.hint, entry.state == "warning" and AMBER or GREEN) end
             local ahead = 0
             for _, quest in ipairs(group.candidates) do
                 if quest.plan.targetID ~= quest.id then ahead = ahead+1 end
@@ -399,6 +407,8 @@ local function Header(ctx)
     end
     Line(table.concat(details, "  •  "), SOFT)
     Line(ctx.professionRequirement, BLUE)
+    local entry = ctx.raidEntry
+    if entry then Line(entry.hint, entry.state == "warning" and AMBER or SOFT) end
     if ctx.plan then
         local status, purpose = ns.DungeonStepText(ctx.plan)
         Line(status, ctx.plan.inLog and GREEN or (ctx.plan.locked and AMBER or BLUE))

@@ -1904,6 +1904,7 @@ local function QuestRow(candidate, zone, category)
         starterKind = candidate.starterKind,
         dungeon = zone and zone.expansionID and zone.name,
         isRaid = zone and zone.isRaid,
+        raidEntry = zone and zone.raidEntry,
         plan = candidate.plan,
         category = category and category.name,
         professionRequirement = requirement,
@@ -2063,6 +2064,9 @@ end
 local function SortPresentedQuests(candidates)
     local mode = ns.Get("questSortMode")
     ns.BudgetedSort(candidates, function(a, b)
+        if a.plan and b.plan and a.plan.attunement ~= b.plan.attunement then
+            return a.plan.attunement == true
+        end
         if mode == "name" then
             if a.name ~= b.name then return a.name < b.name end
         elseif mode == "level_desc" then
@@ -2081,11 +2085,14 @@ local function SortPresentedQuests(candidates)
     end)
 end
 
-local function ApplyQuestPresentation(candidates, applyZoneLimit)
+local function ApplyQuestPresentation(candidates, applyZoneLimit, raidEntry)
     local displayed = {}
     for index = 1, #candidates do
         local candidate = candidates[index]
-        if QuestPassesPresentationFilters(candidate) then displayed[#displayed + 1] = candidate end
+        local alreadyEarned = raidEntry and raidEntry.hasAmulet and candidate.plan.attunement
+        if not alreadyEarned and QuestPassesPresentationFilters(candidate) then
+            displayed[#displayed + 1] = candidate
+        end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
     SortPresentedQuests(displayed)
@@ -2197,8 +2204,8 @@ local function AppendZoneRows(rows, zone, options)
     local summary = {
         key = "zone-quests-summary-" .. tostring(zoneAreaID),
         questSummary = zone,
-        rightText = zone.levelText,
-        fitRightText = zone.levelText ~= nil,
+        rightText = zone.raidEntry and zone.raidEntry.label or zone.levelText,
+        fitRightText = zone.raidEntry ~= nil or zone.levelText ~= nil,
         tooltipFunc = ns.ShowQuestSummaryTooltip,
         label = function()
             if zone.expansionID then return (ZoneExpanded() and "− " or "+ ") .. zone.name end
@@ -2213,7 +2220,7 @@ local function AppendZoneRows(rows, zone, options)
                 and string.format("Collapse the available quests in %s.", zone.name)
                 or string.format("Expand the available quests in %s.", zone.name)
         end,
-        state = "info",
+        state = zone.raidEntry and zone.raidEntry.state or "info",
         icon = zone.summaryIcon or zone.candidates[1].icon or QUEST_ICON,
         indentLevel = indentLevel,
         visible = parentVisible,
@@ -2238,14 +2245,15 @@ local function AppendZoneRows(rows, zone, options)
     end
 end
 
-local function AppendInstanceGroupRows(rows, category, groups)
+local function AppendInstanceGroupRows(rows, category, groups, raidEntries)
     if #groups == 0 then return end
     local questCount = 0
     for index = 1, #groups do questCount = questCount + #groups[index].candidates end
     local function Expanded() return IsContinentExpanded(category.key) end
     rows[#rows + 1] = {
         key = "zone-quests-" .. category.key,
-        questSummary = { name = category.title, groups = groups, instancePlans = true },
+        questSummary = { name = category.title, groups = groups, instancePlans = true,
+            raidEntries = raidEntries and raidEntries.overview },
         tooltipFunc = ns.ShowQuestSummaryTooltip,
         label = function()
             return (Expanded() and "− " or "+ ") .. category.title
@@ -2304,14 +2312,18 @@ local function Build()
     StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, nil)
 
     local dungeonGroups, raidGroups, instanceQuestIDs = {}, {}, {}
+    local raidEntries
     local cachedGroups = CachedInstanceGroups(
         data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
     for index = 1, #cachedGroups do
         local cachedGroup = cachedGroups[index]
+        if cachedGroup.isRaid and not raidEntries then raidEntries = ns.RaidEntries() end
+        local raidEntry = cachedGroup.isRaid and raidEntries[cachedGroup.areaID] or nil
         local candidates, totalXP, totalMoney, moneyKnown =
-            ApplyQuestPresentation(cachedGroup.candidates, false)
+            ApplyQuestPresentation(cachedGroup.candidates, false, raidEntry)
         if #candidates > 0 then
             local group = CopyTable(cachedGroup)
+            group.raidEntry = raidEntry
             group.candidates = candidates
             group.totalXP, group.totalMoney, group.moneyKnown = totalXP, totalMoney, moneyKnown
             local groups = group.isRaid and raidGroups or dungeonGroups
@@ -2502,7 +2514,7 @@ local function Build()
     end
 
     AppendInstanceGroupRows(rows, DUNGEONS, dungeonGroups)
-    AppendInstanceGroupRows(rows, RAIDS, raidGroups)
+    AppendInstanceGroupRows(rows, RAIDS, raidGroups, raidEntries)
 
     if #professionCandidates > 0 then
         AppendQuestCategoryRows(rows, {
@@ -2543,11 +2555,15 @@ for _, event in ipairs({
     "ACTIVE_COMBAT_CONFIG_CHANGED", "SPELLS_CHANGED", "SKILL_LINES_CHANGED",
     "UPDATE_FACTION", "CHAT_MSG_COMBAT_FACTION_CHANGE", "ADDON_LOADED",
     "MERCHANT_SHOW", "MERCHANT_UPDATE", "MERCHANT_CLOSED",
+    "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
 }) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event, ...)
-    if event == "MERCHANT_SHOW" then
+    if event == "BAG_UPDATE_DELAYED" or event == "PLAYER_EQUIPMENT_CHANGED"
+        or event == "BANKFRAME_OPENED" or event == "BANKFRAME_CLOSED" then
+        if not ns.Get("showZoneQuests") or not ns.RaidEntryChanged() then return end
+    elseif event == "MERCHANT_SHOW" then
         merchantOpen, merchantInitialized = true, false
         buybackSnapshot = {}
         C_Timer.After(0, function()

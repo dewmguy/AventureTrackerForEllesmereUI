@@ -20,6 +20,79 @@ function ns.ExtraDungeonTargets(areaID)
     return extraTargets[areaID]
 end
 
+-- Forever entry rules are independent of quest levels and the RAID flag.
+-- https://news.blizzard.com/en-us/article/24303009/world-of-warcraft-forever-raid-overviewlocations-raid-sizes-and-attunement
+-- https://www.wowhead.com/forever/guide/raids/onyxias-lair-attunement-guide
+local ONYXIA, DRAKEFIRE = 2159, 16309
+local amuletQuests = { Alliance = 6502, Horde = 6602 }
+local function EntryQuest(areaID)
+    if areaID == ONYXIA and UnitFactionGroup then
+        return amuletQuests[UnitFactionGroup("player")]
+    end
+end
+
+local function Read(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, value = pcall(fn, ...)
+    if ok and not (issecretvalue and issecretvalue(value)) then return value end
+    return nil
+end
+
+local function AmuletLocation()
+    local count = C_Item and C_Item.GetItemCount or GetItemCount
+    if Read(C_Item and C_Item.IsEquippedItem or IsEquippedItem, DRAKEFIRE) then return "carried" end
+    local carried = Read(count, DRAKEFIRE, false)
+    if not carried then return "unknown" end
+    if carried > 0 then return "carried" end
+    if (Read(count, DRAKEFIRE, true) or 0) > 0 then return "bank" end
+    return "missing"
+end
+
+-- Bag updates only check one key. Keep the quest paths cached even when
+-- moving the amulet between the bank, bags and neck slot.
+local lastAmulet
+function ns.RaidEntryChanged()
+    if not lastAmulet then return false end
+    local location = AmuletLocation()
+    if location == lastAmulet or location == "unknown" then return false end
+    lastAmulet = location
+    return true
+end
+
+local function DrakefireEntry()
+    local location = AmuletLocation()
+    if location ~= "unknown" or not lastAmulet then lastAmulet = location end
+    if lastAmulet == "carried" then
+        return { label="Amulet ready", state="ready", hasAmulet=true,
+            hint="You have your Drakefire Amulet. You can leave it in your bags." }
+    elseif lastAmulet == "bank" then
+        return { label="Amulet in bank", state="warning", hasAmulet=true,
+            hint="Take your Drakefire Amulet out of the bank before heading to Onyxia’s Lair." }
+    end
+    local quest = EntryQuest(ONYXIA)
+    if quest and ns.QuestData.IsComplete(quest) then
+        return { label="Bring amulet", state="warning",
+            hint="You’ve finished the attunement. Carry or equip your Drakefire Amulet to enter." }
+    end
+    return { label="Amulet required", state="warning",
+        hint="Each raider must carry or equip a Drakefire Amulet to enter Onyxia’s Lair." }
+end
+
+-- Keep the key check visible on the Raid quests tooltip even after the
+-- character finishes the last quest in the lair. Don't create empty groups.
+local barrow = { name="The Barrow Deeps", label="No attunement",
+    hint="No attunement is needed to enter. One raider needs the Brooch of the Wardens to open the door to the final three bosses." }
+local hyjal = { name="Hyjal Summit", label="No attunement",
+    hint="You can enter Hyjal Summit without an attunement." }
+function ns.RaidEntries()
+    local onyxia = DrakefireEntry()
+    onyxia.name = "Onyxia's Lair"
+    return {
+        [ONYXIA]=onyxia, [16871]=barrow, [3606]=hyjal, [16597]=hyjal,
+        overview={onyxia, barrow, hyjal},
+    }
+end
+
 local function Positive(value)
     local id = math.abs(tonumber(value) or 0)
     if id > 0 then return id end
@@ -127,18 +200,18 @@ function ns.CreateDungeonPlanner(data, db, npcs, items, objects, eligible)
 
     return function(areaID, targets)
         local plans, current = {}, {}
-        for _, targetID in ipairs(targets) do
+        local function AddTarget(targetID, attunement)
             if ns.YieldForBudget then ns.YieldForBudget() end
             local path = Current(targetID, 0)
             if path then
                 local destination = ns.DungeonQuestEvidence(db, npcs, items, objects, targetID, areaID)
-                if IsRunTarget(areaID, targetID, destination) then
+                if attunement or IsRunTarget(areaID, targetID, destination) then
                     for _, step in ipairs(path.steps) do
                         local existing = current[step.id]
                         -- Prefer the nearest actual instance objective to a
                         -- mixed pickup (e.g. the Shattered Necklace).
                         local confirmed = destination.insideObjective or destination.endsInside or destination.startsInside
-                        local priority = (confirmed and 0 or 100) + step.distance
+                        local priority = attunement and -1 or (confirmed and 0 or 100) + step.distance
                         if not existing or priority < existing.priority
                             or (priority == existing.priority and targetID < existing.targetID) then
                             local plan = existing or {}
@@ -146,6 +219,7 @@ function ns.CreateDungeonPlanner(data, db, npcs, items, objects, eligible)
                                 plans[#plans+1], current[step.id] = plan, plan
                             end
                             plan.id, plan.priority = step.id, priority
+                            plan.attunement = attunement
                             plan.inLog, plan.locked = step.inLog, step.locked
                             plan.requirement = step.requirement
                             plan.targetID, plan.targetName = targetID, value(db, "name", targetID)
@@ -157,6 +231,11 @@ function ns.CreateDungeonPlanner(data, db, npcs, items, objects, eligible)
                 end
             end
         end
+        for _, targetID in ipairs(targets) do AddTarget(targetID) end
+        -- The amulet is earned outside Onyxia's Lair. Follow the real
+        -- prerequisite edges, including alternate and parallel steps.
+        local entry = EntryQuest(areaID)
+        if entry then AddTarget(entry, true) end
         return plans
     end
 end
@@ -168,7 +247,10 @@ function ns.DungeonStepText(plan, source)
     elseif plan.locked then status = "Requires level " .. plan.locked
     elseif e.startsInside then status = "Pick up inside"
     else status = "To pick up" end
-    if plan.id ~= plan.targetID then
+    if plan.attunement then
+        local hint = not plan.inLog and source
+        return status, "Drakefire Amulet" .. (hint and (" • " .. hint) or " • Onyxia attunement")
+    elseif plan.id ~= plan.targetID then
         detail = (e.startsInside and "Starts inside • " or "Before the run • ") .. "Leads to " .. plan.targetName
         if plan.targetLevel > UnitLevel("player") then
             detail = detail .. " (requires level " .. plan.targetLevel .. ")"

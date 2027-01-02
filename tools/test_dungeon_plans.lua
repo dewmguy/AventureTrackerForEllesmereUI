@@ -107,8 +107,11 @@ for _, name in ipairs({"Instances","DungeonEvidence","DungeonPlans","Quests","Da
     "SmithingQuests","QuestMaterials","QuestTooltips"}) do
     assert(loadfile(name..".lua"))("Test",ns)
 end
+local function Fire(event, ...)
+    for _,frame in ipairs(events[event] or {}) do frame.handler(frame,event,...) end
+end
 local function Build(event)
-    for _,frame in ipairs(events[event] or {}) do frame.handler(frame,event) end
+    Fire(event)
     local rows, steps = {}, {}
     for _, row in ipairs(provider().rows) do
         assert(not rows[row.key], "duplicate "..row.key)
@@ -158,6 +161,10 @@ assert(prep and prep.detail:find("Leads to Raid chain target") and rows["zone-qu
 assert(rows["raid:3456-zone-quest-26"].rightText=="Pick up inside")
 assert(not rows["zone-quests-summary-dungeon:3456"])
 assert(rows["raid:16871-zone-quest-30"] and not rows["zone-quest-30"])
+local barrow=rows["zone-quests-summary-raid:16871"]
+assert(barrow.rightText=="No attunement" and barrow.tooltipFunc({data=barrow}))
+assert(table.concat(lines):find("One raider needs the Brooch of the Wardens"))
+assert(not raidSummary.rightText and not rows["zone-quests-summary-raid:1583"].rightText)
 assert(rows["dungeon:1583-zone-quest-27"] and not rows["raid:1583-zone-quest-27"])
 assert(rows["raid:1583-zone-quest-28"] and not rows["dungeon:1583-zone-quest-28"])
 assert(raids.tooltipFunc({data=raids}) and lines[1]=="Raid quests")
@@ -215,3 +222,101 @@ hidden[30],hidden[27]=true,nil
 steps,rows=Build("QUEST_LOG_UPDATE")
 assert(not rows["zone-quests-raids"] and rows["zone-quests-dungeons"].detail=="1 dungeon • 1 quest step")
 print("PASS empty groups disappear and raid-only Quest Progress stays visible")
+
+-- Entry quests are filed outside the lair. The abbreviated paths still use
+-- the database for alternate, parallel and availableStartingWith edges.
+zones.dungeons[2159]={"Onyxia's Lair",nil,15}
+zones.dungeons[3606]={"Hyjal Summit",nil,616}
+zones.dungeons[16597]={"Hyjal Summit",nil,616}
+npc[41]={name="Helendis Riverhorn",spawns={[46]={{85.82,68.95}}}}
+npc[42]={name="Hyjal contact",spawns={[16597]={{-1,-1}}}}
+npc[43]={name="Inside Onyxia",spawns={[2159]={{-1,-1}}}}
+local function Quest(id,name,area,giver,min,prior)
+    q[id]={name=name,zoneOrSort=area,startedBy={{giver}},finishedBy={{giver}},
+        questLevel=60,requiredLevel=min,preQuestSingle=prior}
+end
+Quest(4182,"Dragonkin Menace",46,41,48)
+Quest(6403,"The Great Masquerade",1519,11,50,{4182})
+Quest(99435,"Alternate",1519,11,50,{4182})
+Quest(6502,"Drakefire Amulet",1583,11,50,{6403,99435})
+Quest(98325,"Blood and Thunder",3,11,55)
+Quest(4903,"Warlord's Command",1583,11,55)
+q[4903].availableStartingWith=98325
+for id=6582,6584 do Quest(id,"Trial "..id,15,11,55,{4903}) end
+Quest(6602,"Blood of the Black Dragon Champion",1583,11,55)
+q[6602].preQuestGroup={6582,6583,6584}
+Quest(7509,"A second quest",2159,43,60)
+Quest(93314,"Hyjal quest",16597,42,60)
+hidden[7509]=true
+QuestDB,NpcDB=Adapter(q),Adapter(npc)
+local bags,bank,worn,refresh=0,0,false,0
+C_Item={
+    GetItemCount=function(id,includeBank)
+        assert(id==16309)
+        return bags+(includeBank and bank or 0)
+    end,
+    IsEquippedItem=function(id) return id==16309 and worn end,
+}
+local lair,key="zone-quests-summary-raid:2159","raid:2159-zone-quest-"
+level=45
+Fire("ADDON_LOADED","QuestieDB")
+steps,rows=Build()
+assert(rows[lair].rightText=="Amulet required" and rows[lair].detail=="1 level-locked")
+local start=rows[key..4182]
+assert(start.rightText=="Requires level 48" and start.detail:find("Helendis Riverhorn"))
+assert(start.onClick and start.onRightClick and not rows[key..98325])
+assert(start.tooltipFunc({data=start}) and table.concat(lines):find("carry or equip a Drakefire Amulet"))
+assert(rows["zone-quests-summary-raid:3606"].rightText=="No attunement")
+assert(ns.RaidEntries()[16597].label=="No attunement")
+assert(rows["zone-quests-raids"].tooltipFunc({data=rows["zone-quests-raids"]}))
+assert(table.concat(lines):find("Amulet required") and table.concat(lines):find("Hyjal Summit"))
+level,active[99435],hidden[7509],config.questSortMode=60,true,nil,"name"
+steps,rows=Build("QUEST_ACCEPTED")
+assert(rows[lair].questSummary.candidates[1].id==99435 and rows[key..7509])
+assert(not rows[key..6403] and not rows[key..4182] and rows[key..99435].rightText=="In your log")
+active[99435],done[99435]=nil,true
+steps,rows=Build("QUEST_TURNED_IN")
+assert(rows[key..6502] and rows[key..6502].detail:find("Drakefire Amulet"))
+print("PASS Onyxia entry path outside the raid, level lock, alternate in-log step, Hyjal aliases and raid hints")
+
+function ns.RequestRefresh(providerKey)
+    if providerKey=="zone-quests" then refresh=refresh+1 end
+end
+reads=spawnReads
+for i=1,20 do Fire("BAG_UPDATE_DELAYED") end
+assert(refresh==0 and spawnReads==reads)
+bank=1
+steps,rows=Build("BANKFRAME_OPENED")
+assert(refresh==1 and not rows[key..6502] and rows[key..7509] and rows[lair].rightText=="Amulet in bank")
+assert(rows[lair].tooltipFunc({data=rows[lair]}) and table.concat(lines):find("out of the bank"))
+bags,bank=1,0
+steps,rows=Build("BAG_UPDATE_DELAYED")
+assert(refresh==2 and rows[lair].rightText=="Amulet ready" and not rows[key..6502])
+worn,bags=true,0
+steps,rows=Build("PLAYER_EQUIPMENT_CHANGED")
+assert(refresh==2 and rows[lair].rightText=="Amulet ready" and spawnReads==reads)
+worn,done[6502]=false,true
+steps,rows=Build("QUEST_TURNED_IN")
+assert(rows[lair].rightText=="Bring amulet" and not rows[key..6502])
+hidden[7509],bank=true,1
+steps,rows=Build("QUEST_LOG_UPDATE")
+local overview=rows["zone-quests-raids"]
+assert(not rows[lair] and overview.tooltipFunc({data=overview}))
+assert(table.concat(lines):find("Amulet in bank"))
+hidden[7509],bank=nil,0
+print("PASS bank, bags, equipped, completed without amulet and unchanged inventory events without rescans")
+
+function UnitFactionGroup() return "Horde" end
+level=54
+steps,rows=Build("PLAYER_LEVEL_CHANGED")
+assert(rows[key..98325].rightText=="Requires level 55" and not rows[key..6502])
+level,active[98325]=55,true
+steps,rows=Build("QUEST_ACCEPTED")
+assert(rows[key..4903] and not rows[key..98325])
+active[98325],done[4903],done[6582],active[6584]=nil,true,true,true
+steps,rows=Build("QUEST_TURNED_IN")
+assert(not rows[key..6582] and rows[key..6583] and rows[key..6584].rightText=="In your log")
+hidden[6583]=true
+steps,rows=Build("QUEST_LOG_UPDATE")
+assert(not rows[key..6583] and not rows[key..6602])
+print("PASS Horde starter, active gate, parallel trials and hidden steps")

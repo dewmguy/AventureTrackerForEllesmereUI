@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.151 - 2027-01-01
+
+- Hover over **Raid quests** to check entry requirements for Onyxia's Lair,
+  The Barrow Deeps and Hyjal Summit. The Barrow Deeps tooltip explains
+  which door needs the Brooch of the Wardens.
+- Onyxia's Lair shows the current step of your faction's Drakefire Amulet
+  chain first. The tracker reminds you to bring the amulet if it's banked
+  or missing after you finish the chain.
+
 ## 0.9.150 - 2027-01-01
 
 - Quest Progress shows recommended levels beside each zone. Visiting a city
