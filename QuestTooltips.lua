@@ -53,13 +53,13 @@ end
 function ns.ShowQuestSummaryTooltip(owner)
     local group = owner.data and owner.data.questSummary
     if not group then return false end
-    if group.dungeonPlans or group.expansionID then
+    if group.instancePlans or group.expansionID then
         GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
         GameTooltip:SetText(group.name, 1, 0.82, 0)
         if group.groups then
             local steps = {}
-            for _, dungeon in ipairs(group.groups) do
-                for _, quest in ipairs(dungeon.candidates) do steps[#steps+1] = quest end
+            for _, instance in ipairs(group.groups) do
+                for _, quest in ipairs(instance.candidates) do steps[#steps+1] = quest end
             end
             Line(ns.DungeonStepCounts(steps))
         else
@@ -387,7 +387,7 @@ local function Header(ctx)
     local tag = Read(C_QuestLog and C_QuestLog.GetQuestTagInfo, ctx.id)
     local typeName = tag and Public(tag.tagName)
     if ctx.dungeon then
-        details[#details+1] = (typeName or "Dungeon") .. " • " .. ctx.dungeon
+        details[#details+1] = (ctx.isRaid and "Raid" or typeName or "Dungeon") .. " • " .. ctx.dungeon
     elseif ctx.category then
         details[#details+1] = ctx.category:gsub(" quests$", "")
     elseif typeName and typeName ~= "" then

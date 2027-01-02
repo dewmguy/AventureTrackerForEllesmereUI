@@ -6,9 +6,11 @@ local level, provider, spawnReads = 26, nil, 0
 local config = {showZoneQuests=true, questShowNPCStarters=true, questShowObjectStarters=true,
     questShowItemStarters=true, questDifficultyFilter="atlevel"}
 local zones = {
-    uiMapIdToAreaId={[1455]=1537}, areaIdToUiMapId={[1537]=1455,[3]=1418},
-    dungeons={[1337]={"Uldaman",{1517,10033},3}, [719]={"Blackfathom Deeps",{},40}},
-    subZoneToParentZone={[1517]=3,[10033]=1337},
+    uiMapIdToAreaId={[1455]=1537}, areaIdToUiMapId={[1537]=1455,[3]=1418,[139]=1423},
+    dungeons={[1337]={"Uldaman",{1517,10033},3}, [719]={"Blackfathom Deeps",{},40},
+        [3456]={"Naxxramas",{10062},139,{{139,34.25,19.45}}}, [16871]={"The Barrow Deeps",nil,616},
+        [1583]={"Blackrock Spire",nil,51}},
+    subZoneToParentZone={[1517]=3,[10033]=1337,[10062]=3456},
 }
 LibQuestieDB = {
     RequireContract=function() return true end,
@@ -45,6 +47,9 @@ local npc = {
     [13]={name="Dig site",spawns={[1517]={{50,50}}}},
     [14]={name="Two sources",spawns={[1337]={{-1,-1}},[3]={{50,50}}}},
     [15]={name="Second dungeon",spawns={[719]={{-1,-1}}}},
+    [16]={name="Raid contact",spawns={[10062]={{-1,-1}}}},
+    [17]={name="Spire contact",spawns={[1583]={{-1,-1}}}},
+    [18]={name="Barrow contact",spawns={[16871]={{-1,-1}}}},
 }
 local q = {
     [1]={name="A",zoneOrSort=1537,questLevel=8},
@@ -70,6 +75,13 @@ local q = {
     [21]={name="Can pick up",zoneOrSort=1537},
     [22]={name="Already accepted",zoneOrSort=1537},
     [23]={name="Ordinary quest",zoneOrSort=1537,requiredLevel=40},
+    [24]={name="Raid preparation",zoneOrSort=1537,requiredLevel=28},
+    [25]={name="Raid chain target",zoneOrSort=10062,preQuestSingle={24},finishedBy={{16}}},
+    [26]={name="Raid pickup",zoneOrSort=3456,startedBy={{16}}},
+    [27]={name="Spire dungeon step",zoneOrSort=1583,finishedBy={{17}}},
+    [28]={name="Spire preparation",zoneOrSort=1537},
+    [29]={name="Spire raid target",zoneOrSort=1583,questFlags=72,preQuestSingle={28},finishedBy={{17}}},
+    [30]={name="Unflagged raid step",zoneOrSort=16871,finishedBy={{18}}},
     [97]={name="Repeatable",zoneOrSort=1517,specialFlags=1},
     [98]={name="Closed event",zoneOrSort=1517},
     [99]={name="Mage only",zoneOrSort=1517,requiredClasses=128},
@@ -137,6 +149,48 @@ assert(summary.tooltipFunc({data=summary}) and not table.concat(lines):find("ava
 assert(steps[2].tooltipFunc({data=steps[2]}) and table.concat(lines):find("In your log"))
 assert(not table.concat(lines):find("Left%-click"))
 print("PASS active B, missing history, no stale pickup action, group/quest tooltips, current zone and active parent")
+local raids,dungeons=rows["zone-quests-raids"],rows["zone-quests-dungeons"]
+assert(raids.label()=="+ Raid quests" and raids.detail=="3 raids • 4 quest steps")
+assert(dungeons.label()=="+ Dungeon quests" and dungeons.detail:find("3 dungeons"))
+local raidSummary=rows["zone-quests-summary-raid:3456"]
+local prep=rows["raid:3456-zone-quest-24"]
+assert(prep and prep.detail:find("Leads to Raid chain target") and rows["zone-quest-24"])
+assert(rows["raid:3456-zone-quest-26"].rightText=="Pick up inside")
+assert(not rows["zone-quests-summary-dungeon:3456"])
+assert(rows["raid:16871-zone-quest-30"] and not rows["zone-quest-30"])
+assert(rows["dungeon:1583-zone-quest-27"] and not rows["raid:1583-zone-quest-27"])
+assert(rows["raid:1583-zone-quest-28"] and not rows["dungeon:1583-zone-quest-28"])
+assert(raids.tooltipFunc({data=raids}) and lines[1]=="Raid quests")
+assert(table.concat(lines):find("3 to pick up") and table.concat(lines):find("1 inside"))
+assert(prep.tooltipFunc({data=prep}) and table.concat(lines):find("Raid • Naxxramas",1,true))
+assert(prep.onClick and prep.onRightClick)
+local pin
+function ns.ActivateMapPin(...) pin={...} end
+rows["raid:3456-zone-quest-26"].onClick()
+assert(pin[1]==1423 and pin[2]==34.25 and pin[3]==19.45 and pin[4]:find("Naxxramas entrance"))
+print("PASS raid destinations, subzones, mixed targets, prerequisites, counts, tooltips and entrance pins")
+reads=spawnReads
+assert(not raidSummary.visible() and not prep.visible())
+raids.onClick()
+assert(raidSummary.visible() and not prep.visible() and not summary.visible())
+raidSummary.onClick()
+assert(prep.visible())
+dungeons.onClick()
+raids.onClick()
+assert(not prep.visible() and not raidSummary.visible() and summary.visible())
+assert(spawnReads==reads)
+active[24]=true
+steps,rows=Build("QUEST_ACCEPTED")
+prep=rows["raid:3456-zone-quest-24"]
+assert(prep.rightText=="In your log" and not prep.onClick and not prep.visible())
+assert(rows["zone-quests-dungeons"].expanded() and not rows["zone-quests-raids"].expanded())
+rows["zone-quests-raids"].onClick()
+assert(prep.visible())
+done[24],active[24]=true,nil
+steps,rows=Build("QUEST_TURNED_IN")
+assert(not rows["raid:3456-zone-quest-24"] and rows["raid:3456-zone-quest-25"].visible())
+assert(not rows["zone-quest-25"])
+print("PASS independent expansion, cached clicks and raid progression through acceptance and turn-in")
 done[1],done[2],active[2],done[13],done[19],active[19]=true,true,nil,true,true,nil
 steps=Build("QUEST_TURNED_IN")
 assert(steps[3].rightText=="Requires level 37" and steps[11] and not steps[2] and not steps[18])
@@ -153,3 +207,11 @@ done[4],hidden[7]=true,true
 steps=Build("QUEST_TURNED_IN")
 assert(not steps[4] and not steps[7])
 print("PASS turn-in, abandon, locked pickup, gray steps, inside follow-up, hidden and completed quests")
+
+for id in pairs(q) do hidden[id]=id~=30 end
+steps,rows=Build("QUEST_LOG_UPDATE")
+assert(not rows["zone-quests-dungeons"] and rows["zone-quests-raids"].detail=="1 raid • 1 quest step")
+hidden[30],hidden[27]=true,nil
+steps,rows=Build("QUEST_LOG_UPDATE")
+assert(not rows["zone-quests-raids"] and rows["zone-quests-dungeons"].detail=="1 dungeon • 1 quest step")
+print("PASS empty groups disappear and raid-only Quest Progress stays visible")

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.149 - 2027-01-01
+
+- Quest Progress now separates **Raid quests** from **Dungeon quests**.
+  Each group expands independently and shows the current step for each run.
+
 ## 0.9.148 - 2027-01-01
 
 - Legacy Progress now shows only the next eligible leveling milestone for

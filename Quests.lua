@@ -22,7 +22,22 @@ local CLOTH_DONATIONS = {
 }
 
 local PVP_GROUP_KEY = "pvp"
-local DUNGEON_GROUP_KEY = "dungeons"
+local DUNGEONS = { key = "dungeons", kind = "dungeon", title = "Dungeon quests", icon = "Interface\\Icons\\INV_Misc_Key_03" }
+local RAIDS = { key = "raids", kind = "raid", title = "Raid quests", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_01" }
+-- QuestieDB's dungeon list includes raids but has no instance-type field.
+-- Match area IDs so aliases, translated names and unflagged chains stay together.
+-- https://worldofwarcraft.blizzard.com/en-us/news/24303009
+local RAID_AREA_IDS = {
+    [1977] = true,  -- Zul'Gurub
+    [2159] = true,  -- Onyxia's Lair
+    [2677] = true,  -- Blackwing Lair
+    [2717] = true,  -- Molten Core
+    [3428] = true,  -- Temple of Ahn'Qiraj
+    [3429] = true,  -- Ruins of Ahn'Qiraj
+    [3456] = true,  -- Naxxramas
+    [3606] = true, [16597] = true, -- Hyjal Summit (shared catalogue name)
+    [16871] = true, -- The Barrow Deeps
+}
 local PVP_SORT_FALLBACK = -25
 -- QuestieDB files these battleground mark turn-ins under their capitals.
 -- Include both steps here. QuestCandidate still filters repeatable turn-ins.
@@ -1715,6 +1730,7 @@ local function DungeonDefinitions()
                 if value and value > 0 and not NON_DUNGEON_AREA_IDS[value]
                     and not definition.areaSet[value] then
                     definition.areaSet[value] = true
+                    if RAID_AREA_IDS[value] then definition.isRaid = true end
                     definition.areas[#definition.areas + 1] = value
                 end
             end
@@ -1746,14 +1762,29 @@ local function DungeonTargetIDs(questDB, definition)
     return ids
 end
 
-local function CandidatesForDungeons(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
+local function CandidatesForInstances(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
     local groups, definitions = {}, DungeonDefinitions()
     if #definitions == 0 then return groups end
+    local enums = _G.LibQuestieDB and _G.LibQuestieDB.Enum
+    local raidFlag = enums and enums.questFlags and enums.questFlags.RAID or 64
+    local function AddGroup(definition, category, candidates)
+        if #candidates == 0 then return end
+        groups[#groups + 1] = {
+            id = definition.id,
+            areaID = definition.areaID,
+            expansionID = category.kind .. ":" .. tostring(definition.id),
+            isRaid = category == RAIDS,
+            name = definition.name,
+            candidates = candidates,
+            summaryIcon = category.icon,
+            lastVisited = 0,
+        }
+    end
     local resolve = ns.CreateDungeonPlanner(data, questDB, npcDB, itemDB, objectDB, function(id)
         return not specialCandidateCache.profession[id] and not IsPvPQuest(questDB, id)
     end)
     for _, definition in ipairs(definitions) do
-        local candidates = {}
+        local dungeonSteps, raidSteps = {}, {}
         local plans = resolve(definition.id, DungeonTargetIDs(questDB, definition))
         for _, plan in ipairs(plans) do
             local candidate = QuestCandidate(data, questDB, npcDB, itemDB, objectDB,
@@ -1762,21 +1793,16 @@ local function CandidatesForDungeons(data, questDB, npcDB, itemDB, objectDB, xpM
                 -- Keep a normal zone or class pickup available in its own
                 -- list too when it's only here because of a later step.
                 local area = tonumber(data.Value(questDB, "zoneOrSort", candidate.id))
-                candidate.dungeonSort = definition.areaSet[area]
+                candidate.instanceSort = definition.areaSet[area]
+                -- Mixed areas such as Blackrock Spire can contain both kinds.
+                -- Use the run's target, even while the player is on a prerequisite.
+                local isRaid = definition.isRaid or BitSet(data.Value(questDB, "questFlags", plan.targetID), raidFlag)
+                local candidates = isRaid and raidSteps or dungeonSteps
                 candidates[#candidates+1] = candidate
             end
         end
-        if #candidates > 0 then
-            groups[#groups + 1] = {
-                id = definition.id,
-                areaID = definition.areaID,
-                expansionID = "dungeon:" .. tostring(definition.id),
-                name = definition.name,
-                candidates = candidates,
-                summaryIcon = "Interface\\Icons\\INV_Misc_Key_03",
-                lastVisited = 0,
-            }
-        end
+        AddGroup(definition, DUNGEONS, dungeonSteps)
+        AddGroup(definition, RAIDS, raidSteps)
     end
     return groups
 end
@@ -1838,6 +1864,7 @@ local function QuestRow(candidate, zone, category)
         areaID = zone and zone.areaID,
         starterKind = candidate.starterKind,
         dungeon = zone and zone.expansionID and zone.name,
+        isRaid = zone and zone.isRaid,
         plan = candidate.plan,
         category = category and category.name,
         professionRequirement = requirement,
@@ -1960,15 +1987,15 @@ local function CachedCandidatesForSpecialCategories(data, questDB, npcDB, itemDB
     return categories
 end
 
-local function CachedDungeonGroups(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
+local function CachedInstanceGroups(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
     local level = UnitLevel and UnitLevel("player") or 0
-    local cacheKey = table.concat({ DUNGEON_GROUP_KEY, ns.CharacterKey(), level,
+    local cacheKey = table.concat({ "instances", ns.CharacterKey(), level,
         questStateRevision, ns.GetHiddenQuestRevision and ns.GetHiddenQuestRevision() or 0,
         ns.GetQuestEventRevision and ns.GetQuestEventRevision() or 0,
         tostring(xpMultiplier or 1) }, ":")
     local cached = zoneResultCache[cacheKey]
     if cached then return cached.groups end
-    local groups = CandidatesForDungeons(
+    local groups = CandidatesForInstances(
         data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
     zoneResultCache[cacheKey] = { groups = groups }
     return groups
@@ -2170,36 +2197,35 @@ local function AppendZoneRows(rows, zone, options)
     end
 end
 
-local function AppendDungeonGroupRows(rows, groups)
+local function AppendInstanceGroupRows(rows, category, groups)
+    if #groups == 0 then return end
     local questCount = 0
     for index = 1, #groups do questCount = questCount + #groups[index].candidates end
-    local function DungeonsExpanded() return IsContinentExpanded(DUNGEON_GROUP_KEY) end
+    local function Expanded() return IsContinentExpanded(category.key) end
     rows[#rows + 1] = {
-        key = "zone-quests-dungeons",
-        questSummary = { name = "Dungeon quests", groups = groups, dungeonPlans = true },
+        key = "zone-quests-" .. category.key,
+        questSummary = { name = category.title, groups = groups, instancePlans = true },
         tooltipFunc = ns.ShowQuestSummaryTooltip,
         label = function()
-            return string.format("%s Dungeon quests", DungeonsExpanded() and "−" or "+")
+            return (Expanded() and "− " or "+ ") .. category.title
         end,
-        detail = string.format("%d dungeon%s • %d quest step%s", #groups,
-            #groups == 1 and "" or "s", questCount, questCount == 1 and "" or "s"),
+        detail = string.format("%d %s • %d quest step%s", #groups,
+            #groups == 1 and category.kind or category.key, questCount, questCount == 1 and "" or "s"),
         tooltip = function()
-            return DungeonsExpanded() and "Collapse dungeon quests."
-                or "Expand quests grouped by dungeon."
+            return (Expanded() and "Collapse " or "Expand ") .. category.title:lower() .. "."
         end,
         clickHint = function()
-            return DungeonsExpanded() and "Click to collapse dungeon quests."
-                or "Click to expand dungeon quests."
+            return (Expanded() and "Click to collapse " or "Click to expand ") .. category.title:lower() .. "."
         end,
         state = "info",
-        icon = "Interface\\Icons\\INV_Misc_Key_03",
-        onClick = function() ToggleContinentExpanded(DUNGEON_GROUP_KEY) end,
+        icon = category.icon,
+        onClick = function() ToggleContinentExpanded(category.key) end,
         disclosure = true,
-        expanded = DungeonsExpanded,
+        expanded = Expanded,
     }
     for index = 1, #groups do
         AppendZoneRows(rows, groups[index], {
-            parentVisible = DungeonsExpanded,
+            parentVisible = Expanded,
             indentLevel = 1,
         })
         if ns.YieldForBudget then ns.YieldForBudget() end
@@ -2236,21 +2262,22 @@ local function Build()
     -- special-category index before the individual groups are evaluated.
     StarterCandidateIDs(questDB, npcDB, itemDB, objectDB, nil)
 
-    local dungeonGroups, dungeonQuestIDs = {}, {}
-    local cachedDungeonGroups = CachedDungeonGroups(
+    local dungeonGroups, raidGroups, instanceQuestIDs = {}, {}, {}
+    local cachedGroups = CachedInstanceGroups(
         data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
-    for index = 1, #cachedDungeonGroups do
-        local cachedGroup = cachedDungeonGroups[index]
+    for index = 1, #cachedGroups do
+        local cachedGroup = cachedGroups[index]
         local candidates, totalXP, totalMoney, moneyKnown =
             ApplyQuestPresentation(cachedGroup.candidates, false)
         if #candidates > 0 then
             local group = CopyTable(cachedGroup)
             group.candidates = candidates
             group.totalXP, group.totalMoney, group.moneyKnown = totalXP, totalMoney, moneyKnown
-            dungeonGroups[#dungeonGroups + 1] = group
+            local groups = group.isRaid and raidGroups or dungeonGroups
+            groups[#groups + 1] = group
             for candidateIndex = 1, #candidates do
                 local candidate = candidates[candidateIndex]
-                if candidate.dungeonSort then dungeonQuestIDs[candidate.id] = true end
+                if candidate.instanceSort then instanceQuestIDs[candidate.id] = true end
             end
         end
     end
@@ -2264,7 +2291,7 @@ local function Build()
             local cached = CachedCandidatesForZone(
                 data, questDB, npcDB, itemDB, objectDB, zone, xpMultiplier)
             local candidates, totalXP, totalMoney, moneyKnown = ApplyQuestPresentation(
-                WithoutQuestIDs(cached, dungeonQuestIDs))
+                WithoutQuestIDs(cached, instanceQuestIDs))
             if #candidates > 0 then
                 zone.candidates = candidates
                 zone.totalXP, zone.totalMoney, zone.moneyKnown = totalXP, totalMoney, moneyKnown
@@ -2279,7 +2306,7 @@ local function Build()
 
     local specialCached = CachedCandidatesForSpecialCategories(
         data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
-    local specialExcluded = CopyTable(dungeonQuestIDs)
+    local specialExcluded = CopyTable(instanceQuestIDs)
     for questID in pairs(currentQuestIDs) do specialExcluded[questID] = true end
     local professionCandidates = ApplyQuestPresentation(
         WithoutQuestIDs(specialCached.profession, specialExcluded), false)
@@ -2304,7 +2331,7 @@ local function Build()
 
     local pvpCached = CachedCandidatesForPvP(data, questDB, npcDB, itemDB, objectDB, xpMultiplier)
     local pvpCandidates = ApplyQuestPresentation(pvpCached, false)
-    local categorizedQuestIDs = CopyTable(dungeonQuestIDs)
+    local categorizedQuestIDs = CopyTable(instanceQuestIDs)
     local function ClaimCandidates(candidates)
         for index = 1, #candidates do categorizedQuestIDs[candidates[index].id] = true end
     end
@@ -2333,7 +2360,8 @@ local function Build()
         end
         if ns.YieldForBudget then ns.YieldForBudget() end
     end
-    if #populated == 0 and #dungeonGroups == 0 and #professionCandidates == 0 and #classCandidates == 0
+    if #populated == 0 and #dungeonGroups == 0 and #raidGroups == 0
+        and #professionCandidates == 0 and #classCandidates == 0
         and #pvpCandidates == 0 and #eventCategories == 0 and #rows == 0 then
         return {}
     end
@@ -2423,7 +2451,8 @@ local function Build()
         end
     end
 
-    if #dungeonGroups > 0 then AppendDungeonGroupRows(rows, dungeonGroups) end
+    AppendInstanceGroupRows(rows, DUNGEONS, dungeonGroups)
+    AppendInstanceGroupRows(rows, RAIDS, raidGroups)
 
     if #professionCandidates > 0 then
         AppendQuestCategoryRows(rows, {

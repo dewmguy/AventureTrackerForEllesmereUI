@@ -747,6 +747,7 @@ local function BuildQuestRows()
                     areaID = areaID,
                     starterKind = starterKind,
                     dungeon = state.instanceName,
+                    isRaid = state.instanceType == "raid",
                     professionRequirement = requirement,
                 }
                 rows[#rows + 1] = {

@@ -117,16 +117,16 @@ Version 0.9.2 includes:
   a group for its difficulty spread and combined rewards.
 - current-zone quests pinned open at the top of Quest Progress, followed by
   collapsed continent summaries that reveal visited-zone summaries and then
-  their quests. The Dungeon quests group shows the current step of each
-  recorded chain, including quests already in your log and steps above your
-  level. It distinguishes pickups inside, outdoor preparations and objectives
-  inside when the recorded locations support that distinction.
+  their quests. **Dungeon quests** and **Raid quests** expand independently
+  by instance. Both show the current step of each recorded chain, including
+  quests in your log and steps above your level. A prerequisite stays with
+  the run it unlocks, even when you pick it up outside the instance.
   Separate top-level categories collect
   applicable profession, class and PvP quests plus quests for the currently
   active holiday or event. Profession quests show their skill requirements
   and stay together even when the giver is in the current zone or a dungeon.
   Active holiday quests retain their event category. Preparatory quests can
-  also appear in their normal zone or class list and in multiple dungeon
+  also appear in their normal zone or class list and in multiple instance
   plans when they lead to multiple runs.
 - a separate `Library Collection (donated/total)` section for the obtainable
   Forever collection,
@@ -326,7 +326,7 @@ Long forms `/advtracker` and `/adventuretracker` are also available.
 - `QuestEvents.lua` — live-calendar gating for holiday and recurring-event quests
 - `Instances.lua` — run and boss timers, QuestieDB quest suggestions and
   Encounter Journal upgrade drops
-- `DungeonPlans.lua` and `DungeonEvidence.lua` — dungeon prerequisites,
+- `DungeonPlans.lua` and `DungeonEvidence.lua` — dungeon and raid prerequisites,
   log state and classification of pickups, objectives and turn-ins.
 - `QuestTooltips.lua` and `QuestMaterials.lua` — on-demand quest details,
   turn-in counts and materials for unfinished crafts.

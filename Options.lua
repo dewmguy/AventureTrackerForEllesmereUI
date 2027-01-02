@@ -624,7 +624,7 @@ local function BuildQuests(pageName, parent, yOffset)
             all = "All Eligible Quests", nontrivial = "Hide Trivial (Gray)",
             atlevel = "At-Level or Higher",
         }, { "all", "nontrivial", "atlevel" },
-            "Filters available quests by level. Dungeon plans keep the current step at every level."),
+            "Filters available quests by level. Dungeon and raid plans keep the current step at every level."),
         Slider("questMaxPerZone", "Maximum Quests per Zone", 0, 50, 1,
             "Limits displayed quests after filtering and sorting. Zero shows every matching quest."))
     y = y - h
@@ -634,7 +634,7 @@ local function BuildQuests(pageName, parent, yOffset)
     y = y - h
     _, h = W:DualRow(parent, y,
         Toggle("questShowItemStarters", "Item-Started Quests", "Includes quests started by an item dropped from a known enemy."),
-        Label("Dungeon plans also show quests in your log and upcoming level requirements."))
+        Label("Dungeon and raid plans include logged quests and level requirements."))
     y = y - h
     return math.abs(y)
 end
@@ -967,7 +967,7 @@ local function Register()
             },
             {
                 key = "quests", title = "Quests",
-                description = "Quest progress, dungeon and special categories, plus the separate Forever library-book collection.",
+                description = "Quest progress, dungeon and raid plans, special categories and the Forever library collection.",
                 pages = { "Progress" }, buildPage = BuildQuests,
                 onReset = function() ns.ResetKeys(QUEST_KEYS) end,
             },
