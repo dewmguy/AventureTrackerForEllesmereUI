@@ -74,6 +74,17 @@ The suggestions are hand-selected. No guide text, catch rates, or external
 coordinate tables were imported. Skill estimates use the existing zone and
 subzone thresholds above.
 
+### Quest Progress zone levels
+
+`Data/Exploration.lua` includes 42 recommended ranges keyed by UI map ID from
+[OpenMap's Forever level table](https://github.com/openmap-world/openmap/blob/cb40f458f81d3bf12d868185f23fa854596e1b80/OpenMap/Data/Forever/Levels.lua)
+under the MIT license in `Data/LICENSE-OpenMap.txt`. Additional recommendations
+cover [Mount Hyjal](https://www.wowhead.com/forever/guide/zones-maps-locations-rewards)
+(map 2482, levels 55–60) and [Shen'dralas](https://azeroth.wiki/forever/map/shen-dralas)
+(map 2652, levels 35–45). For other areas, use a positive range from
+`C_Map.GetMapLevels` when available. Otherwise the summary explicitly labels
+the levels of the quests that passed the player's filters and display limit.
+
 ### Explore Azeroth
 
 The [Explorer reward](https://www.wowhead.com/forever/achievement=62382/explorer)

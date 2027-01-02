@@ -115,9 +115,12 @@ Version 0.9.2 includes:
   rewards where known. Hold Shift for longer objectives, linked quests,
   reward choices and ingredients for remaining profession crafts. Hover
   a group for its difficulty spread and combined rewards.
-- current-zone quests pinned open at the top of Quest Progress, followed by
-  collapsed continent summaries that reveal visited-zone summaries and then
-  their quests. **Dungeon quests** and **Raid quests** expand independently
+- the current zone first in Quest Progress, followed by visited zones grouped
+  by continent. **Lv 18–30** shows the zone's recommended range. In cities
+  and other unrated areas, **Quest Lv 12–30** covers the listed quests.
+  **Quests → Progress → Sorting** lets you hide ranges or turn off
+  **Highest-Level Zones First** to restore your previous zone order.
+- **Dungeon quests** and **Raid quests** expand independently
   by instance. Both show the current step of each recorded chain, including
   quests in your log and steps above your level. A prerequisite stays with
   the run it unlocks, even when you pick it up outside the instance.

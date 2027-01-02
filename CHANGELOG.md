@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.150 - 2027-01-01
+
+- Quest Progress shows recommended levels beside each zone. Visiting a city
+  shows the levels of its listed quests when known.
+- Visited zones now appear highest level first within each continent. You
+  can turn off the sorting or the labels separately in Quests → Progress.
+
 ## 0.9.149 - 2027-01-01
 
 - Quest Progress now separates **Raid quests** from **Dungeon quests**.

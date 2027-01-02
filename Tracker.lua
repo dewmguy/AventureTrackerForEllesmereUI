@@ -1045,12 +1045,16 @@ local function LayoutRowText(row, data, rowContentWidth, labelSize, detailSize, 
     local rightText = DataValue(data, "rightText") or ""
     local available = math.max(1, rowContentWidth - textLeft - textRight)
     local rightWidth = rightText ~= "" and math.min(160, math.max(64, math.floor(available * 0.48))) or 0
+    row.rightText:SetText(rightText)
+    if data.fitRightText and rightWidth > 0 and row.rightText.GetUnboundedStringWidth then
+        local measured = row.rightText:GetUnboundedStringWidth()
+        if measured and measured > 0 then rightWidth = math.min(rightWidth, math.ceil(measured) + 3) end
+    end
     local gap = rightWidth > 0 and 7 or 0
 
     row.rightText:ClearAllPoints()
     row.rightText:SetPoint("TOPRIGHT", row, "TOPRIGHT", -textRight, -4)
     row.rightText:SetSize(rightWidth, detailSize + 3)
-    row.rightText:SetText(rightText)
     row.rightText:SetShown(rightWidth > 0)
 
     row.label:ClearAllPoints()

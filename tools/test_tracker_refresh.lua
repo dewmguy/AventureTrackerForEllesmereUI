@@ -251,3 +251,21 @@ ns.PrintTrackerLayoutDiagnostics()
 print=originalPrint
 assert(output:find("expanded, 2 sections, 9 rows",1,true) and output:find("scroll",1,true))
 print("PASS diagnostics report the current list and scroll state")
+
+-- A short level range leaves room for the zone name. Reusing that widget
+-- for a standard right-aligned value restores the regular allocation.
+function methods:GetUnboundedStringWidth() return 46.5 end
+local summary={key="zone-quests-summary-10",label="+ 3 Duskwood quests available",
+    detail="Total rewards: 450 XP",rightText="Lv 18–30",fitRightText=true}
+current={id="zone-quests",title="Quest Progress",rows={summary}}
+ns.RequestRender("zone levels")
+settle()
+local zoneRow
+for _,w in ipairs(widgets) do if w.data==summary then zoneRow=w end end
+assert(zoneRow and zoneRow.rightText.value=="Lv 18–30" and zoneRow.rightText:GetWidth()==50)
+local labelWidth=zoneRow.label:GetWidth()
+summary.fitRightText=nil
+ns.RequestRender("standard right text")
+settle()
+assert(zoneRow.rightText:GetWidth()>50 and zoneRow.label:GetWidth()<labelWidth)
+print("PASS level ranges use measured text width without changing other row layouts")

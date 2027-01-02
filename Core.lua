@@ -224,6 +224,8 @@ local DEFAULTS = {
 
     showZoneQuests = true,
     questSortMode = "recommended",
+    questShowZoneLevels = true,
+    questHighLevelZonesFirst = true,
     questZoneSortMode = "recent",
     questContinentSortMode = "current",
     questDifficultyFilter = "all",
@@ -396,6 +398,7 @@ RegisterSettingProviders({ "legacy" }, {
 })
 RegisterSettingProviders({ "zone-quests" }, {
     "showZoneQuests", "questSortMode", "questZoneSortMode", "questContinentSortMode",
+    "questShowZoneLevels", "questHighLevelZonesFirst",
     "questDifficultyFilter", "questHistoryScope", "questShowNPCStarters",
     "questShowObjectStarters", "questShowItemStarters", "questMaxPerZone",
     "questNearbyLowLevelAlerts", "questNearbyRadiusPercent", "questPlaceMapPinsDirectly",

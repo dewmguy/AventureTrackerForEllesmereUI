@@ -161,6 +161,7 @@ local LEGACY_KEYS = {
 }
 local QUEST_KEYS = {
     "showZoneQuests", "questSortMode", "questZoneSortMode", "questContinentSortMode",
+    "questShowZoneLevels", "questHighLevelZonesFirst",
     "questDifficultyFilter", "questHistoryScope", "questShowNPCStarters",
     "questShowObjectStarters", "questShowItemStarters", "questMaxPerZone",
     "questNearbyLowLevelAlerts", "questNearbyRadiusPercent", "questPlaceMapPinsDirectly",
@@ -595,16 +596,22 @@ local function BuildQuests(pageName, parent, yOffset)
 
     _, h = W:SectionHeader(parent, "SORTING", y); y = y - h
     _, h = W:DualRow(parent, y,
+        Toggle("questShowZoneLevels", "Show Zone Level Ranges",
+            "Show recommended levels beside each zone. Cities and other areas without a recommendation show the levels of the listed quests."),
+        Toggle("questHighLevelZonesFirst", "Highest-Level Zones First",
+            "Sort visited zones within each continent by the top of their recommended range, then the bottom. Unrated areas come last. Your current zone stays at the top.", true))
+    y = y - h
+    _, h = W:DualRow(parent, y,
         Dropdown("questSortMode", "Quest Order", {
             recommended = "Recommended", level_desc = "Quest Level: Highest First",
             level_asc = "Quest Level: Lowest First", name = "Name: A-Z",
             xp = "XP Reward: Highest First", money = "Coin Reward: Highest First",
         }, { "recommended", "level_desc", "level_asc", "name", "xp", "money" },
             "Controls the order of quests inside every expanded quest group."),
-        Dropdown("questZoneSortMode", "Visited Zone Order", {
+        Dropdown("questZoneSortMode", ns.Get("questHighLevelZonesFirst") and "Equal-Level Zone Order" or "Visited Zone Order", {
             recent = "Most Recently Visited", name = "Name: A-Z", quests = "Most Quests First",
         }, { "recent", "name", "quests" },
-            "Controls zone-summary order inside each continent."))
+            "Orders visited zones within each continent. When Highest-Level Zones First is on, this breaks ties between matching ranges."))
     y = y - h
     _, h = W:DualRow(parent, y,
         Dropdown("questContinentSortMode", "Continent Order", {

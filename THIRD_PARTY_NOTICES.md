@@ -115,10 +115,12 @@ World of Warcraft game data and names are © Blizzard Entertainment, Inc.
 
 ## OpenMap
 
-`Data/Exploration.lua` adapts exploration coordinates from
+`Data/Exploration.lua` adapts exploration coordinates and zone levels from
 [OpenMap](https://github.com/openmap-world/openmap), copyright © 2026
-OpenMap contributors. The source table is `OpenMap/Data/Forever/Explore.lua`,
-blob `af197a4348975afa76ae805b67749eb8ebd1fc7f`. The full MIT license and
+OpenMap contributors. The source tables are `OpenMap/Data/Forever/Explore.lua`
+(blob `af197a4348975afa76ae805b67749eb8ebd1fc7f`) and
+`OpenMap/Data/Forever/Levels.lua` (blob `2dc99894a743d419e948fa79da27bd53d784efb5`).
+The full MIT license and
 scope are retained in `Data/LICENSE-OpenMap.txt`. No OpenMap artwork or
 runtime dependency is included.
 

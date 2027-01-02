@@ -92,6 +92,7 @@ function ns.ShowQuestSummaryTooltip(owner)
     end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetText(group.name, 1, 0.82, 0)
+    Line(group.levelHint, SOFT)
     Line(string.format("%d quest%s available", total, total == 1 and "" or "s"))
     local distribution = {}
     for index, band in ipairs(difficulty) do

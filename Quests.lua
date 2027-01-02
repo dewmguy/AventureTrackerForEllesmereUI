@@ -715,6 +715,42 @@ local function VisitedZones()
     return result
 end
 
+local function RecommendedZoneLevels(zone)
+    -- A visit can be saved from a submap. Prefer the zone's canonical map.
+    local mapID = AreaMapID(zone.areaID) or zone.mapID
+    local range = ns.ZoneLevelRanges and (ns.ZoneLevelRanges[mapID] or ns.ZoneLevelRanges[zone.mapID])
+    if range then return range[1], range[2] end
+    if mapID and C_Map and C_Map.GetMapLevels then
+        local ok, low, high = pcall(C_Map.GetMapLevels, mapID)
+        if ok and not IsSecret(low) and not IsSecret(high) and type(low) == "number"
+            and type(high) == "number" and low > 0 and high >= low then
+            return low, high
+        end
+    end
+end
+
+local function SetZoneLevels(zone, showLevels)
+    local low, high = RecommendedZoneLevels(zone)
+    zone.hasRecommendedLevels = low ~= nil
+    if not low then
+        -- Cities have no leveling range. Use only quests surviving the
+        -- player's filters and zone limit, never a quest's minimum level.
+        for _, candidate in ipairs(zone.candidates) do
+            local level = candidate.questLevel
+            if level and level > 0 then
+                low = math.min(low or level, level)
+                high = math.max(high or level, level)
+            end
+        end
+    end
+    zone.minLevel, zone.maxLevel = low or 0, high or 0
+    if not showLevels or not low then return end
+    local range = low == high and tostring(low) or (low .. "–" .. high)
+    zone.levelText = (zone.hasRecommendedLevels and "Lv " or "Quest Lv ") .. range
+    zone.levelHint = (zone.hasRecommendedLevels and "Recommended " or "Quest ")
+        .. (low == high and "level " or "levels ") .. range
+end
+
 local function ContinentForMap(mapID)
     mapID = tonumber(mapID)
     local continentType = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
@@ -1621,7 +1657,8 @@ ns.QuestTrivialRange = TrivialQuestRange
 
 local function QuestScore(questDB, questID, source)
     local playerLevel = UnitLevel and UnitLevel("player") or 0
-    local questLevel = tonumber(ns.QuestData.Value(questDB, "questLevel", questID)) or playerLevel
+    local recordedLevel = tonumber(ns.QuestData.Value(questDB, "questLevel", questID))
+    local questLevel = recordedLevel or playerLevel
     local requiredLevel = tonumber(ns.QuestData.Value(questDB, "requiredLevel", questID)) or 0
     local score = 1000 - math.abs(questLevel - playerLevel) * 20
     if questLevel >= playerLevel - 3 and questLevel <= playerLevel + 3 then score = score + 120 end
@@ -1629,7 +1666,9 @@ local function QuestScore(questDB, questID, source)
     if (tonumber(ns.QuestData.Value(questDB, "requiredClasses", questID)) or 0) > 0 then score = score + 80 end
     if ns.QuestData.Value(questDB, "requiredSkill", questID) then score = score + 70 end
     if source and source:find("^Quest giver:", 1, false) then score = score + 35 end
-    return score, questLevel
+    -- The player's level is only a scoring fallback. Keep unrated quests
+    -- out of displayed ranges and avoid inventing a level for the row.
+    return score, recordedLevel or 0
 end
 
 local function ExcludedQuest(data, questDB, questID, allowInLog)
@@ -2158,6 +2197,8 @@ local function AppendZoneRows(rows, zone, options)
     local summary = {
         key = "zone-quests-summary-" .. tostring(zoneAreaID),
         questSummary = zone,
+        rightText = zone.levelText,
+        fitRightText = zone.levelText ~= nil,
         tooltipFunc = ns.ShowQuestSummaryTooltip,
         label = function()
             if zone.expansionID then return (ZoneExpanded() and "− " or "+ ") .. zone.name end
@@ -2369,11 +2410,15 @@ local function Build()
     local continentsByID, continents = {}, {}
     local currentContinentID = select(1, ContinentForMap(currentMapID))
     local historyScope = ns.Get("questHistoryScope")
+    local showLevels = ns.Get("questShowZoneLevels")
+    local highFirst = ns.Get("questHighLevelZonesFirst")
+    if currentZone and showLevels then SetZoneLevels(currentZone, true) end
     for zoneIndex = 1, #populated do
         local zone = populated[zoneIndex]
         if zone.areaID ~= currentAreaID and historyScope ~= "current" then
             local continentID, continentName = ContinentForMap(zone.mapID)
             if historyScope ~= "continent" or tostring(continentID) == tostring(currentContinentID) then
+                if highFirst or showLevels then SetZoneLevels(zone, showLevels) end
                 local key = tostring(continentID)
                 local continent = continentsByID[key]
                 if not continent then
@@ -2405,6 +2450,11 @@ local function Build()
     for continentIndex = 1, #continents do
         local continent = continents[continentIndex]
         ns.BudgetedSort(continent.zones, function(a, b)
+            if highFirst then
+                if a.hasRecommendedLevels ~= b.hasRecommendedLevels then return a.hasRecommendedLevels end
+                if a.maxLevel ~= b.maxLevel then return a.maxLevel > b.maxLevel end
+                if a.minLevel ~= b.minLevel then return a.minLevel > b.minLevel end
+            end
             if zoneSortMode == "quests" and #a.candidates ~= #b.candidates then
                 return #a.candidates > #b.candidates
             elseif zoneSortMode == "recent" and a.lastVisited ~= b.lastVisited then
